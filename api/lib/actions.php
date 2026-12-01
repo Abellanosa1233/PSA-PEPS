@@ -434,7 +434,7 @@ function act_employee_request_create(array $in): array
         q('INSERT INTO employee_requests (emp_id, request_type, purpose, destination, start_date, end_date, details,
              so_number, so_office, so_body, so_meta, signatory_name, signatory_title)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$employee['id'], $type, $purpose, $destination, $start, $end, $details, $draft['number'], $draft['office'], $draft['body'],
+            [$employee['id'], $type, $purpose, $destination, $start, $end, $details, null, $draft['office'], $draft['body'],
              json_encode($draft['meta'], JSON_UNESCAPED_UNICODE), $draft['signatoryName'], $draft['signatoryTitle']]);
     } else {
         q('INSERT INTO employee_requests (emp_id, request_type, purpose, destination, start_date, end_date, details) VALUES (?,?,?,?,?,?,?)',

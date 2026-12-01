@@ -46,6 +46,9 @@ function ensure_special_orders(): void
     }
     if (!isset($cols['so_group_id'])) $add[] = 'ADD INDEX idx_employee_request_so_group (so_group_id)';
     if ($add) q('ALTER TABLE employee_requests ' . implode(', ', $add));
+    // Requests no longer hold an SO number (it's given when HR generates the SO): clear the ones older
+    // requests were stamped with, which could repeat and block HR from saving.
+    q("UPDATE employee_requests SET so_number = NULL WHERE request_type = 'special_order' AND generated_at IS NULL AND so_number IS NOT NULL");
     q("CREATE TABLE IF NOT EXISTS so_branding (
         id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
         header_logo MEDIUMBLOB NULL,
@@ -201,7 +204,7 @@ function special_order_document(array $state, array $order, array $suggested = [
         'signatoryName' => $order['signatoryName'] ?: $defaults['signatoryName'],
         'signatoryTitle' => !$order['signatoryTitle'] || $order['signatoryTitle'] === 'Senior Statistical Specialist' ? $defaults['signatoryTitle'] : $order['signatoryTitle'],
         'meta' => array_merge($m, [
-            'refNo' => $m['refNo'] ?: special_order_reference_number($order['soNumber'] ?: ($generated ? '' : special_order_next_number())),
+            'refNo' => $generated ? ($m['refNo'] ?: special_order_reference_number((string) $order['soNumber'])) : special_order_matching_reference((string) $m['refNo'], special_order_next_number()),
             'to' => !empty($m['toManual']) && $m['to'] !== '' ? $m['to'] : special_order_recipient_line($participants),
             'subject' => !$m['subject'] || $m['subject'] === 'Authority to Attend the ' . $order['purpose'] ? special_order_subject($order) : $m['subject'],
             'issueDate' => $m['issueDate'] ?: ($generated ? (new DateTimeImmutable($order['generatedAt']))->format('F j, Y') : date('F j, Y')),
@@ -292,18 +295,43 @@ function special_order_dates(string $start, ?string $end): string
     return $a->format('F j, Y') . ' – ' . $b->format('F j, Y');
 }
 
-/* The next suggested number, in the office's style: 2026-0001, 2026-0002 … . The secretary can edit it. */
-function special_order_next_number(): string
+/* SO numbers run in order within each year, as in the office's SOs: 2026-0001, 2026-0002 …, then
+   2027-0001 in January. A number is given only when HR generates the SO (requests don't hold one, so two
+   requests can never get the same number). The next number is one more than the highest number already
+   used this year, so a deleted or renumbered SO never causes a repeat. */
+function special_order_used_numbers(int $exceptLeadId = 0): array
 {
     ensure_special_orders();
-    $count = (int) q("SELECT COUNT(*) FROM employee_requests WHERE request_type = 'special_order' AND generated_at IS NOT NULL AND YEAR(generated_at) = ?", [date('Y')])->fetchColumn();
-    return date('Y') . '-' . str_pad((string) ($count + 1), 4, '0', STR_PAD_LEFT);
+    $numbers = q("SELECT so_number FROM employee_requests WHERE request_type = 'special_order' AND generated_at IS NOT NULL
+                  AND so_group_id IS NULL AND so_number IS NOT NULL AND id <> ?", [$exceptLeadId])->fetchAll(PDO::FETCH_COLUMN);
+    return array_map(function ($n) { return special_order_plain_text((string) $n); }, $numbers); // the editor stores formatted text
 }
 
+function special_order_next_number(int $exceptLeadId = 0): string
+{
+    $year = date('Y');
+    $highest = 0;
+    foreach (special_order_used_numbers($exceptLeadId) as $n) {
+        if (preg_match('/^' . $year . '-(\d+)$/', $n, $m)) $highest = max($highest, (int) $m[1]);
+    }
+    return $year . '-' . str_pad((string) ($highest + 1), 4, '0', STR_PAD_LEFT);
+}
+
+/* Reference No. that goes with an SO number: 2027-0001 → 27PSO43-TO-0001. */
 function special_order_reference_number(string $number): string
 {
-    if (preg_match('/^(\d{4})-(\d{4})$/', $number, $m)) return substr($m[1], -2) . 'PSO43-TO-' . $m[2];
+    $number = special_order_plain_text($number);
+    if (preg_match('/^(\d{4})-(\d{4,})$/', $number, $m)) return substr($m[1], -2) . 'PSO43-TO-' . $m[2];
     return '';
+}
+
+/* Keep a Reference No. in step with the SO number, unless someone typed one in their own style. */
+function special_order_matching_reference(string $refNo, string $number): string
+{
+    $plain = special_order_plain_text($refNo);
+    $auto = special_order_reference_number($number);
+    if ($auto !== '' && ($plain === '' || preg_match('/^\d{2}PSO43-TO-\d{4,}$/', $plain))) return $auto;
+    return $refNo;
 }
 
 function special_order_recipient_line(array $participants): string
@@ -468,7 +496,7 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
     $row = special_order_row(int_in($in, 'id'));
     if ($row['status'] === 'rejected') fail('This request was declined, so no Special Order can be generated.');
     if ($row['signed_at']) fail('This Special Order is already signed. Upload a new signed copy instead of editing it.');
-    $number = special_order_rich_input($in, 'soNumber', 40, true, 'SO number');
+    $number = special_order_rich_input($in, 'soNumber', 40, false, 'SO number'); // left blank: the next number (or, once generated, the current one)
     $office = special_order_rich_input($in, 'soOffice', 160, false, 'Region / office line');
     $body = special_order_rich_input($in, 'soBody', 4000, true, 'Order text');
     $signatory = special_order_rich_input($in, 'signatoryName', 120, true, 'Name of the signatory');
@@ -509,11 +537,20 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
         $employee = employee_exists($empId);
         if ($employee['status'] !== 'Active') fail(employee_display_name($employee) . ' is no longer active and cannot be a participant.');
     }
-    $existingNumbers = q("SELECT so_number FROM employee_requests WHERE request_type = 'special_order' AND so_number IS NOT NULL AND id <> ? AND (so_group_id IS NULL OR so_group_id <> ?)",
-        [$row['id'], $row['id']])->fetchAll(PDO::FETCH_COLUMN);
+    // The SO number. Only generated SOs hold one (requests don't), so only those are compared.
+    $used = special_order_used_numbers((int) $row['id']);
     $numberText = special_order_plain_text($number);
-    $taken = in_array($numberText, array_map('special_order_plain_text', $existingNumbers), true);
-    if ($taken) fail('Another Special Order already uses number ' . $number . '.', 422, 'soNumber');
+    if (!$row['generated_at']) {
+        // First generation: the number shown (the next in order), or one HR typed that nobody uses. If it was
+        // taken meanwhile (another SO generated first), this SO simply gets the next free number.
+        if ($numberText === '' || in_array($numberText, $used, true)) $number = $numberText = special_order_next_number((int) $row['id']);
+    } elseif ($numberText === '') {
+        $number = (string) $row['so_number'];
+        $numberText = special_order_plain_text($number);
+    } elseif (in_array($numberText, $used, true)) {
+        fail('Another Special Order already uses number ' . $numberText . '. The next free number is ' . special_order_next_number((int) $row['id']) . '.', 422, 'soNumber');
+    }
+    $meta['refNo'] = special_order_matching_reference($meta['refNo'], $numberText);
 
     if (!empty($in['resetSoLogo'])) {
         q('UPDATE so_branding SET header_logo=NULL, header_logo_type=NULL WHERE id=1');
