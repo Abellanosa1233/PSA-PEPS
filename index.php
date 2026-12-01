@@ -68,6 +68,41 @@ $isPost = $method === 'POST';
 $query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage']));
 $screen = 'Sign in';
 $theme = 'light';
+// Bring in email replies to system messages, at most every 2 minutes and on any page (even the sign-in
+// page), so they arrive whether or not the person ever signs in. tools/check-email-replies.php does the
+// same on a schedule. Never stops the page if Gmail can't be reached.
+try {
+    if (installed()) message_poll_if_due();
+} catch (Throwable $e) {
+    error_log((string) $e);
+}
+if (!$entry && $route === 'message-live') {
+    // Live messages (assets/js/messages-live.js): the unread count and a fingerprint, as JSON. Checks the
+    // sign-in without extending it, so an open tab doesn't keep an idle account signed in forever.
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    try {
+        start_session();
+        $uid = (int) ($_SESSION['uid'] ?? 0);
+        $ok = $uid && installed() && account_session_status() === 'active';
+        session_write_close();
+        if ($ok) {
+            $account = q('SELECT u.account_role, e.status FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.id = ?', [$uid])->fetch();
+            $ok = $account && ($account['account_role'] !== 'employee' || $account['status'] === 'Active');
+        }
+        if (!$ok) {
+            http_response_code(401);
+            echo '{"signedIn":false}';
+            exit;
+        }
+        echo json_encode(['signedIn' => true] + message_live_state($uid));
+    } catch (Throwable $e) {
+        error_log((string) $e);
+        http_response_code(500);
+        echo '{"error":true}';
+    }
+    exit;
+}
 try {
     start_session();
     if (!isset($_SESSION['web_csrf'])) $_SESSION['web_csrf'] = bin2hex(random_bytes(32));

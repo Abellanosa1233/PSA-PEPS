@@ -317,6 +317,7 @@
         }());
     </script>
     <script src="<?= h(versioned_asset('assets/js/form-dialog.js')) ?>" defer></script>
+    <script src="<?= h(versioned_asset('assets/js/messages-live.js')) ?>" defer></script>
     <?php if (in_array($page, ['employees', 'recruitment'], true)): ?>
         <script src="<?= h(versioned_asset('assets/js/employee-position.js')) ?>" defer></script>
     <?php endif; ?>

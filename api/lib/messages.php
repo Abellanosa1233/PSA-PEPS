@@ -28,6 +28,9 @@ function ensure_messages(): void
         CONSTRAINT fk_message_sender FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
         CONSTRAINT fk_message_recipient FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    // Replies that came back by email: the email's Message-ID, so the same email is never added twice.
+    $hasInbound = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'messages' AND column_name = 'inbound_message_id'", [DB_NAME])->fetchColumn();
+    if (!$hasInbound) q('ALTER TABLE messages ADD COLUMN inbound_message_id VARCHAR(255) NULL, ADD UNIQUE KEY uq_message_inbound (inbound_message_id)');
     $checked = true;
 }
 
@@ -130,20 +133,59 @@ function act_message_send(array $in, array $user, ?array $file): array
     q('INSERT INTO messages (thread_id, sender_id, recipient_id, subject, body, attachment_path, attachment_name, attachment_type, attachment_size) VALUES (?,?,?,?,?,?,?,?,?)',
         [$threadId, $user['id'], $recipientId, $subject, $body, $stored, $file['name'] ?? null, $file['type'] ?? null, $file['size'] ?? null]);
     $id = (int) db()->lastInsertId();
-    $alert = message_email_alert($contacts[$recipientId], $user, $subject, $id);
+    $alert = message_email_alert($contacts[$recipientId], $user['name'], $subject, $body, $file['name'] ?? null, $id, $threadId ?: $id, $recipientId);
     return ['id' => $id, 'thread' => $threadId ?: $id, 'emailed' => $alert === null, 'emailNote' => $alert];
 }
 
-/* "You have a new message" to the recipient's email on file. The message itself stays in the system. */
-function message_email_alert(array $recipient, array $sender, string $subject, int $messageId): ?string
+/* Emails the message to the recipient's address on file. With the Gmail sender, replying to that
+   email from Gmail (or any mail app) brings the reply back into this conversation: the Reply-To is
+   the sender's own Gmail with a "+hrms-…" code for this conversation and recipient (see
+   message_fetch_email_replies). Attachments stay in the system; the email says one is waiting. */
+function message_email_alert(array $recipient, string $senderName, string $subject, string $body, ?string $attachment, int $messageId, int $threadId, int $recipientUserId): ?string
 {
     if ($recipient['email'] === '') return 'no email on file';
-    $text = 'Hello ' . $recipient['name'] . ",\n\nYou have a new message in PSA HRMS from " . $sender['name'] . ":\n\n    " . $subject
-        . "\n\nSign in to PSA HRMS and open Messages to read it" . (defined('EMPLOYEE_SIGN_IN_URL') && EMPLOYEE_SIGN_IN_URL !== '' ? ': ' . EMPLOYEE_SIGN_IN_URL : '.')
-        . "\n\nThis is an automatic notice; replies to this email are not read.";
-    $error = special_order_mail($recipient['email'], 'New message in PSA HRMS: ' . $subject, $text, null);
+    $signIn = defined('EMPLOYEE_SIGN_IN_URL') && EMPLOYEE_SIGN_IN_URL !== '' ? EMPLOYEE_SIGN_IN_URL : '';
+    $replyTo = message_reply_address($threadId, $recipientUserId);
+    $text = 'Hello ' . $recipient['name'] . ",\n\n" . $senderName . ' sent you a message in PSA HRMS:' . "\n\n"
+        . 'Subject: ' . $subject . "\n\n" . ($body !== '' ? $body . "\n\n" : '')
+        . ($attachment ? '[Attachment: ' . $attachment . ' — open it in PSA HRMS › Messages' . ($signIn ? ' (' . $signIn . ')' : '') . "]\n\n" : '')
+        . '— ' . "\n"
+        . ($replyTo ? "Reply to this email to answer. Your reply (and any PDF, image, Word or Excel file you attach) is added to this conversation in PSA HRMS, even if you don't sign in.\n" : '')
+        . 'You can also read and reply in PSA HRMS › Messages' . ($signIn ? ': ' . $signIn : '.');
+    $error = message_mail($recipient['email'], $subject . ' — PSA HRMS message', $text, $replyTo, '<hrms-' . $messageId . '-' . bin2hex(random_bytes(4)) . '@psa-hrms>');
     if ($error !== null) q('UPDATE messages SET email_error = ? WHERE id = ?', [mb_substr($error, 0, 255), $messageId]);
     return $error;
+}
+
+/* A plain email with a Reply-To and Message-ID (Gmail sender), or through Resend when that's the sender. */
+function message_mail(string $to, string $subject, string $text, ?string $replyTo, string $messageId): ?string
+{
+    if (!(defined('GMAIL_SMTP_USER') && GMAIL_SMTP_USER !== '')) return special_order_mail($to, $subject, $text, null);
+    if (!function_exists('curl_init')) return 'Email needs the PHP cURL extension.';
+    $sender = GMAIL_SMTP_USER;
+    $payload = implode("\r\n", array_merge([
+        'Date: ' . date(DATE_RFC2822), "From: PSA HRMS <$sender>", "To: <$to>",
+        'Subject: =?UTF-8?B?' . base64_encode($subject) . '?=', 'Message-ID: ' . $messageId,
+    ], $replyTo ? ["Reply-To: PSA HRMS <$replyTo>"] : [], [
+        'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', chunk_split(base64_encode($text)),
+    ]));
+    $offset = 0;
+    $request = curl_init('smtp://smtp.gmail.com:587');
+    curl_setopt_array($request, [
+        CURLOPT_USE_SSL => CURLUSESSL_ALL, CURLOPT_USERNAME => $sender,
+        CURLOPT_PASSWORD => str_replace(' ', '', (string) (defined('GMAIL_SMTP_APP_PASSWORD') ? GMAIL_SMTP_APP_PASSWORD : '')),
+        CURLOPT_MAIL_FROM => "<$sender>", CURLOPT_MAIL_RCPT => ["<$to>"], CURLOPT_UPLOAD => true, CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 30,
+        CURLOPT_READFUNCTION => function ($handle, $stream, int $length) use ($payload, &$offset): string {
+            $chunk = substr($payload, $offset, $length);
+            $offset += strlen($chunk);
+            return $chunk;
+        },
+    ]);
+    $sent = curl_exec($request);
+    $status = (int) curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+    curl_close($request);
+    return $sent === false || $status < 200 || $status >= 300 ? 'Gmail did not accept the email. Check the sender settings.' : null;
 }
 
 /* The conversations an account is part of, newest first: one row per thread for Inbox or Sent. */
@@ -184,6 +226,61 @@ function message_unread_count(int $userId): int
     return (int) q('SELECT COUNT(*) FROM messages WHERE recipient_id = ? AND read_at IS NULL', [$userId])->fetchColumn();
 }
 
+/* ---- Small display helpers for the Messages pages ---- */
+
+/* Initials in a circle, coloured from the name so each person keeps the same colour everywhere. */
+function message_avatar(string $name, string $class = ''): string
+{
+    $hue = hexdec(substr(md5(mb_strtolower(trim($name))), 0, 4)) % 360;
+    return '<span class="msg-avatar' . ($class !== '' ? ' ' . h($class) : '') . '" style="--av-h:' . $hue . '" aria-hidden="true">' . h(initials($name) ?: '?') . '</span>';
+}
+
+/* "pdf", "image", "word", "excel" or "file", for the attachment badge colour and label. */
+function message_file_kind(string $type, string $name = ''): string
+{
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+    if ($type === 'application/pdf' || $ext === 'pdf') return 'pdf';
+    if (strpos($type, 'image/') === 0 || in_array($ext, ['jpg', 'jpeg', 'png'], true)) return 'image';
+    if (in_array($ext, ['doc', 'docx'], true) || strpos($type, 'word') !== false) return 'word';
+    if (in_array($ext, ['xls', 'xlsx'], true) || strpos($type, 'sheet') !== false || strpos($type, 'excel') !== false) return 'excel';
+    return 'file';
+}
+
+/* Inbox time: "2:15 PM" today, "Yesterday", "Mon" this week, then "Nov 3" or "Nov 3, 2025". */
+function message_when(string $datetime): string
+{
+    $at = new DateTimeImmutable($datetime);
+    $today = new DateTimeImmutable('today');
+    $days = (int) $today->diff($at->setTime(0, 0))->format('%r%a');
+    if ($days === 0) return $at->format('g:i A');
+    if ($days === -1) return 'Yesterday';
+    if ($days > -7 && $days < 0) return $at->format('D');
+    return $at->format($at->format('Y') === $today->format('Y') ? 'M j' : 'M j, Y');
+}
+
+/* Day separator in a conversation: "Today", "Yesterday" or "Monday, Nov 3, 2026". */
+function message_day_label(string $datetime): string
+{
+    $at = new DateTimeImmutable($datetime);
+    $days = (int) (new DateTimeImmutable('today'))->diff($at->setTime(0, 0))->format('%r%a');
+    return $days === 0 ? 'Today' : ($days === -1 ? 'Yesterday' : $at->format('l, M j, Y'));
+}
+
+/* What the Messages pages check every few seconds (page "message-live", see assets/js/messages-live.js):
+   the unread count and a short fingerprint that changes whenever a message to or from this person
+   arrives, is sent, or is read. When the fingerprint changes, the open page reloads its message parts. */
+function message_live_state(int $userId): array
+{
+    ensure_messages();
+    $row = q('SELECT COALESCE(MAX(id), 0) AS last_id, COUNT(*) AS total, COUNT(read_at) AS read_count,
+                     SUM(recipient_id = ? AND read_at IS NULL) AS unread
+              FROM messages WHERE sender_id = ? OR recipient_id = ?', [$userId, $userId, $userId])->fetch();
+    return [
+        'unread' => (int) $row['unread'],
+        'sig' => $row['last_id'] . '-' . $row['total'] . '-' . $row['read_count'],
+    ];
+}
+
 /* An attachment, only for the sender or recipient of its message. */
 function message_attachment_for(array $user, int $messageId): ?array
 {
@@ -199,4 +296,230 @@ function message_file_size(?int $bytes): string
 {
     if (!$bytes) return '';
     return $bytes >= 1048576 ? round($bytes / 1048576, 1) . ' MB' : max(1, (int) round($bytes / 1024)) . ' KB';
+}
+
+
+/* ---------- Replies by email ----------
+   Each emailed message carries a Reply-To of the sender Gmail plus a code for the conversation and
+   the person it was sent to: name+hrms-t{thread}u{user}-{signature}@gmail.com. Gmail delivers those
+   to the same inbox. message_fetch_email_replies() reads only unread emails sent to such addresses,
+   checks the code's signature and that the email came from that person's address on file, and adds
+   the reply (and its attachments) to the conversation. Other emails in the inbox are never touched. */
+
+function message_reply_secret(): string
+{
+    $secret = q("SELECT v FROM settings WHERE k = 'msgReplySecret'")->fetchColumn();
+    if ($secret) return (string) json_decode((string) $secret, true);
+    q("INSERT IGNORE INTO settings (k, v) VALUES ('msgReplySecret', ?)", [json_encode(bin2hex(random_bytes(24)))]);
+    return (string) json_decode((string) q("SELECT v FROM settings WHERE k = 'msgReplySecret'")->fetchColumn(), true);
+}
+
+function message_reply_signature(int $threadId, int $userId): string
+{
+    return substr(hash_hmac('sha256', $threadId . '|' . $userId, message_reply_secret()), 0, 12);
+}
+
+/* The Reply-To for one person in one conversation, or null when the sender isn't a Gmail inbox we can read. */
+function message_reply_address(int $threadId, int $userId): ?string
+{
+    if (!(defined('GMAIL_SMTP_USER') && GMAIL_SMTP_USER !== '') || strpos(GMAIL_SMTP_USER, '@') === false) return null;
+    [$local, $domain] = explode('@', strtolower(GMAIL_SMTP_USER), 2);
+    $local = explode('+', $local, 2)[0];
+    return $local . '+hrms-t' . $threadId . 'u' . $userId . '-' . message_reply_signature($threadId, $userId) . '@' . $domain;
+}
+
+/* Checks the inbox at most every $minSeconds (shared by every visitor), so replies arrive even when
+   nobody is signed in. Never breaks the page that triggered it. */
+function message_poll_if_due(int $minSeconds = 120): void
+{
+    if (!(defined('GMAIL_SMTP_USER') && GMAIL_SMTP_USER !== '') || !function_exists('curl_init')) return;
+    try {
+        ensure_messages();
+        $last = (int) json_decode((string) (q("SELECT v FROM settings WHERE k = 'msgLastPoll'")->fetchColumn() ?: '0'), true);
+        if ($last > time() - $minSeconds) return;
+        // Claim this round first, so two visitors at once don't both check.
+        q("INSERT INTO settings (k, v) VALUES ('msgLastPoll', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)", [json_encode(time())]);
+        message_fetch_email_replies(15, 8);
+    } catch (Throwable $e) {
+        error_log('[hrms messages] reply check failed: ' . $e->getMessage());
+    }
+}
+
+function message_imap(string $path, ?string $command, int $timeout): string
+{
+    $request = curl_init('imaps://imap.gmail.com:993/' . $path);
+    curl_setopt_array($request, [
+        CURLOPT_USERNAME => GMAIL_SMTP_USER,
+        CURLOPT_PASSWORD => str_replace(' ', '', (string) (defined('GMAIL_SMTP_APP_PASSWORD') ? GMAIL_SMTP_APP_PASSWORD : '')),
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $timeout,
+    ] + ($command !== null ? [CURLOPT_CUSTOMREQUEST => $command] : []));
+    $out = curl_exec($request);
+    $error = curl_error($request);
+    curl_close($request);
+    if ($out === false) throw new RuntimeException('Gmail inbox: ' . $error);
+    return (string) $out;
+}
+
+/* Reads up to $limit unread replies from the Gmail inbox into their conversations. Returns a summary. */
+function message_fetch_email_replies(int $limit = 25, int $timeout = 20): array
+{
+    ensure_messages();
+    $summary = ['checked' => 0, 'added' => 0, 'skipped' => []];
+    if (!(defined('GMAIL_SMTP_USER') && GMAIL_SMTP_USER !== '')) return $summary + ['note' => 'No Gmail sender is set up in api/config.php.'];
+    $found = message_imap('INBOX', 'UID SEARCH UNSEEN TO "+hrms-t"', $timeout);
+    preg_match('/\* SEARCH([\d ]*)/', $found, $m);
+    $uids = array_slice(array_filter(array_map('intval', preg_split('/\s+/', trim($m[1] ?? '')))), 0, $limit);
+    foreach ($uids as $uid) {
+        $summary['checked']++;
+        $raw = message_imap('INBOX;UID=' . $uid, null, $timeout); // fetching marks it read in Gmail
+        $result = message_store_email_reply($raw);
+        if ($result === true) $summary['added']++;
+        else $summary['skipped'][] = $result;
+    }
+    return $summary;
+}
+
+/* Adds one raw email to its conversation. Returns true, or why it was not added. */
+function message_store_email_reply(string $raw)
+{
+    $mail = mime_parse($raw);
+    $h = $mail['headers'];
+    $messageId = trim($h['message-id'] ?? '') ?: 'nohash-' . sha1($raw);
+    if (q('SELECT COUNT(*) FROM messages WHERE inbound_message_id = ?', [$messageId])->fetchColumn()) return 'already added';
+    // The conversation code, from whichever address header carries it.
+    $addresses = implode(' ', array_map(function ($k) use ($h) { return $h[$k] ?? ''; }, ['to', 'delivered-to', 'x-original-to', 'cc']));
+    if (!preg_match('/\+hrms-t(\d+)u(\d+)-([a-f0-9]{12})@/i', $addresses, $code)) return 'not a reply to a system message';
+    $threadId = (int) $code[1];
+    $userId = (int) $code[2];
+    if (!hash_equals(message_reply_signature($threadId, $userId), strtolower($code[3]))) return 'invalid conversation code';
+    $root = q('SELECT id, sender_id, recipient_id, subject FROM messages WHERE id = ? AND thread_id IS NULL', [$threadId])->fetch();
+    if (!$root || !in_array($userId, [(int) $root['sender_id'], (int) $root['recipient_id']], true)) return 'conversation not found';
+    // Only the person the email was sent to may reply through it.
+    $expected = strtolower((string) q("SELECT e.email FROM users u JOIN employees e ON e.id = u.employee_id WHERE u.id = ? AND e.status = 'Active'", [$userId])->fetchColumn());
+    preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+/i', $h['from'] ?? '', $from);
+    if ($expected === '' || strtolower($from[0] ?? '') !== $expected) return 'sent from an address that is not on file (' . ($from[0] ?? 'unknown') . ')';
+    $recipientId = (int) $root['sender_id'] === $userId ? (int) $root['recipient_id'] : (int) $root['sender_id'];
+    $body = message_strip_quoted($mail['text']);
+    $files = [];
+    foreach ($mail['attachments'] as $a) {
+        $file = message_email_attachment($a);
+        if ($file) $files[] = $file;
+    }
+    if ($body === '' && !$files) return 'empty reply';
+    $insert = function (string $text, ?array $file, ?string $inboundId) use ($threadId, $userId, $recipientId, $root) {
+        q('INSERT INTO messages (thread_id, sender_id, recipient_id, subject, body, attachment_path, attachment_name, attachment_type, attachment_size, inbound_message_id) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [$threadId, $userId, $recipientId, $root['subject'], $text, $file['path'] ?? null, $file['name'] ?? null, $file['type'] ?? null, $file['size'] ?? null, $inboundId]);
+        return (int) db()->lastInsertId();
+    };
+    // The reply text with its first attachment; each further attachment as its own message.
+    $id = $insert($body, $files[0] ?? null, $messageId);
+    foreach (array_slice($files, 1) as $file) $insert('', $file, null);
+    // Let the other person know, by email too if they have one (HR sees it in the system).
+    $other = message_contacts($userId)[$recipientId] ?? null;
+    if ($other) message_email_alert($other, message_person($userId)['name'], $root['subject'], $body, $files[0]['name'] ?? null, $id, $threadId, $recipientId);
+    return true;
+}
+
+/* Saves an emailed attachment if it is one of the allowed types (checked by content), up to 10 MB. */
+function message_email_attachment(array $a): ?array
+{
+    $name = preg_replace('/[^A-Za-z0-9._ ()-]/', '_', basename($a['filename'] !== '' ? $a['filename'] : 'attachment'));
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+    $magic = ['pdf' => '%PDF', 'jpg' => "\xFF\xD8\xFF", 'jpeg' => "\xFF\xD8\xFF", 'png' => "\x89PNG\r\n\x1A\n", 'docx' => "PK\x03\x04", 'xlsx' => "PK\x03\x04", 'doc' => "\xD0\xCF\x11\xE0", 'xls' => "\xD0\xCF\x11\xE0"];
+    $types = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
+        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'doc' => 'application/msword', 'xls' => 'application/vnd.ms-excel'];
+    if (!isset($magic[$ext]) || strncmp($a['content'], $magic[$ext], strlen($magic[$ext])) !== 0) return null;
+    if (strlen($a['content']) > MESSAGE_ATTACHMENT_MAX_MB * 1024 * 1024) return null;
+    $path = bin2hex(random_bytes(16)) . '.' . $ext;
+    if (file_put_contents(message_storage_dir() . '/' . $path, $a['content']) === false) return null;
+    return ['path' => $path, 'name' => mb_substr($name, 0, 160), 'type' => $types[$ext], 'size' => strlen($a['content'])];
+}
+
+/* The new text of a reply, without the quoted earlier email ("On ... wrote:", "> ...", Outlook headers). */
+function message_strip_quoted(string $text): string
+{
+    $text = "\n" . str_replace(["\r\n", "\r"], "\n", $text);
+    $cuts = [
+        '/\nOn [^\n]{0,300}?(\n[^\n]{0,300}?)?wrote:\s*\n/su',   // Gmail, Apple Mail (may wrap over two lines)
+        '/\n-{2,}\s*Original Message\s*-{2,}/iu',                // Outlook
+        '/\n_{5,}\s*\n\s*From:/u',                               // Outlook web
+        '/\nFrom:\s[^\n]+\n(Sent|Date):\s/u',                    // Outlook header block
+        '/\n(>[^\n]*(\n|$)){2,}/u',                              // a quoted block
+    ];
+    foreach ($cuts as $pattern) {
+        if (preg_match($pattern, $text, $m, PREG_OFFSET_CAPTURE)) $text = substr($text, 0, $m[0][1]);
+    }
+    return mb_substr(trim(preg_replace("/\n{3,}/", "\n\n", $text)), 0, 5000);
+}
+
+/* ---------- A small MIME reader (no PHP extension needed) ---------- */
+
+function mime_parse(string $raw): array
+{
+    $out = ['headers' => [], 'text' => '', 'html' => '', 'attachments' => []];
+    $walk = function (string $part, bool $top) use (&$walk, &$out) {
+        $part = str_replace("\r\n", "\n", $part);
+        $split = strpos($part, "\n\n");
+        $head = $split === false ? $part : substr($part, 0, $split);
+        $body = $split === false ? '' : substr($part, $split + 2);
+        $headers = [];
+        foreach (preg_split('/\n(?![ \t])/', $head) as $line) {
+            if (strpos($line, ':') === false) continue;
+            [$k, $v] = explode(':', $line, 2);
+            $k = strtolower(trim($k));
+            $v = trim(preg_replace('/\n[ \t]+/', ' ', $v));
+            $headers[$k] = isset($headers[$k]) ? $headers[$k] . ', ' . $v : $v;
+        }
+        if ($top) $out['headers'] = array_map('mime_decode_header', $headers);
+        $type = strtolower(trim(explode(';', $headers['content-type'] ?? 'text/plain')[0]));
+        if (strpos($type, 'multipart/') === 0) {
+            $boundary = mime_param($headers['content-type'] ?? '', 'boundary');
+            if ($boundary === '') return;
+            foreach (preg_split('/\n--' . preg_quote($boundary, '/') . '(--)?[ \t]*(\n|$)/', "\n" . $body) as $i => $sub) {
+                if ($i > 0 && trim($sub) !== '') $walk($sub, false);
+            }
+            return;
+        }
+        $encoding = strtolower(trim($headers['content-transfer-encoding'] ?? ''));
+        $content = $encoding === 'base64' ? (string) base64_decode(preg_replace('/\s+/', '', $body)) : ($encoding === 'quoted-printable' ? quoted_printable_decode($body) : $body);
+        $filename = mime_param($headers['content-disposition'] ?? '', 'filename');
+        if ($filename === '') $filename = mime_param($headers['content-type'] ?? '', 'name');
+        $disposition = strtolower(trim(explode(';', $headers['content-disposition'] ?? '')[0]));
+        if ($filename !== '' || $disposition === 'attachment') {
+            $out['attachments'][] = ['filename' => mime_decode_header($filename), 'type' => $type, 'content' => $content];
+            return;
+        }
+        $charset = mime_param($headers['content-type'] ?? '', 'charset');
+        if ($charset !== '' && strtoupper($charset) !== 'UTF-8') $content = (string) @mb_convert_encoding($content, 'UTF-8', $charset);
+        if ($type === 'text/plain' && $out['text'] === '') $out['text'] = $content;
+        if ($type === 'text/html' && $out['html'] === '') $out['html'] = $content;
+    };
+    $walk($raw, true);
+    if ($out['text'] === '' && $out['html'] !== '') {
+        // HTML-only email: drop Gmail's quoted part, then keep the readable text.
+        $html = preg_replace('/<div class="gmail_quote.*$/si', '', $out['html']);
+        $html = preg_replace('/<blockquote.*$/si', '', $html);
+        $out['text'] = trim(html_entity_decode(strip_tags(preg_replace('/<(br|\/p|\/div)[^>]*>/i', "\n", $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+    return $out;
+}
+
+function mime_param(string $header, string $name): string
+{
+    // RFC 2231 form first (filename*=UTF-8''...), then the plain form.
+    if (preg_match('/' . preg_quote($name, '/') . '\*=(?:([^\']*)\'[^\']*\')?("?)([^";]+)\2/i', $header, $m)) {
+        $value = rawurldecode($m[3]);
+        return $m[1] !== '' && strtoupper($m[1]) !== 'UTF-8' ? (string) @mb_convert_encoding($value, 'UTF-8', $m[1]) : $value;
+    }
+    if (preg_match('/(?:^|;)\s*' . preg_quote($name, '/') . '\s*=\s*("([^"]*)"|[^;]+)/i', $header, $m)) {
+        return trim(isset($m[2]) && $m[2] !== '' ? $m[2] : $m[1], " \t\"");
+    }
+    return '';
+}
+
+function mime_decode_header(string $value): string
+{
+    $decoded = @iconv_mime_decode($value, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8');
+    return $decoded !== false ? $decoded : $value;
 }

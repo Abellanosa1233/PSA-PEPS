@@ -253,6 +253,8 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   read_at DATETIME NULL,
   email_error VARCHAR(255) NULL,
+  inbound_message_id VARCHAR(255) NULL, -- Message-ID of a reply that came back by email (never added twice)
+  UNIQUE KEY uq_message_inbound (inbound_message_id),
   INDEX idx_message_recipient (recipient_id, read_at),
   INDEX idx_message_sender (sender_id),
   INDEX idx_message_thread (thread_id),
