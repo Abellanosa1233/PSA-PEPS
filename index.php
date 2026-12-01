@@ -192,7 +192,7 @@ try {
             $query['id'] = $result['id'];
         } elseif (in_array($action, ['employee.delete', 'position.delete'], true)) {
             unset($query['id']);
-        } elseif ($action === 'event.save' && $page === 'overview') {
+        } elseif ($action === 'event.save' && in_array($page, ['overview', 'work-calendar'], true)) {
             $query['date'] = $_POST['date'];
         }
         $destination = $action === 'login' ? 'overview' : ($action === 'employee.save' ? 'employees' : ($action === 'leave.create' && $page === 'request-leave' ? 'my-time-off' : $page));

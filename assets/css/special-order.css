@@ -93,10 +93,11 @@
 .so-sheet .so-edit:hover { outline-color: rgba(31, 78, 140, .45); }
 .so-sheet .so-edit:focus { outline: 1.5px solid #1f4e8c; background: rgba(31, 78, 140, .1); }
 .so-sheet .so-edit:empty::before { content: attr(data-placeholder); color: #8a94a3; font-style: italic; text-transform: none; }
-.so-format-toolbar { width: min(595pt, calc(100% - 24px)); margin: 0 auto 8px; padding: 7px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; border: 1px solid #cfd8e3; border-radius: 6px; background: #fff; color: #405065; font: 12px/1.2 Arial, sans-serif; }
-.so-format-toolbar button { min-width: 30px; height: 28px; padding: 0 6px; border: 1px solid #b9c5d4; border-radius: 4px; background: #fff; color: #1b2a3d; font: 14px Arial, sans-serif; cursor: pointer; }
+.so-format-toolbar { width: min(1080px, calc(100% - 24px)); margin: 12px auto 8px; padding: 10px 12px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 7px; border: 1px solid #d5deea; border-radius: 10px; background: #fff; box-shadow: 0 5px 16px rgba(27,42,61,.07); color: #405065; font: 12px/1.2 Arial, sans-serif; }
+.so-tool-group { display: inline-flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 4px; border: 1px solid #e1e7ef; border-radius: 7px; background: #f7f9fc; }
+.so-format-toolbar button { min-width: 32px; height: 30px; padding: 0 7px; border: 1px solid #cbd5e1; border-radius: 5px; background: #fff; color: #1b2a3d; font: 14px Arial, sans-serif; cursor: pointer; transition: background .15s ease, border-color .15s ease, box-shadow .15s ease; }
 .so-format-toolbar button:hover, .so-format-toolbar button:focus-visible { background: #eef4fc; border-color: #1f4e8c; }
-.so-format-toolbar .so-format-divider { height: 20px; border-left: 1px solid #cfd8e3; margin: 0 3px; }
+.so-format-toolbar button:focus-visible, .so-format-toolbar select:focus-visible, .so-color-control:focus-within { outline: 2px solid rgba(31,78,140,.35); outline-offset: 1px; }
 .so-format-toolbar select { height: 28px; max-width: 112px; padding: 0 5px; border: 1px solid #b9c5d4; border-radius: 4px; background: #fff; color: #1b2a3d; font: 11px Arial, sans-serif; }
 .so-format-toolbar .so-color-control { width: 30px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #b9c5d4; border-radius: 4px; font: 700 14px Arial, sans-serif; cursor: pointer; }
 .so-format-toolbar .so-color-control input { width: 9px; height: 9px; padding: 0; border: 0; background: transparent; cursor: pointer; }
@@ -114,9 +115,31 @@
 .so-sheet .so-body-edit blockquote, .so-sheet .so-body-print blockquote { margin: 0 0 8pt 24pt; }
 .so-sheet .so-body-edit a, .so-sheet .so-body-print a { color: inherit; text-decoration: underline; }
 .so-sheet .foot-text.so-edit { display: block; min-width: 200pt; }
-.so-editor-head .so-logo-control, .so-editor-head .so-logo-reset { display: flex; align-items: center; gap: 5px; max-width: 180px; font: 12px/1.35 Arial, sans-serif; color: #405065; }
-.so-editor-head .so-logo-control input { width: 170px; font: 11px Arial, sans-serif; }
-.so-editor-head .so-logo-reset { white-space: nowrap; }
+.so-editor-head { position: static; top: auto; z-index: auto; padding: 0 0 4px; background: transparent; }
+.so-editor-copy { min-width: 0; }
+.so-editor-head .so-editor-help { max-width: 1000px; margin: 4px 0 0; color: var(--fg-2); font-size: 13px; line-height: 1.5; }
+.so-editor-copy .so-editor-suggestion { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--info-bg); color: var(--fg-2); font-size: 12px; line-height: 1.45; }
+.so-editor-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; width: 100%; margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.so-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.so-editor-branding { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; margin-left: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.so-editor-controls .so-logo-control { display: grid; gap: 5px; min-width: 260px; color: var(--fg-2); font: 600 11px/1.35 Arial, sans-serif; }
+.so-editor-controls .so-logo-control input { width: 300px; max-width: 100%; min-height: 36px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg-2); font: 11px Arial, sans-serif; }
+.so-editor-controls .so-logo-control input::file-selector-button { margin-right: 10px; padding: 7px 11px; border: 0; border-radius: 5px; background: var(--primary); color: var(--primary-fg, #fff); font: 600 11px Arial, sans-serif; cursor: pointer; transition: filter .15s ease; }
+.so-editor-controls .so-logo-control input::file-selector-button:hover { filter: brightness(1.08); }
+.so-editor-controls .so-logo-reset { display: flex; align-items: center; gap: 6px; color: var(--fg-2); font: 12px/1.35 Arial, sans-serif; white-space: nowrap; }
+.so-editor-save { min-width: 130px; min-height: 36px; flex: none; justify-content: center; }
+@media (max-width: 900px) {
+  .so-editor-branding { margin-left: 0; flex: 1 1 auto; }
+}
+@media (max-width: 640px) {
+  .so-editor-controls { align-items: stretch; }
+  .so-editor-actions { width: 100%; }
+  .so-editor-branding { width: 100%; margin-left: 0; }
+  .so-editor-controls .so-logo-control { flex: 1 1 100%; min-width: 0; }
+  .so-editor-controls .so-logo-control input { width: 100%; }
+  .so-editor-save { min-width: 0; }
+  .so-format-toolbar { gap: 6px; }
+}
 .so-sheet .so-box { cursor: pointer; }
 .so-sheet .so-box input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .so-sheet .so-box span { visibility: hidden; }
@@ -143,7 +166,7 @@
   @page { size: A4; margin: 0; }
   body.so-editor-page { margin: 0 !important; padding: 0 !important; background: #fff !important; }
   body.so-editor-page .sidebar, body.so-editor-page .scrim, body.so-editor-page .topbar,
-  body.so-editor-page .so-editor-head, body.so-editor-page .so-format-toolbar,
+  body.so-editor-page .so-editor-head, body.so-editor-page .so-editor-controls, body.so-editor-page .so-format-toolbar,
   body.so-editor-page .so-request-extra, body.so-editor-page .temp-password-banner,
   body.so-editor-page .so-add-participant, body.so-editor-page .so-remove { display: none !important; }
   body.so-editor-page .web-app, body.so-editor-page .main { display: block !important; min-height: 0 !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }

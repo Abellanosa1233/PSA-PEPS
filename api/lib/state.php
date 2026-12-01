@@ -45,13 +45,13 @@ function build_state(array $user): array
             'soNumber' => $r['so_number'], 'soTitle' => $r['so_title'], 'soOffice' => $r['so_office'], 'soBody' => $r['so_body'], 'soMeta' => special_order_meta($r['so_meta']),
             'signatoryName' => $r['signatory_name'], 'signatoryTitle' => $r['signatory_title'],
             'generatedAt' => $r['generated_at'], 'signedAt' => $r['signed_at'], 'hasSignedFile' => (bool) $r['has_signed_file'],
-            'emailedAt' => $r['emailed_at'], 'emailError' => $r['email_error'],
+            'emailedAt' => $r['emailed_at'], 'emailError' => $r['email_error'], 'calendarAdded' => (bool) $r['calendar_added'],
             'groupId' => $r['so_group_id'] === null ? null : (int) $r['so_group_id'],
             'accommodation' => $r['so_accommodation'] ?: 'LIVE-OUT', 'travelTime' => $r['so_travel_time'] ?: 'INCLUSIVE',
         ];
     }, q('SELECT r.id, r.emp_id, r.request_type, r.purpose, r.destination, r.start_date, r.end_date, r.details, r.status,
                  r.decision_role, r.decided_at, r.created_at, r.so_number, r.so_title, r.so_office, r.so_body, r.so_meta, r.signatory_name, r.signatory_title,
-                 r.generated_at, r.signed_at, r.signed_file IS NOT NULL AS has_signed_file, r.emailed_at, r.email_error,
+                 r.generated_at, r.signed_at, r.signed_file IS NOT NULL AS has_signed_file, r.emailed_at, r.email_error, r.calendar_added,
                  r.so_group_id, r.so_accommodation, r.so_travel_time,
                  u.display_name AS reviewer_user_name, e.first_name AS reviewer_first_name, e.last_name AS reviewer_last_name
           FROM employee_requests r LEFT JOIN users u ON u.id=r.decided_by_user_id

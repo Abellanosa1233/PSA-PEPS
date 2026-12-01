@@ -23,44 +23,106 @@ $holidayTypes = [
     'working' => 'Special working day',
 ];
 $pickerDate = new DateTimeImmutable($selectedDate ?: ($first == $currentMonth ? $state['today'] : $from));
-$activities = q("SELECT CONCAT(e.first_name, ' ', e.last_name) AS employee, r.request_type AS kind,
+$eventFormError = is_array($formError['shared'] ?? null) && ($formError['shared']['action'] ?? '') === 'event.save'
+    ? $formError['shared'] : [];
+$eventFormValues = (array) ($eventFormError['values'] ?? []);
+$eventErrorField = $eventFormError['field'] ?? '';
+$eventErrorMessage = (string) ($eventFormError['message'] ?? '');
+$eventGeneralError = $eventFormError && !in_array($eventErrorField, ['date', 'title', 'detail', 'start', 'end'], true)
+    ? $eventErrorMessage : '';
+$activities = q("SELECT r.id AS request_id, CONCAT(e.first_name, ' ', e.last_name) AS employee, r.request_type AS kind,
                          r.start_date AS starts, COALESCE(r.end_date, r.start_date) AS ends,
-                         CASE WHEN r.request_type = 'coe' THEN r.purpose END AS project
+                         r.purpose, r.destination, r.details, r.status
                     FROM employee_requests r JOIN employees e ON e.id = r.emp_id
                     LEFT JOIN employee_documents d ON d.id = r.coe_document_id AND d.emp_id = r.emp_id
                    WHERE r.start_date <= ? AND COALESCE(r.end_date, r.start_date) >= ?
                      AND ((r.request_type IN ('special_order', 'travel_order', 'employment_memo') AND r.status = 'approved')
                           OR (r.request_type = 'coe' AND d.id IS NOT NULL))
                    UNION ALL
-                  SELECT CONCAT(e.first_name, ' ', e.last_name), 'leave', l.start_date, l.end_date, NULL
+                  SELECT l.id, CONCAT(e.first_name, ' ', e.last_name), 'leave', l.start_date, l.end_date, NULL, NULL, NULL, 'approved'
                     FROM leave_requests l JOIN employees e ON e.id = l.emp_id
                    WHERE l.status = 'approved' AND l.start_date <= ? AND l.end_date >= ?
                    ORDER BY employee, starts", [$through, $from, $through, $from])->fetchAll();
 $byDay = [];
+$entryDetails = [];
 foreach ($state['events'] as $event) {
-    if ($event['forEmployees'] && $event['date'] >= $from && $event['date'] <= $through) {
-        $byDay[$event['date']][] = ['label' => $event['title'], 'group' => 'Company events', 'detail' => 'Company event', 'period' => ''];
+    if (($isAdmin || $event['forEmployees']) && $event['date'] >= $from && $event['date'] <= $through) {
+        $timeRange = date('g:i A', strtotime($event['start'])) . '–' . date('g:i A', strtotime($event['end']));
+        $detail = trim((string) $event['detail']);
+        $detailId = 'work-calendar-event-' . (int) $event['id'];
+        $facts = [
+            ['label' => 'Date', 'value' => (new DateTimeImmutable($event['date']))->format('F j, Y')],
+            ['label' => 'Time', 'value' => $timeRange],
+        ];
+        if ($detail !== '') $facts[] = ['label' => 'Details', 'value' => $detail];
+        $entryDetails[$detailId] = ['heading' => 'Company event details', 'name' => $event['title'], 'facts' => $facts, 'notes' => ''];
+        $byDay[$event['date']][] = [
+            'label' => $event['title'],
+            'detail' => $timeRange . ($detail !== '' ? ' · ' . $detail : ''),
+            'tooltip' => $event['title'] . ' · ' . $timeRange . ($detail !== '' ? ' · ' . $detail : ''),
+            'detailDialogId' => $detailId,
+        ];
     }
 }
 foreach ($activities as $item) {
     $start = new DateTimeImmutable(max($item['starts'], $from));
     $end = min($item['ends'], $through);
-    $label = $item['kind'] === 'leave'
-        ? 'Out of office'
-        : (trim($item['project'] ?? '') ?: employee_request_label($item['kind']));
+    $kind = $item['kind'] === 'leave' ? 'Approved leave' : employee_request_label($item['kind']);
+    $purpose = trim((string) ($item['purpose'] ?? ''));
+    $destination = trim((string) ($item['destination'] ?? ''));
     $period = self_date_range($item['starts'], $item['ends']);
+    $detail = $kind . ' · ' . $period;
+    $purposeLabel = $item['kind'] === 'coe' ? 'Project' : ($item['kind'] === 'travel_order' ? 'Purpose' : 'Activity');
+    $destinationLabel = $item['kind'] === 'coe' ? 'Area' : ($item['kind'] === 'travel_order' ? 'Destination' : 'Venue');
+    $facts = [];
+    if ($item['kind'] !== 'leave' && $purpose !== '') $facts[] = ['label' => $purposeLabel, 'value' => $purpose];
+    if ($item['kind'] !== 'leave' && $destination !== '') $facts[] = ['label' => $destinationLabel, 'value' => $destination];
+    $tooltip = $item['employee'] . ' · ' . $detail;
+    foreach ($facts as $fact) $tooltip .= ' · ' . $fact['label'] . ': ' . $fact['value'];
+    $requestId = (int) $item['request_id'];
+    $detailId = ($item['kind'] === 'leave' ? 'work-calendar-leave-' : 'work-calendar-request-') . $requestId;
+    $facts[] = ['label' => 'Dates', 'value' => $period];
+    $facts[] = ['label' => 'Status', 'value' => ucfirst($item['status'])];
+    $entryDetails[$detailId] = [
+        'heading' => $item['kind'] === 'leave' ? 'Out of office details' : $kind . ' details',
+        'name' => $item['employee'],
+        'facts' => $facts,
+        'notes' => $item['kind'] === 'special_order' ? trim((string) $item['details']) : '',
+    ];
     for ($date = $start; $date->format('Y-m-d') <= $end; $date = $date->modify('+1 day')) {
-        $byDay[$date->format('Y-m-d')][] = ['label' => $item['employee'], 'group' => $label, 'detail' => $label . ' · ' . $period, 'period' => $period];
+        $byDay[$date->format('Y-m-d')][] = [
+            'label' => $item['employee'],
+            'detail' => $detail,
+            'tooltip' => $tooltip,
+            'detailDialogId' => $detailId,
+        ];
     }
 }
 foreach ($holidays as $monthDay => [$name, $type]) {
     $day = $first->format('Y') . '-' . $monthDay;
     if ($day < $from || $day > $through) continue;
+    $detailId = 'work-calendar-holiday-' . $day;
+    $holidayDetail = $holidayTypes[$type];
+    $entryDetails[$detailId] = [
+        'heading' => 'Philippine holiday details',
+        'name' => $name,
+        'facts' => [
+            ['label' => 'Date', 'value' => (new DateTimeImmutable($day))->format('F j, Y')],
+            ['label' => 'Holiday type', 'value' => $holidayDetail],
+        ],
+        'notes' => '',
+    ];
     $byDay[$day] = array_merge([
-        ['label' => $name, 'group' => 'Philippine holidays', 'detail' => $holidayTypes[$type], 'period' => $holidayTypes[$type], 'holiday' => $type],
+        [
+            'label' => $name,
+            'detail' => $holidayDetail,
+            'tooltip' => $name . ' · ' . $holidayDetail,
+            'holiday' => $type,
+            'detailDialogId' => $detailId,
+        ],
     ], $byDay[$day] ?? []);
 }
-$visibleCount = 3;
+$visibleCount = 2;
 ?>
 <div class="page-head">
     <div><h1>Work calendar</h1><p>See approved assignments, who’s out of office, and company events.</p></div>
@@ -123,20 +185,27 @@ $visibleCount = 3;
                             $day = $date->format('Y-m-d');
                             $entries = $byDay[$day] ?? [];
                             ?>
-                            <td class="<?= $day === $state['today'] ? 'work-calendar-today' : '' ?>"<?= $day === $selectedDate ? ' id="calendar-selected"' : '' ?>>
+                            <td class="<?= $day === $state['today'] ? 'work-calendar-today' : '' ?>"
+                                <?= $date >= $first && $date <= $last
+                                    ? 'tabindex="0" data-work-calendar-dialog="work-calendar-day-' . h($day) . '" aria-haspopup="dialog" aria-controls="work-calendar-day-' . h($day) . '" aria-label="' . h('View details for ' . $date->format('l, F j, Y') . ', ' . count($entries) . ' scheduled items') . '"'
+                                    : '' ?>
+                                <?= $day === $selectedDate ? 'id="calendar-selected"' : '' ?>>
                                 <?php if ($date >= $first && $date <= $last): ?>
                                     <time datetime="<?= h($day) ?>"<?= $day === $state['today'] ? ' aria-current="date"' : '' ?>><?= h($date->format('j')) ?></time>
                                     <?php if ($entries): ?>
                                         <ul>
                                             <?php foreach (array_slice($entries, 0, $visibleCount) as $item): ?>
-                                                <li<?= isset($item['holiday']) ? ' class="work-calendar-holiday is-' . h($item['holiday']) . '"' : '' ?> title="<?= h($item['label'] . ' · ' . $item['detail']) ?>">
+                                                <li<?= isset($item['holiday']) ? ' class="work-calendar-holiday is-' . h($item['holiday']) . '"' : '' ?>
+                                                    role="button" tabindex="0" data-work-calendar-entry="<?= h($item['detailDialogId']) ?>"
+                                                    aria-haspopup="dialog" aria-controls="<?= h($item['detailDialogId']) ?>"
+                                                    aria-label="<?= h('View details for ' . $item['label']) ?>"
+                                                    title="<?= h($item['tooltip'] ?? ($item['label'] . ' · ' . $item['detail'])) ?>">
                                                     <strong><?= h($item['label']) ?></strong><small><?= h($item['detail']) ?></small>
                                                 </li>
                                             <?php endforeach; ?>
                                         </ul>
                                         <?php if (count($entries) > $visibleCount): ?>
-                                            <button type="button" class="link-btn work-calendar-more" data-work-calendar-dialog="work-calendar-day-<?= h($day) ?>"
-                                                aria-haspopup="dialog" aria-label="<?= h('View all ' . count($entries) . ' entries for ' . $date->format('F j')) ?>">+<?= count($entries) - $visibleCount ?> more</button>
+                                            <span class="work-calendar-more" aria-hidden="true">+<?= count($entries) - $visibleCount ?> more</span>
                                         <?php endif; ?>
                                     <?php endif; ?>
                                 <?php endif; ?>
@@ -148,34 +217,173 @@ $visibleCount = 3;
         </table>
     </div>
 </section>
-<?php foreach ($byDay as $day => $entries):
-    if (count($entries) <= $visibleCount) continue;
-    $groups = [];
-    foreach ($entries as $item) {
-        $groups[$item['group']][] = $item;
-    }
+<?php for ($date = $first; $date <= $last; $date = $date->modify('+1 day')):
+    $day = $date->format('Y-m-d');
+    $entries = $byDay[$day] ?? [];
     ?>
     <dialog class="modal sign-out-dialog wide work-calendar-day" id="work-calendar-day-<?= h($day) ?>" aria-labelledby="work-calendar-title-<?= h($day) ?>">
         <div class="modal-head"><h2 id="work-calendar-title-<?= h($day) ?>"><?= h((new DateTimeImmutable($day))->format('l, F j, Y')) ?></h2></div>
         <div class="modal-body">
-            <?php foreach ($groups as $group => $items): ?>
-                <section>
-                    <h3><?= h($group) ?></h3>
-                    <ul>
-                        <?php foreach ($items as $item): ?>
-                            <li><strong><?= h($item['label']) ?></strong><?php if ($item['period'] !== ''): ?><small><?= h($item['period']) ?></small><?php endif; ?></li>
-                        <?php endforeach; ?>
-                    </ul>
+            <?php if ($entries): ?>
+                <ul>
+                    <?php foreach ($entries as $item): ?>
+                        <li<?= !empty($item['detailDialogId'])
+                            ? ' role="button" tabindex="0" data-work-calendar-entry="' . h($item['detailDialogId']) . '" aria-haspopup="dialog" aria-controls="' . h($item['detailDialogId']) . '" aria-label="' . h('View details for ' . $item['label']) . '"'
+                            : '' ?>>
+                            <strong><?= h($item['label']) ?></strong>
+                            <?php if (empty($item['detailDialogId'])): ?><small><?= h($item['detail']) ?></small><?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php else: ?>
+                <p class="work-calendar-empty-day">No events scheduled for this day.</p>
+            <?php endif; ?>
+        </div>
+        <div class="modal-foot work-calendar-day-actions">
+            <?php if ($isAdmin): ?>
+                <button type="button" class="btn primary" data-open-work-calendar-event data-event-date="<?= h($day) ?>"><?= icon('plus', 14) ?> Add event</button>
+            <?php endif; ?>
+            <form method="dialog"><button type="submit" class="btn" autofocus>Close</button></form>
+        </div>
+    </dialog>
+<?php endfor; ?>
+<?php foreach ($entryDetails as $detailId => $entryDetail): ?>
+    <dialog class="modal sign-out-dialog wide work-calendar-entry-detail" id="<?= h($detailId) ?>" aria-labelledby="<?= h($detailId) ?>-title">
+        <div class="modal-head">
+            <div><h2 id="<?= h($detailId) ?>-title"><?= h($entryDetail['heading']) ?></h2><p><?= h($entryDetail['name']) ?></p></div>
+            <button type="button" class="icon-btn" data-close-work-calendar-entry aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+            <dl class="work-calendar-entry-facts">
+                <?php foreach ($entryDetail['facts'] as $fact): ?>
+                    <div><dt><?= h($fact['label']) ?></dt><dd><?= h($fact['value']) ?></dd></div>
+                <?php endforeach; ?>
+            </dl>
+            <?php if ($isAdmin && $entryDetail['notes'] !== ''): ?>
+                <section class="work-calendar-entry-notes">
+                    <h3>Notes</h3>
+                    <p><?= nl2br(h($entryDetail['notes'])) ?></p>
                 </section>
-            <?php endforeach; ?>
+            <?php endif; ?>
         </div>
         <form method="dialog" class="modal-foot"><button type="submit" class="btn" autofocus>Close</button></form>
     </dialog>
 <?php endforeach; ?>
+<?php if ($isAdmin): ?>
+    <dialog class="schedule-event-modal work-calendar-event-modal" id="work-calendar-event-modal" aria-labelledby="work-calendar-event-title">
+        <?php post_form('event.save'); hidden_inputs(['_shared_form' => 'event.save']); ?>
+        <div class="modal-head">
+            <div><h2 id="work-calendar-event-title">Add company event</h2><p id="work-calendar-event-date"></p></div>
+            <button class="icon-btn" type="button" data-close-work-calendar-event aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+            <?php if ($eventGeneralError !== ''): ?><p class="form-error" role="alert"><?= h($eventGeneralError) ?></p><?php endif; ?>
+            <div class="form-grid">
+                <?php
+                field('date', 'Event date', $eventFormValues['date'] ?? ($selectedDate ?: $state['today']), 'date', true, $eventErrorField === 'date' ? $eventErrorMessage : '');
+                field('title', 'Event title', $eventFormValues['title'] ?? '', 'text', true, $eventErrorField === 'title' ? $eventErrorMessage : '', ['maxlength' => 160]);
+                ?>
+                <div class="full"><?php field('detail', 'Details', $eventFormValues['detail'] ?? '', 'text', false, $eventErrorField === 'detail' ? $eventErrorMessage : '', ['maxlength' => 255]); ?></div>
+                <?php
+                field('start', 'Start time', $eventFormValues['start'] ?? '', 'time', true, $eventErrorField === 'start' ? $eventErrorMessage : '');
+                field('end', 'End time', $eventFormValues['end'] ?? '', 'time', true, $eventErrorField === 'end' ? $eventErrorMessage : '');
+                ?>
+                <label class="check full"><input type="checkbox" name="forEmployees" value="1"<?= (!$eventFormError || isset($eventFormValues['forEmployees'])) ? ' checked' : '' ?>> Show on employee schedules</label>
+            </div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" type="button" data-close-work-calendar-event>Cancel</button>
+            <?php end_form('Save event'); ?>
+        </div>
+    </dialog>
+<?php endif; ?>
 <script>
 document.querySelectorAll('[data-work-calendar-dialog]').forEach(function (button) {
-    button.addEventListener('click', function () {
-        document.getElementById(button.dataset.workCalendarDialog).showModal();
+    var dialog = document.getElementById(button.dataset.workCalendarDialog);
+    function openDay() {
+        if (dialog && !dialog.open) dialog.showModal();
+    }
+    button.addEventListener('click', openDay);
+    button.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openDay();
+        }
     });
 });
+document.querySelectorAll('[data-work-calendar-entry]').forEach(function (entry) {
+    var dialog = document.getElementById(entry.dataset.workCalendarEntry);
+    function openDetails() {
+        if (dialog && !dialog.open) dialog.showModal();
+    }
+    entry.addEventListener('click', function (event) {
+        event.stopPropagation();
+        openDetails();
+    });
+    entry.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            openDetails();
+        }
+    });
+});
+document.querySelectorAll('[data-close-work-calendar-entry]').forEach(function (button) {
+    button.addEventListener('click', function () { button.closest('dialog').close(); });
+});
+<?php if ($isAdmin): ?>
+(function () {
+    var eventModal = document.getElementById('work-calendar-event-modal');
+    var eventForm = eventModal.querySelector('form');
+    var eventDate = eventForm.elements.namedItem('date');
+    var eventDateLabel = document.getElementById('work-calendar-event-date');
+    var eventStart = eventForm.elements.namedItem('start');
+    var eventEnd = eventForm.elements.namedItem('end');
+
+    function setEventDate(date) {
+        eventDate.value = date;
+        eventEnd.setCustomValidity('');
+        eventDateLabel.textContent = date
+            ? new Date(date + 'T12:00:00').toLocaleDateString('en-US', {
+                weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+            })
+            : 'Select a valid event date';
+    }
+
+    setEventDate(eventDate.value);
+    eventDate.addEventListener('change', function () { setEventDate(eventDate.value); });
+    document.querySelectorAll('[data-open-work-calendar-event]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            setEventDate(button.dataset.eventDate);
+            button.closest('dialog').close();
+            eventModal.showModal();
+        });
+    });
+    eventModal.querySelectorAll('[data-close-work-calendar-event]').forEach(function (button) {
+        button.addEventListener('click', function () { eventModal.close(); });
+    });
+    eventForm.addEventListener('submit', function (event) {
+        eventEnd.setCustomValidity('');
+        if (eventStart.value && eventEnd.value && eventEnd.valueAsNumber <= eventStart.valueAsNumber) {
+            event.preventDefault();
+            eventEnd.setCustomValidity('End time must be after start time.');
+            eventEnd.reportValidity();
+        }
+    });
+    [eventStart, eventEnd].forEach(function (input) {
+        input.addEventListener('input', function () { eventEnd.setCustomValidity(''); });
+    });
+    eventModal.addEventListener('click', function (event) {
+        if (event.target === eventModal) eventModal.close();
+    });
+    eventModal.addEventListener('cancel', function (event) {
+        event.preventDefault();
+        eventModal.close();
+    });
+    if (<?= $eventFormError ? 'true' : 'false' ?>) {
+        eventModal.showModal();
+        eventModal.querySelector('[aria-invalid="true"]')?.focus();
+    }
+}());
+<?php endif; ?>
 </script>

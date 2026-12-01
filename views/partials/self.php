@@ -260,12 +260,14 @@ function coe_request_fields(array $values, array $feedback = []): void
     foreach (['position' => ['Position', 120], 'project' => ['Name of project', 160], 'area' => ['Area of assignment', 160]] as $key => [$label, $limit]) {
         field($key, $label, $values[$key] ?? '', 'text', true, $feedback[$key] ?? '', ['maxlength' => (string) $limit]);
     }
-    echo '<p class="full"><strong>Date of training</strong></p>';
+    echo '<fieldset class="full coe-form-section"><legend>Training dates</legend><div class="coe-form-section-fields">';
     field('trainingStart', 'Training start date', $values['trainingStart'] ?? '', 'date', false, $feedback['trainingStart'] ?? '');
     field('trainingEnd', 'Training end date', $values['trainingEnd'] ?? '', 'date', false, $feedback['trainingEnd'] ?? '');
-    echo '<p class="full"><strong>Period covered based on mandays</strong></p>';
+    echo '</div></fieldset>';
+    echo '<fieldset class="full coe-form-section"><legend>Period covered</legend><div class="coe-form-section-fields">';
     field('start', 'Period start', $values['start'] ?? '', 'date', true, $feedback['start'] ?? '');
     field('end', 'Period end', $values['end'] ?? '', 'date', true, $feedback['end'] ?? '');
+    echo '</div></fieldset>';
 }
 
 function self_recent_attendance(array $state, int $id, int $days = 14): void

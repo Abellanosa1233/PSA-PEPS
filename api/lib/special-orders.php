@@ -73,7 +73,7 @@ function special_order_header_logo_source(): string
 function special_order_share_documents(array $requests): array
 {
     $byId = array_column($requests, null, 'id');
-    $shared = ['soNumber', 'soTitle', 'soOffice', 'soBody', 'soMeta', 'signatoryName', 'signatoryTitle', 'generatedAt', 'signedAt', 'hasSignedFile'];
+    $shared = ['soNumber', 'soTitle', 'soOffice', 'soBody', 'soMeta', 'signatoryName', 'signatoryTitle', 'generatedAt', 'signedAt', 'hasSignedFile', 'calendarAdded'];
     foreach ($requests as &$r) {
         $lead = $r['groupId'] !== null ? ($byId[$r['groupId']] ?? null) : null;
         if ($lead) {

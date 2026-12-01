@@ -60,10 +60,8 @@ $editFields = function (array $o) {
         <div><h1>Special Orders</h1><p><?= $isAdmin
             ? 'View employee requests, correct details, prepare the SO/RTA and send the signed copy.'
             : 'Request a Special Order, check what you submitted and correct it until HR prepares it.' ?></p></div>
-        <div class="actions">
-            <?php if ($isAdmin): ?>
-                <a class="btn ghost" href="<?= h(page_url('special-orders', ['view' => 'classic'])) ?>" title="The previous Special Orders page">Previous version</a>
-            <?php else: ?>
+        <?php if (!$isAdmin): ?>
+            <div class="actions">
                 <a class="btn" href="<?= h(page_url('special-order-request')) ?>" title="Fill in the activity, dates and venue on the Special Order itself">Fill in on the SO</a>
                 <details class="form-disclosure" data-form-dialog="form"><summary class="btn primary">Request Special Order</summary>
                     <?php
@@ -72,8 +70,8 @@ $editFields = function (array $o) {
                     end_form('Submit request');
                     ?>
                 </details>
-            <?php endif; ?>
-        </div>
+            </div>
+        <?php endif; ?>
     </div>
     <ol class="so-steps" aria-label="How a Special Order is processed">
         <?php foreach ($steps as $i => [$title, $text]): ?>
@@ -84,6 +82,7 @@ $editFields = function (array $o) {
         <a class="btn<?= !$archive ? ' primary' : '' ?>" href="<?= h(page_url('special-orders')) ?>"<?= !$archive ? ' aria-current="page"' : '' ?>>Open requests</a>
         <a class="btn<?= $archive ? ' primary' : '' ?>" href="<?= h(page_url('special-orders', ['archive' => 1])) ?>"<?= $archive ? ' aria-current="page"' : '' ?>>Archive</a>
         <span class="so-stage-filters" aria-label="Filter by stage">
+            <span class="so-stage-label"><?= $archive ? 'Status' : 'Stage' ?></span>
             <?php foreach ($stages as $value => $label): ?>
                 <a class="chip-btn<?= $value === $stage ? ' on' : '' ?>" href="<?= h(page_url('special-orders', ($archive ? ['archive' => 1] : []) + ($value !== '' ? ['stage' => $value] : []))) ?>"><?= h($label) ?> <span class="n"><?= $counts[$value] ?? 0 ?></span></a>
             <?php endforeach; ?>
@@ -99,7 +98,7 @@ $editFields = function (array $o) {
     <?php endif; ?>
     <?php
     card($archive ? 'Archived Special Orders' : ($isAdmin ? 'Special Order requests' : 'My Special Order requests'));
-    $headers = $isAdmin ? ['Employee', 'SO No.', 'Activity', 'Dates', $archive ? 'Signed' : 'Submitted', 'Status'] : ['Activity', 'SO No.', 'Venue', 'Dates', $archive ? 'Signed' : 'Submitted', 'Status'];
+    $headers = $isAdmin ? ['Employee', 'SO No.', 'Activity', 'Dates', $archive ? 'Signed' : 'Submitted', 'Current stage'] : ['Activity', 'SO No.', 'Venue', 'Dates', $archive ? 'Signed' : 'Submitted', 'Current stage'];
     web_table($headers, array_map(function ($o, $index) use ($groups, $nameOf, $fmt, $archive, $isAdmin) {
         $members = $groups[$o['docId']] ?? [$o];
         $label = $isAdmin ? (count($members) > 1 ? $nameOf($o['empId']) . ' +' . (count($members) - 1) : $nameOf($o['empId'])) : $o['purpose'];
@@ -117,8 +116,16 @@ $editFields = function (array $o) {
                 $errors = array_values(array_filter(array_column($members, 'emailError')));
                 if ($isAdmin) echo '<span class="sub">' . ($emailed === count($members) ? 'Emailed' . (count($members) > 1 ? ' to all ' . count($members) : '') : 'Emailed to ' . $emailed . ' of ' . count($members) . ($errors ? ' · ' . h($errors[0]) : '')) . '</span>';
                 else echo '<span class="sub">' . ($o['emailedAt'] ? 'Emailed ' . h(substr($o['emailedAt'], 0, 16)) : 'Not emailed yet') . '</span>';
-            } elseif ($stage === 'requested' && $o['status'] === 'approved') {
-                echo '<span class="sub">Approved by ' . h($o['decisionRole'] === 'hr_admin' ? 'HR' : 'supervisor') . ($o['decidedBy'] ? ' · ' . h($o['decidedBy']) : '') . '</span>';
+                echo '<span class="sub">' . (!empty($o['calendarAdded']) ? 'Added to calendar' : 'Calendar update pending') . '</span>';
+            } elseif ($stage === 'for_signature') {
+                echo '<span class="sub">SO/RTA prepared; awaiting CSS signature</span>';
+            } elseif ($stage === 'requested') {
+                if ($o['status'] === 'approved') {
+                    echo '<span class="sub">Approved by ' . h($o['decisionRole'] === 'hr_admin' ? 'HR' : 'supervisor') . ($o['decidedBy'] ? ' · ' . h($o['decidedBy']) : '') . '</span>';
+                    echo '<span class="sub">Ready for SO/RTA preparation</span>';
+                } else {
+                    echo '<span class="sub">Awaiting request review</span>';
+                }
             }
         };
         $number = special_order_plain_text((string) $o['soNumber']) ?: '—'; // the editor stores it as formatted text
@@ -133,6 +140,28 @@ $editFields = function (array $o) {
         $stage = special_order_stage($o);
         $members = $groups[$o['docId']] ?? [$o];
         $emailed = count(array_filter($members, function ($m) { return !empty($m['emailedAt']); }));
+        $emailComplete = $emailed === count($members);
+        $calendarAdded = !empty($o['calendarAdded']);
+        $stepComplete = [
+            $stage !== 'declined',
+            in_array($stage, ['for_signature', 'signed'], true),
+            $stage === 'signed' && $emailComplete,
+            $calendarAdded,
+        ];
+        $activeStep = null;
+        if ($stage !== 'declined') {
+            foreach ($stepComplete as $stepIndex => $isComplete) {
+                if (!$isComplete) { $activeStep = $stepIndex; break; }
+            }
+        }
+        $stepDescriptions = [
+            $stage === 'declined' ? 'Request declined.' : 'Submitted ' . $fmt($o['createdAt']) . '.',
+            $stage === 'declined' ? 'Not started.' : ($stepComplete[1] ? 'SO/RTA generated ' . $fmt($o['generatedAt']) . '.' : ($o['status'] === 'pending' ? 'Awaiting request approval.' : 'Ready for SO/RTA preparation.')),
+            $stage === 'declined' ? 'Not started.' : ($stage === 'signed'
+                ? ($emailComplete ? 'Signed copy emailed to all participants.' : 'Signed; email pending for ' . (count($members) - $emailed) . ' participant(s).')
+                : ($stepComplete[1] ? 'Awaiting CSS signature.' : 'Starts after the SO/RTA is prepared.')),
+            $stage === 'declined' ? 'Not started.' : ($calendarAdded ? 'Added to the calendar.' : ($stage === 'signed' && $emailComplete ? 'Calendar update pending.' : 'Added after the signed copy is uploaded.')),
+        ];
         $errors = array_values(array_filter(array_column($members, 'emailError')));
         // HR can correct a request until it's signed; an employee only their own, until HR prepares the SO.
         $editable = $isAdmin ? !in_array($stage, ['signed', 'declined'], true) : ($stage === 'requested' && $o['groupId'] === null);
@@ -140,21 +169,41 @@ $editFields = function (array $o) {
         <dialog class="modal sign-out-dialog wide" id="so-details-<?= $index ?>" aria-labelledby="so-details-title-<?= $index ?>">
             <div class="modal-head"><h2 id="so-details-title-<?= $index ?>">Special Order request</h2></div>
             <div class="modal-body coe-request-details">
-                <p><strong><?= h(mb_strtoupper($nameOf($o['empId']), 'UTF-8')) ?></strong> <?php special_order_stage_badge($stage); ?></p>
-                <?php if ($o['soNumber']): ?><span class="sub"><strong>SO No.</strong> <?= h(special_order_plain_text((string) $o['soNumber'])) ?></span><?php endif; ?>
-                <span class="sub"><strong>Activity</strong> <?= h($o['purpose']) ?></span>
-                <?php if ($o['destination']): ?><span class="sub"><strong>Venue</strong> <?= h($o['destination']) ?></span><?php endif; ?>
-                <?php if ($o['details']): ?><span class="sub"><strong>Notes</strong> <?= h($o['details']) ?></span><?php endif; ?>
-                <?php if (count($members) > 1 || $isAdmin): ?>
-                    <span class="sub"><strong>Participants</strong> <?= h(implode(', ', array_map(function ($m) use ($nameOf) { return $nameOf($m['empId']); }, $members))) ?></span>
+                <p class="coe-request-person"><strong><?= h(mb_strtoupper($nameOf($o['empId']), 'UTF-8')) ?></strong> <?php special_order_stage_badge($stage); ?></p>
+                <div class="so-request-facts">
+                    <?php if ($o['soNumber']): ?><span><strong>SO No.</strong><span><?= h(special_order_plain_text((string) $o['soNumber'])) ?></span></span><?php endif; ?>
+                    <span><strong>Activity</strong><span><?= h($o['purpose']) ?></span></span>
+                    <?php if ($o['destination']): ?><span><strong>Venue</strong><span><?= h($o['destination']) ?></span></span><?php endif; ?>
+                    <span><strong>Dates</strong><span><?= h(special_order_dates($o['start'], $o['end'])) ?></span></span>
+                    <span><strong>Submitted</strong><span><?= h($fmt($o['createdAt'])) ?></span></span>
+                    <?php if ($o['decisionRole'] && $stage !== 'declined'): ?>
+                        <span><strong>Approved by</strong><span><?= h(($o['decisionRole'] === 'hr_admin' ? 'HR' : 'Supervisor') . ($o['decidedBy'] ? ' · ' . $o['decidedBy'] : '')) ?></span></span>
+                    <?php elseif ($stage === 'declined'): ?>
+                        <span><strong>Declined by</strong><span><?= h(($o['decisionRole'] === 'supervisor' ? 'Supervisor' : 'HR') . ($o['decidedBy'] ? ' · ' . $o['decidedBy'] : '')) ?></span></span>
+                    <?php endif; ?>
+                    <?php if ($o['details']): ?><span class="so-fact-wide"><strong>Notes</strong><span><?= h($o['details']) ?></span></span><?php endif; ?>
+                    <?php if (count($members) > 1 || $isAdmin): ?>
+                        <span class="so-fact-wide"><strong>Participants</strong><span><?= h(implode(', ', array_map(function ($m) use ($nameOf) { return $nameOf($m['empId']); }, $members))) ?></span></span>
+                    <?php endif; ?>
+                </div>
+                <?php if ($stage === 'declined'): ?>
+                    <p class="so-progress-notice">This request was declined; the remaining steps were not started.</p>
                 <?php endif; ?>
-                <span><strong>Dates</strong> <?= h(special_order_dates($o['start'], $o['end'])) ?></span>
-                <span><strong>Submitted</strong> <?= h($fmt($o['createdAt'])) ?></span>
-                <?php if ($o['decisionRole'] && $stage !== 'declined'): ?>
-                    <span class="sub"><strong>Approved by</strong> <?= h(($o['decisionRole'] === 'hr_admin' ? 'HR' : 'Supervisor') . ($o['decidedBy'] ? ' · ' . $o['decidedBy'] : '')) ?></span>
-                <?php elseif ($stage === 'declined'): ?>
-                    <span class="sub"><strong>Declined by</strong> <?= h(($o['decisionRole'] === 'supervisor' ? 'Supervisor' : 'HR') . ($o['decidedBy'] ? ' · ' . $o['decidedBy'] : '')) ?></span>
-                <?php endif; ?>
+                <ol class="so-request-progress" aria-label="Progress for this Special Order">
+                    <?php foreach ($steps as $stepIndex => [$stepTitle]):
+                        $stepClass = $stage === 'declined'
+                            ? ($stepIndex === 0 ? 'is-declined' : 'is-paused')
+                            : ($stepComplete[$stepIndex] ? 'is-complete' : ($activeStep === $stepIndex ? 'is-current' : 'is-upcoming'));
+                        $stepMarker = $stage === 'declined'
+                            ? ($stepIndex === 0 ? '!' : '-')
+                            : ($stepComplete[$stepIndex] ? '✓' : (string) ($stepIndex + 1));
+                    ?>
+                        <li class="<?= h($stepClass) ?>"<?= $activeStep === $stepIndex ? ' aria-current="step"' : '' ?>>
+                            <span class="so-progress-marker" aria-hidden="true"><?= h($stepMarker) ?></span>
+                            <span><strong><?= h($stepTitle) ?></strong><small><?= h($stepDescriptions[$stepIndex]) ?></small></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ol>
                 <?php if ($stage === 'signed'): ?>
                     <span class="muted"><?= $isAdmin
                         ? ($emailed === count($members) ? 'Signed copy emailed to ' . (count($members) === 1 ? 'the participant' : 'all ' . count($members) . ' participants') . '.' : 'Emailed to ' . $emailed . ' of ' . count($members) . ($errors ? ' · ' . h($errors[0]) : ''))
@@ -188,7 +237,7 @@ $editFields = function (array $o) {
                         echo '<div class="form-grid full">';
                         $editFields($o);
                         echo '</div>';
-                        end_form('Save corrections');
+                        echo '<div class="so-edit-actions"><button class="btn" type="button" data-so-edit-close>Back to request</button><button class="btn primary" type="submit" hidden>Save corrections</button></div></form>';
                         ?>
                     </details>
                 <?php endif; ?>
@@ -226,11 +275,35 @@ $editFields = function (array $o) {
 <script>
     (function () {
         var dashboard = document.getElementById('so-requests-dashboard');
+        dashboard.querySelectorAll('details[data-so-edit] form.web-fields').forEach(function (form) {
+            var save = form.querySelector('button[type="submit"]');
+            var updateSaveVisibility = function () {
+                var changed = Array.from(form.elements).some(function (control) {
+                    if (!control.name || control.disabled || control.type === 'hidden') return false;
+                    if (control.type === 'checkbox' || control.type === 'radio') return control.checked !== control.defaultChecked;
+                    if (control.tagName === 'SELECT') {
+                        return Array.from(control.options).some(function (option) { return option.selected !== option.defaultSelected; });
+                    }
+                    return control.value !== control.defaultValue;
+                });
+                save.hidden = !changed;
+            };
+            form.addEventListener('input', updateSaveVisibility);
+            form.addEventListener('change', updateSaveVisibility);
+            updateSaveVisibility();
+        });
         dashboard.addEventListener('change', function (event) {
             var input = event.target.closest('input[name="signedFile"]');
             if (input) input.closest('.coe-pdf-picker').querySelector('[data-so-filename]').textContent = input.files[0] ? input.files[0].name : 'No file selected';
         });
         dashboard.addEventListener('click', function (event) {
+            var editBack = event.target.closest('[data-so-edit-close]');
+            if (editBack) {
+                var edit = editBack.closest('[data-so-edit]');
+                edit.open = false;
+                edit.querySelector('summary').focus();
+                return;
+            }
             // Send signed copy: swap the request details for the upload panel, as on COE requests.
             var send = event.target.closest('[data-so-send]');
             if (send) {

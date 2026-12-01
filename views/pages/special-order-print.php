@@ -34,13 +34,17 @@ if ($draft) {
 <?php so_document_assets(); ?>
 <style>
   body { margin: 0; background: #e9edf2; }
-  .toolbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; background: #fff; border-bottom: 1px solid #cfd8e3; font: 13px/1.4 "Segoe UI", Arial, sans-serif; color: #1b2a3d; }
-  .toolbar .btn { height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid #b9c5d4; background: #fff; font: 600 12px/30px inherit; color: #1b2a3d; text-decoration: none; cursor: pointer; }
+  .toolbar { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 20px; align-items: center; padding: 10px 16px; background: #fff; border-bottom: 1px solid #cfd8e3; box-shadow: 0 2px 8px rgba(27,42,61,.06); font: 13px/1.4 "Segoe UI", Arial, sans-serif; color: #1b2a3d; }
+  .toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .toolbar .btn { height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid #b9c5d4; background: #fff; font: 600 12px/30px "Segoe UI", Arial, sans-serif; color: #1b2a3d; text-decoration: none; cursor: pointer; }
   .toolbar .btn.primary { background: #1f4e8c; border-color: #1f4e8c; color: #fff; }
-  .toolbar .hint { color: #405065; }
+  .print-guide { justify-self: end; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; max-width: 760px; padding: 8px 12px; border: 1px solid #d9e2ec; border-radius: 8px; background: #f5f8fc; color: #405065; font-size: 12px; line-height: 1.45; }
+  .print-guide-title { grid-row: span 2; align-self: center; color: #1f4e8c; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+  .print-guide-followup { grid-column: 2; }
   .sheet-wrap { overflow-x: auto; padding: 16px 0; }
   .empty { max-width: 520px; margin: 40px auto; background: #fff; padding: 24px; border-radius: 8px; text-align: center; font-family: "Segoe UI", Arial, sans-serif; }
   .draft-note { max-width: 595pt; margin: 12px auto 0; padding: 10px 14px; border-radius: 8px; background: #fff7e0; border: 1px solid #f0d58a; font: 13px/1.45 "Segoe UI", Arial, sans-serif; color: #5c4400; }
+  @media (max-width: 900px) { .toolbar { grid-template-columns: minmax(0, 1fr); } .print-guide { justify-self: stretch; max-width: none; } }
   /* DRAFT across each page, on screen and on paper, so an unprepared SO can't pass as issued. */
   .so-draft .so-sheet::after { content: "DRAFT"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 120pt/1 Arial, sans-serif; color: rgba(180, 30, 30, .09); transform: rotate(-32deg); pointer-events: none; }
   @media print { body { background: #fff; } .toolbar, .draft-note { display: none; } .sheet-wrap { padding: 0; overflow: visible; } }
@@ -48,13 +52,20 @@ if ($draft) {
 </head>
 <body>
 <div class="toolbar">
-    <a class="btn" href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a>
-    <?php if ($doc): ?>
-        <?php if ($isAdmin && !$doc['signed']): ?><a class="btn<?= $draft ? ' primary' : '' ?>" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>"><?= $draft ? 'Prepare SO' : 'Edit' ?></a><?php endif; ?>
-        <?php if (!$draft): ?>
-            <button class="btn primary" type="button" onclick="window.print()">Print SO/RTA</button>
-            <span class="hint">3 pages: Special Order, Request for Travel Authority, list of participants. Print on A4 with “Margins: None”.<?= $isAdmin && !$doc['signed'] ? ' After signing, scan it and use <b>Send signed copy</b>.' : '' ?></span>
+    <div class="toolbar-actions">
+        <a class="btn" href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a>
+        <?php if ($doc): ?>
+            <?php if ($isAdmin && !$doc['signed']): ?><a class="btn<?= $draft ? ' primary' : '' ?>" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>"><?= $draft ? 'Prepare SO' : 'Edit' ?></a><?php endif; ?>
+            <?php if (!$draft): ?><button class="btn primary" type="button" onclick="window.print()">Print SO/RTA</button><?php endif; ?>
         <?php endif; ?>
+    </div>
+    <?php if ($doc && !$draft): ?>
+        <aside class="print-guide" aria-label="Print instructions">
+            <strong class="print-guide-title">Print setup</strong>
+            <span>3 pages: Special Order, Request for Travel Authority, and participant list.</span>
+            <span>Print on A4 paper with “Margins: None”.</span>
+            <?php if ($isAdmin && !$doc['signed']): ?><span class="print-guide-followup">After signing, scan the copy and use <b>Send signed copy</b>.</span><?php endif; ?>
+        </aside>
     <?php endif; ?>
 </div>
 <?php if (!$doc): ?>

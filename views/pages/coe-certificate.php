@@ -38,15 +38,15 @@ $mandays = function (string $start, string $end): string {
             position: sticky;
             top: 0;
             z-index: 2;
-            max-width: 1050px;
+            width: min(1480px, calc(100% - 32px));
             max-height: 50vh;
             overflow-y: auto;
             margin: 16px auto;
-            padding: 16px 20px;
+            padding: 20px 24px;
             background: #fff;
             border: 1px solid #d7e0ec;
-            border-radius: 12px;
-            box-shadow: 0 2px 8px #1720330d;
+            border-radius: 14px;
+            box-shadow: 0 3px 14px #17203312;
             font: 14px/1.4 Arial, sans-serif;
         }
 
@@ -54,19 +54,19 @@ $mandays = function (string $start, string $end): string {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
-            gap: 8px;
+            gap: 10px 12px;
         }
 
         .editor-top { justify-content: space-between; }
-        .editor-top strong { font-size: 17px; }
-        .editor-tools + .editor-tools { margin-top: 10px; }
-        .editor-tools { padding-top: 10px; border-top: 1px solid #e2e9f2; }
+        .editor-top strong { font-size: 18px; }
+        .editor-tools + .editor-tools { margin-top: 14px; }
+        .editor-tools { padding-top: 14px; border-top: 1px solid #e2e9f2; }
         .editor-group label { display: inline-flex; align-items: center; gap: 6px; }
         .controls :is(button, select, input[type="number"]), .preview-bar button {
-            min-height: 34px;
-            padding: 5px 9px;
+            min-height: 38px;
+            padding: 7px 11px;
             border: 1px solid #cbd8e8;
-            border-radius: 6px;
+            border-radius: 7px;
             background: #fff;
             color: #172033;
             font: inherit;
@@ -74,22 +74,29 @@ $mandays = function (string $start, string $end): string {
         .controls button, .preview-bar button { cursor: pointer; }
         .controls button:hover, .controls button[aria-pressed="true"] { background: #eaf1ff; }
         .controls #print-certificate { background: #0038a8; color: white; border-color: #0038a8; font-weight: 600; }
-        .controls input[type="number"] { width: 72px; }
+        .controls input[type="number"] { width: 80px; }
         .controls [hidden] { display: none; }
         .controls button:disabled { opacity: .5; cursor: default; }
         .editor-back {
             display: inline-flex;
             align-items: center;
-            min-height: 34px;
-            padding: 5px 9px;
+            justify-content: center;
+            width: 38px;
+            min-width: 38px;
+            height: 38px;
+            padding: 0;
             border: 1px solid #cbd8e8;
-            border-radius: 6px;
+            border-radius: 50%;
             background: #fff;
             color: #0038a8;
             font-weight: 600;
             text-decoration: none;
+            transition: background .15s ease, border-color .15s ease, transform .15s ease;
         }
-        .editor-back:hover, .editor-back:focus-visible { background: #eaf1ff; }
+        .editor-back svg { display: block; width: 18px; height: 18px; }
+        .editor-back:hover { background: #eaf1ff; border-color: #9bb8e8; }
+        .editor-back:focus-visible { outline: 2px solid #7da4e8; outline-offset: 2px; }
+        .editor-back:active { transform: translateX(-1px); }
         .controls .editor-help { margin-bottom: 12px; color: #4b5b70; }
         .certificate [hidden] { display: none; }
         #certificate-preview {
@@ -350,7 +357,7 @@ $mandays = function (string $start, string $end): string {
 <body>
     <div class="controls" id="certificate-editor">
         <div class="editor-top">
-            <div class="editor-group"><a class="editor-back" href="<?= h(page_url('coe-requests')) ?>">Back to COE requests</a><strong>Certificate editor</strong></div>
+            <div class="editor-group"><a class="editor-back" href="<?= h(page_url('coe-requests')) ?>" aria-label="Back to COE requests" title="Back to COE requests"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></a><strong>Certificate editor</strong></div>
             <?php if ($complete): ?>
                 <div class="editor-group">
                     <button type="button" id="certificate-undo" disabled>Undo</button>

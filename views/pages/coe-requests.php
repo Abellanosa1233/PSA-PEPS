@@ -96,10 +96,12 @@ $rows = array_map(function ($request) {
         <dialog class="modal sign-out-dialog wide" id="coe-details-<?= $index ?>" aria-labelledby="coe-details-title-<?= $index ?>"<?= $failedEdit || $failedSend || $selectedId === (int) $request['id'] ? ' data-reopen-coe' : '' ?>>
             <div class="modal-head"><h2 id="coe-details-title-<?= $index ?>">Certificate of Employment request</h2></div>
             <div class="modal-body coe-request-details">
-                <p><strong><?= h($request['displayName']) ?></strong> <?php status_badge($request['archived'] ? 'sent' : 'submitted'); ?></p>
-                <?php employee_request_details($request, false); ?>
-                <span><strong>Period covered</strong> <?= h($request['period']) ?></span>
-                <span><strong>Submitted</strong> <?= h($request['submitted']) ?></span>
+                <p class="coe-request-person"><strong><?= h($request['displayName']) ?></strong> <?php status_badge($request['archived'] ? 'sent' : 'submitted'); ?></p>
+                <div class="coe-request-facts">
+                    <?php employee_request_details($request, false); ?>
+                    <span><strong>Period covered</strong><span><?= h($request['period']) ?></span></span>
+                    <span><strong>Submitted</strong><span><?= h($request['submitted']) ?></span></span>
+                </div>
                 <?php if (!empty($request['coeDocumentId'])): ?><span class="muted">Soft copy sent to the requester.</span><?php endif; ?>
                 <div class="coe-upload-panel" id="coe-send-<?= $index ?>"<?= $failedSend ? '' : ' hidden' ?>>
                     <?php if ($failedSend): ?><p class="field-error" role="alert"><?= h($sendError['message']) ?></p><?php endif; ?>
@@ -117,29 +119,31 @@ $rows = array_map(function ($request) {
                     <small class="hint" id="coe-upload-hint-<?= $index ?>">PDF up to <?= COE_PDF_MAX_MB ?> MB. Sending again replaces the previous copy.</small>
                     <?php end_form('Send PDF'); ?>
                 </div>
-                    <details class="form-disclosure" data-coe-edit<?= $failedEdit ? ' open' : '' ?><?= $failedSend ? ' hidden' : '' ?>>
-                        <summary class="btn">Edit request</summary>
-                        <?php
-                        if ($failedEdit) echo '<p class="field-error" role="alert">' . h($editError['message']) . '</p>';
-                        preg_match('/^(MR\.|MS\.|MRS\.) /', $request['displayName'], $title);
-                        $details = $request['savedDetails'];
-                        $values = [
-                            'honorific' => $title[1] ?? '',
-                            'position' => $details['position'] ?? '',
-                            'project' => $request['purpose'],
-                            'area' => $request['destination'],
-                            'trainingStart' => $details['trainingStart'] ?? $details['training'] ?? '',
-                            'trainingEnd' => $details['trainingEnd'] ?? $details['training'] ?? '',
-                            'start' => $request['start'],
-                            'end' => $request['end'] ?? $request['start'],
-                        ];
-                        post_form('coe.update', ['requestId' => $request['id'], '_shared_form' => 'coe.update']);
-                        echo '<div class="form-grid coe-request full">';
-                        coe_request_fields(($failedEdit ? $editError['values'] : []) + $values);
-                        echo '</div>';
-                        end_form('Save corrections');
-                        ?>
-                    </details>
+                <?php
+                preg_match('/^(MR\.|MS\.|MRS\.) /', $request['displayName'], $title);
+                $details = $request['savedDetails'];
+                $values = [
+                    'honorific' => $title[1] ?? '',
+                    'position' => $details['position'] ?? '',
+                    'project' => $request['purpose'],
+                    'area' => $request['destination'],
+                    'trainingStart' => $details['trainingStart'] ?? $details['training'] ?? '',
+                    'trainingEnd' => $details['trainingEnd'] ?? $details['training'] ?? '',
+                    'start' => $request['start'],
+                    'end' => $request['end'] ?? $request['start'],
+                ];
+                ?>
+                <details class="form-disclosure" data-coe-edit<?= $failedEdit ? ' open' : '' ?><?= $failedSend ? ' hidden' : '' ?>>
+                    <summary class="btn">Edit request</summary>
+                    <form method="post" class="web-fields coe-edit-form">
+                        <?php hidden_inputs(['_action' => 'coe.update', '_token' => $_SESSION['web_csrf'] ?? '', 'requestId' => $request['id'], '_shared_form' => 'coe.update']); ?>
+                        <?php if ($failedEdit): ?><p class="field-error" role="alert"><?= h($editError['message']) ?></p><?php endif; ?>
+                        <div class="form-grid coe-request full">
+                            <?php coe_request_fields(($failedEdit ? $editError['values'] : []) + $values); ?>
+                        </div>
+                        <button class="btn primary" type="submit" data-coe-save<?= $failedEdit ? '' : ' hidden' ?>>Save corrections</button>
+                    </form>
+                </details>
             </div>
             <form class="modal-foot" method="dialog">
                 <button class="btn" autofocus>Close</button>
@@ -154,6 +158,22 @@ $rows = array_map(function ($request) {
 <script>
     document.querySelector('[data-reopen-coe]')?.showModal();
     const coeDashboard = document.getElementById('coe-requests-dashboard');
+    coeDashboard.querySelectorAll('details[data-coe-edit] form').forEach((form) => {
+        const save = form.querySelector('[data-coe-save]');
+        const updateSaveVisibility = () => {
+            const changed = Array.from(form.elements).some((control) => {
+                if (!control.name || control.disabled || control.type === 'hidden') return false;
+                if (control.type === 'checkbox' || control.type === 'radio') return control.checked !== control.defaultChecked;
+                if (control.tagName === 'SELECT') {
+                    return Array.from(control.options).some((option) => option.selected !== option.defaultSelected);
+                }
+                return control.value !== control.defaultValue;
+            });
+            save.hidden = !changed;
+        };
+        form.addEventListener('input', updateSaveVisibility);
+        form.addEventListener('change', updateSaveVisibility);
+    });
     coeDashboard.addEventListener('change', (event) => {
         const input = event.target.closest('input[name="certificatePdf"]');
         if (input) input.closest('.coe-pdf-picker').querySelector('[data-coe-filename]').textContent = input.files[0]?.name ?? 'No file selected';
@@ -169,7 +189,6 @@ $rows = array_map(function ($request) {
             send.setAttribute('aria-expanded', String(opening));
             send.textContent = opening ? 'Back to request' : send.dataset.sendLabel;
             if (opening) {
-                edit.open = false;
                 upload.querySelector('input[type="file"]').focus();
             }
             return;

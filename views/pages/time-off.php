@@ -17,18 +17,19 @@ usort($approved, function ($a, $b) { return $a['start'] <=> $b['start']; });
 $out = array_filter($approved, function ($l) use ($friday, $monday) { return $l['start'] <= $friday && $l['end'] >= $monday->format('Y-m-d'); });
 $upcoming = array_slice(array_filter($approved, function ($l) use ($friday) { return $l['start'] > $friday; }), 0, 6);
 ?>
+<div class="time-off-page">
 <div class="page-head">
     <div><h1>Time off</h1><p>Review requests, check who is out and manage leave balances.</p></div>
     <?php leave_form($active, true); ?>
 </div>
 <?php
 $orderRequests = paginate($state['employeeRequests'], 'orderRequestPage');
-card('Employee requests');
-web_table(['Employee', 'Request', 'Details', 'Dates', 'Status', 'Actions'], array_map(function ($request) use ($employees) {
+card('Employee requests', 'employee-requests-card');
+web_table(['Employee', 'Request', 'Project name', 'Dates', 'Status', 'Actions'], array_map(function ($request) use ($employees) {
     return [
         $employees[$request['empId']] ?? 'Former employee',
         employee_request_label($request['type']),
-        function () use ($request) { employee_request_details($request); },
+        trim((string) $request['purpose']) !== '' ? $request['purpose'] : 'Not provided',
         $request['start'] . ($request['end'] ? ' – ' . $request['end'] : ''),
         function () use ($request) {
             if ($request['type'] === 'coe') {
@@ -54,21 +55,25 @@ echo '</section>';
 <div class="grid cols-main">
     <section class="card web-directory">
         <div class="card-head"><h3>Leave requests</h3></div>
-        <div class="card-body toolbar">
-            <?php foreach ($tabs as $value => $label): ?>
-                <a class="chip-btn<?= $value === $status ? ' on' : '' ?>" href="<?= h(page_url('time-off', ['status' => $value, 'type' => $type, 'q' => $search])) ?>"><?= h($label) ?> <span class="n"><?= $counts[$value] ?? 0 ?></span></a>
-            <?php endforeach; ?>
+        <div class="card-body timeoff-filter-toolbar">
+            <div class="timeoff-status-tabs" role="navigation" aria-label="Leave request status">
+                <?php foreach ($tabs as $value => $label): ?>
+                    <a class="chip-btn<?= $value === $status ? ' on' : '' ?>" href="<?= h(page_url('time-off', ['status' => $value, 'type' => $type, 'q' => $search])) ?>"<?= $value === $status ? ' aria-current="page"' : '' ?>><?= h($label) ?> <span class="n"><?= $counts[$value] ?? 0 ?></span></a>
+                <?php endforeach; ?>
+            </div>
+            <div class="timeoff-filter-row">
             <?php get_form('time-off'); ?>
             <input type="hidden" name="status" value="<?= h($status) ?>">
-            <input class="input sm" type="search" name="q" value="<?= h($search) ?>" placeholder="Find an employee" aria-label="Find an employee">
-            <select class="input sm" name="type" aria-label="Leave type">
+            <input class="input sm timeoff-search" type="search" name="q" value="<?= h($search) ?>" placeholder="Find an employee" aria-label="Find an employee">
+            <select class="input sm timeoff-type" name="type" aria-label="Leave type">
                 <?php foreach (['' => 'All leave types'] + options(LEAVE_TYPES) as $value => $label): ?>
                     <option value="<?= h($value) ?>"<?= $type === $value ? ' selected' : '' ?>><?= h($label) ?></option>
                 <?php endforeach; ?>
             </select>
             <button class="btn sm">Filter</button></form>
-            <?php link_to('time-off', 'Clear filters', ['status' => ''], 'btn ghost'); ?>
-            <span class="muted web-push"><?= count($requests) ?> matches</span>
+            <?php link_to('time-off', 'Clear filters', ['status' => ''], 'btn ghost sm timeoff-clear'); ?>
+            <span class="muted timeoff-match-count"><?= count($requests) ?> matches</span>
+            </div>
         </div>
         <?php if ($requests): ?>
             <?php leave_table($state, $pageRows['rows']); ?>
@@ -99,4 +104,5 @@ echo '</section>';
             </dl>
         </section>
     </div>
+</div>
 </div>

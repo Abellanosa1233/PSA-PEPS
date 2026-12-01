@@ -274,7 +274,7 @@
                 </div>
             </header>
             <main class="content">
-                <?php if (!in_array($page, ['overview', 'employees', 'attendance', 'time-off', 'reports', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests'], true) || !$state): ?>
+                <?php if (!in_array($page, ['overview', 'employees', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests'], true) || !$state): ?>
                     <div class="page-head"><h1><?= h($pages[$page]) ?></h1></div>
                 <?php endif; ?>
                 <?php

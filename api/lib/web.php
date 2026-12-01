@@ -284,7 +284,7 @@ function employee_request_details(array $request, bool $includeName = true): voi
         'Name of focal person' => $details['focalName'] ?? '',
         'Focal person’s position' => $details['focalPosition'] ?? '',
     ] as $label => $value) {
-        if ($value !== '') echo '<span class="sub"><strong>' . h($label) . '</strong> ' . h($value) . '</span>';
+        if ($value !== '') echo '<span class="sub"><strong>' . h($label) . '</strong><span>' . h($value) . '</span></span>';
     }
 }
 
