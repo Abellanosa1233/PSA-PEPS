@@ -290,6 +290,7 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   conversation_id INT NOT NULL,
   sender_id INT NULL,
   body TEXT NOT NULL,
+  gif_url VARCHAR(300) NULL,
   attachment_path VARCHAR(80) NULL,
   attachment_name VARCHAR(160) NULL,
   attachment_type VARCHAR(100) NULL,
@@ -305,4 +306,14 @@ CREATE TABLE IF NOT EXISTS chat_presence (
   typing_in INT NULL,
   typing_at DATETIME NULL,
   CONSTRAINT fk_chat_presence_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chat_reactions (
+  message_id INT NOT NULL,
+  user_id INT NOT NULL,
+  emoji VARCHAR(16) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (message_id, user_id),
+  CONSTRAINT fk_chat_reaction_message FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE,
+  CONSTRAINT fk_chat_reaction_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

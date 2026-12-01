@@ -22,3 +22,7 @@ const EMPLOYEE_SIGN_IN_URL = '';
 // Optional Gmail sender. When configured, Gmail takes precedence over Resend.
 const GMAIL_SMTP_USER = '';
 const GMAIL_SMTP_APP_PASSWORD = '';
+
+// Optional GIF search in Chat (the GIF button). Get a free API key at developers.giphy.com
+// (Create an App > API). Leave empty to turn GIF search off; people can still send .gif files.
+const GIPHY_API_KEY = '';

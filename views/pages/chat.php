@@ -13,6 +13,7 @@ $data = [
     'active' => (int) ($_GET['c'] ?? 0),
     'with' => (int) ($_GET['with'] ?? 0),
     'maxMb' => MESSAGE_ATTACHMENT_MAX_MB,
+    'reactions' => CHAT_REACTIONS,
 ];
 ?>
 <div class="chat-app" id="chat-app" data-api="<?= h(page_url('chat-api')) ?>" data-token="<?= h($_SESSION['web_csrf'] ?? '') ?>">
@@ -60,12 +61,26 @@ $data = [
                     <span id="chat-file-name"></span>
                     <button type="button" id="chat-file-clear" aria-label="Remove file"><?= icon('x', 14) ?></button>
                 </div>
+                <div class="chat-panel chat-emoji-panel" id="chat-emoji-panel" hidden role="dialog" aria-label="Emoji">
+                    <div class="chat-emoji-tabs" id="chat-emoji-tabs" role="tablist"></div>
+                    <div class="chat-emoji-grid" id="chat-emoji-grid"></div>
+                </div>
+                <div class="chat-panel chat-gif-panel" id="chat-gif-panel" hidden role="dialog" aria-label="GIFs">
+                    <label class="chat-search"><?= icon('search', 16) ?><input type="search" id="chat-gif-search" placeholder="Search GIFs" aria-label="Search GIFs"></label>
+                    <div class="chat-gif-grid" id="chat-gif-grid"></div>
+                    <div class="chat-gif-foot">
+                        <label class="chat-gif-upload"><?= icon('paperclip', 14) ?> Send a GIF from your computer<input type="file" id="chat-gif-file" accept=".gif,image/gif"></label>
+                        <span class="chat-giphy">Powered by GIPHY</span>
+                    </div>
+                </div>
                 <div class="chat-composer-row">
-                    <label class="chat-icon-btn chat-attach" title="Send a photo or file (PDF, JPG, PNG, Word or Excel, up to <?= MESSAGE_ATTACHMENT_MAX_MB ?> MB)">
+                    <label class="chat-icon-btn chat-attach" title="Send a photo or file (PDF, JPG, PNG, GIF, Word or Excel, up to <?= MESSAGE_ATTACHMENT_MAX_MB ?> MB)">
                         <?= icon('paperclip', 19) ?>
-                        <input type="file" id="chat-file" accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.xlsx,.xls" aria-label="Attach a photo or file">
+                        <input type="file" id="chat-file" accept=".pdf,.jpg,.jpeg,.png,.gif,.docx,.doc,.xlsx,.xls" aria-label="Attach a photo or file">
                     </label>
+                    <button type="button" class="chat-icon-btn chat-gif-btn" id="chat-gif-btn" title="GIFs" aria-label="GIFs" aria-expanded="false">GIF</button>
                     <textarea id="chat-input" rows="1" maxlength="5000" placeholder="Type a message" aria-label="Message"></textarea>
+                    <button type="button" class="chat-icon-btn chat-emoji-btn" id="chat-emoji-btn" title="Emoji" aria-label="Emoji" aria-expanded="false">😊</button>
                     <button type="submit" class="chat-send" id="chat-send" title="Send (Enter)" aria-label="Send"><?= icon('send', 18) ?></button>
                 </div>
             </form>

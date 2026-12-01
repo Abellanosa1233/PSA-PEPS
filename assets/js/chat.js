@@ -194,12 +194,61 @@
         ]));
       }
     }
+    if (m.gif) {
+      bubble.classList.add('has-gif');
+      bubble.append(el('span', { class: 'chat-gif' }, [
+        el('img', { src: m.gif, alt: 'GIF', loading: 'lazy', referrerpolicy: 'no-referrer', onload: () => keepAtBottom() }),
+        el('span', { class: 'chat-gif-tag', text: 'GIF' }),
+      ]));
+    }
     if (m.body) bubble.append(el('div', { class: 'chat-text' }, richText(m.body)));
     bubble.append(el('span', { class: 'chat-time', text: m.time, title: new Date(m.at).toLocaleString() }));
+    const reactBtn = el('button', { type: 'button', class: 'chat-react-btn', title: 'React', 'aria-label': 'React to this message', onclick: (e) => openReactBar(m.id, e.currentTarget) }, '☺');
     return el('div', { class: 'chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : ''), dataset: { id: m.id, sender: m.senderId } }, [
       !m.mine && isGroup ? (grouped ? el('span', { class: 'chat-avatar-space' }) : avatar(m.senderName, { size: 'sm' })) : null,
-      bubble,
+      el('div', { class: 'chat-stack' }, [bubble, el('div', { class: 'chat-reacts', dataset: { for: m.id } })]),
+      reactBtn,
     ]);
+  }
+
+  /* ---------- reactions ---------- */
+  let reactionsKey = '';
+  function applyReactions(map) {
+    const key = JSON.stringify(map || {});
+    if (key === reactionsKey) return;
+    reactionsKey = key;
+    document.querySelectorAll('.chat-reacts').forEach((box) => {
+      const list = (map && map[box.dataset.for]) || [];
+      box.replaceChildren(...list.map((r) => el('button', {
+        type: 'button', class: 'chat-react-chip' + (r.mine ? ' mine' : ''),
+        title: r.names.join(', ') + ' reacted ' + r.emoji + (r.mine ? ' (click to remove yours)' : ''),
+        onclick: () => react(+box.dataset.for, r.emoji),
+      }, [el('span', { text: r.emoji }), r.count > 1 ? el('span', { class: 'n', text: String(r.count) }) : null])));
+    });
+  }
+  const reactBar = el('div', { class: 'chat-react-bar', role: 'menu', hidden: true });
+  document.body.append(reactBar);
+  function openReactBar(messageId, anchor) {
+    closePanels();
+    reactBar.replaceChildren(...data.reactions.map((e) => el('button', {
+      type: 'button', role: 'menuitem', 'aria-label': 'React ' + e, text: e,
+      onclick: () => { reactBar.hidden = true; react(messageId, e); },
+    })));
+    reactBar.hidden = false;
+    const r = anchor.getBoundingClientRect();
+    const w = reactBar.offsetWidth;
+    reactBar.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    reactBar.style.top = Math.max(8, r.top - reactBar.offsetHeight - 6) + 'px';
+    reactBar.querySelector('button').focus();
+  }
+  async function react(messageId, emoji) {
+    try {
+      await call('react', { id: messageId, emoji });
+      reactionsKey = '';
+      await poll();
+    } catch (e) {
+      showError($('chat-error'), e.message);
+    }
   }
 
   let rendered = []; // the messages on screen, oldest first
@@ -219,9 +268,11 @@
       if (state.lastId) node.classList.add('is-new');
       box.append(node);
       rendered.push(m);
+      reactionsKey = ''; // new message: fill in its reactions on this poll
     }
   }
   function redrawAll() {
+    reactionsKey = ''; // the reaction chips are redrawn with the messages
     const box = $('chat-messages');
     box.replaceChildren();
     const all = rendered;
@@ -277,6 +328,8 @@
     $('chat-typing').replaceChildren();
     $('chat-input').value = '';
     clearFile();
+    closePanels();
+    reactionsKey = '';
     showError($('chat-error'), '');
     $('chat-empty').hidden = !!id;
     $('chat-room').hidden = !id;
@@ -305,6 +358,7 @@
       if (forChat) {
         params.set('c', forChat);
         params.set('after', state.lastId);
+        params.set('from', rendered[0] ? rendered[0].id : 0); // reactions for everything on screen
         if (!document.hidden) params.set('seen', '1');
       }
       const res = await fetch(api + '?' + params, { cache: 'no-store', credentials: 'same-origin' });
@@ -332,6 +386,7 @@
         }
         if (firstLoad) $('chat-older').hidden = msgs.length < 80;
         renderHead();
+        applyReactions(json.active.reactions);
         renderSeen();
         renderTyping();
         keepAtBottom();
@@ -443,6 +498,139 @@
     app.classList.remove('has-active');
   });
   $('chat-filter').addEventListener('input', renderList);
+
+  /* ---------- emoji picker ---------- */
+  const EMOJI = {
+    'Smileys': '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😌 😔 😪 😴 😷 🤒 🤕 🥵 🥶 🥴 😵 🤯 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬',
+    'Gestures': '👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤝 🙏 👏 🙌 👐 🤲 💪 ✍️ 🫡 🫶',
+    'Hearts': '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💯 ✨ ⭐ 🌟 🔥 💥',
+    'Work': '✅ ☑️ ✔️ ❌ ❗ ❓ ⚠️ 📌 📍 📎 🖇️ 📝 ✏️ 🖊️ 📄 📃 📑 📊 📈 📉 🗂️ 📁 📅 📆 🗓️ ⏰ ⏳ ⌛ 💼 🏢 🖥️ 💻 ⌨️ 🖨️ 📞 📱 ✉️ 📧 📨 📤 📥 🔔 🔍 🔒 🔑 💡 📢',
+    'Celebrate': '🎉 🎊 🥳 🎂 🍰 🎁 🎈 🏆 🥇 🎯 👏 🙌 🍾 🥂 ☕ 🍵 🍔 🍕 🍜 🍚 🍲 🍩 🍪 🍫 🌞 🌈 🌸 🌻 🌴 🇵🇭',
+    'Travel': '🚗 🚕 🚌 🚐 🚑 🚓 🛵 🚲 ✈️ 🛫 🛬 🚢 ⛴️ 🚉 🗺️ 🧭 🏨 🏝️ ⛰️ 🌧️ ⛈️ 🌀 ☀️',
+  };
+  const RECENT_KEY = 'hrms-chat-recent-emoji';
+  function recentEmoji() {
+    try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').slice(0, 24); } catch { return []; }
+  }
+  function rememberEmoji(e) {
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify([e, ...recentEmoji().filter((x) => x !== e)].slice(0, 24))); } catch { /* private window */ }
+  }
+  let emojiTab = null;
+  function drawEmojiTab(name) {
+    emojiTab = name;
+    const list = name === 'Recent' ? recentEmoji() : EMOJI[name].split(' ');
+    $('chat-emoji-tabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    $('chat-emoji-grid').replaceChildren(...(list.length ? list.map((e) => el('button', { type: 'button', text: e, 'aria-label': e, onclick: () => insertEmoji(e) }))
+      : [el('p', { class: 'chat-panel-note', text: 'Emojis you use will show here.' })]));
+  }
+  function buildEmojiTabs() {
+    const tabs = [['Recent', '🕘'], ['Smileys', '😀'], ['Gestures', '👍'], ['Hearts', '❤️'], ['Work', '📝'], ['Celebrate', '🎉'], ['Travel', '🚗']];
+    $('chat-emoji-tabs').replaceChildren(...tabs.map(([name, icon]) => el('button', {
+      type: 'button', role: 'tab', title: name, 'aria-label': name, text: icon, dataset: { tab: name }, onclick: () => drawEmojiTab(name),
+    })));
+  }
+  function insertEmoji(e) {
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    input.value = input.value.slice(0, start) + e + input.value.slice(end);
+    input.selectionStart = input.selectionEnd = start + e.length;
+    rememberEmoji(e);
+    growInput();
+    input.focus();
+  }
+
+  /* ---------- GIFs ---------- */
+  let gifTimer = null;
+  let gifQuery = null;
+  async function loadGifs(q) {
+    if (q === gifQuery) return;
+    gifQuery = q;
+    const grid = $('chat-gif-grid');
+    grid.replaceChildren(el('p', { class: 'chat-panel-note', text: 'Loading GIFs…' }));
+    try {
+      const res = await fetch(api + '?' + new URLSearchParams({ op: 'gifs', q }), { credentials: 'same-origin' });
+      const json = await res.json();
+      if (q !== gifQuery) return;
+      $('chat-gif-search').closest('.chat-search').hidden = !json.enabled;
+      document.querySelector('.chat-giphy').hidden = !json.enabled;
+      if (!json.enabled) {
+        grid.replaceChildren(el('p', { class: 'chat-panel-note' }, [
+          'GIF search isn’t turned on for this system yet. You can still send a GIF from your computer below. ',
+          el('span', { class: 'muted', text: '(HR: add a free GIPHY API key as GIPHY_API_KEY in api/config.php.)' }),
+        ]));
+        return;
+      }
+      if (json.error || !json.gifs.length) {
+        grid.replaceChildren(el('p', { class: 'chat-panel-note', text: json.error || 'No GIFs found. Try another word.' }));
+        return;
+      }
+      grid.replaceChildren(...json.gifs.map((g) => el('button', { type: 'button', class: 'chat-gif-pick', title: g.title, 'aria-label': 'Send GIF: ' + g.title, onclick: () => sendGif(g.url) },
+        el('img', { src: g.preview, alt: g.title, loading: 'lazy', referrerpolicy: 'no-referrer' }))));
+    } catch {
+      grid.replaceChildren(el('p', { class: 'chat-panel-note', text: 'GIFs couldn’t be loaded right now. Try again.' }));
+      gifQuery = null;
+    }
+  }
+  async function sendGif(url) {
+    closePanels();
+    if (!state.active) return;
+    try {
+      await call('send', { c: state.active, gif: url, body: '' });
+      stickToBottom = true;
+      await poll();
+    } catch (e) {
+      showError($('chat-error'), e.message);
+    }
+  }
+  $('chat-gif-search').addEventListener('input', (event) => {
+    clearTimeout(gifTimer);
+    gifTimer = setTimeout(() => loadGifs(event.target.value.trim()), 350);
+  });
+  $('chat-gif-file').addEventListener('change', async (event) => {
+    const f = event.target.files[0];
+    event.target.value = '';
+    if (!f || !state.active) return;
+    closePanels();
+    if (f.size > data.maxMb * 1024 * 1024) return showError($('chat-error'), 'That GIF is too large. Send one up to ' + data.maxMb + ' MB.');
+    try {
+      await call('send', { c: state.active, body: '' }, f);
+      stickToBottom = true;
+      await poll();
+    } catch (e) {
+      showError($('chat-error'), e.message);
+    }
+  });
+
+  /* ---------- the two pop-up panels ---------- */
+  function closePanels() {
+    for (const [panel, btn] of [['chat-emoji-panel', 'chat-emoji-btn'], ['chat-gif-panel', 'chat-gif-btn']]) {
+      $(panel).hidden = true;
+      $(btn).setAttribute('aria-expanded', 'false');
+    }
+    reactBar.hidden = true;
+  }
+  function togglePanel(panel, btn) {
+    const opening = $(panel).hidden;
+    closePanels();
+    if (!opening) return;
+    $(panel).hidden = false;
+    $(btn).setAttribute('aria-expanded', 'true');
+    if (panel === 'chat-emoji-panel') {
+      if (!emojiTab) buildEmojiTabs();
+      drawEmojiTab(emojiTab || (recentEmoji().length ? 'Recent' : 'Smileys'));
+    } else {
+      loadGifs($('chat-gif-search').value.trim());
+      if (!$('chat-gif-search').closest('.chat-search').hidden) $('chat-gif-search').focus();
+    }
+  }
+  $('chat-emoji-btn').addEventListener('click', () => togglePanel('chat-emoji-panel', 'chat-emoji-btn'));
+  $('chat-gif-btn').addEventListener('click', () => togglePanel('chat-gif-panel', 'chat-gif-btn'));
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('.chat-panel, #chat-emoji-btn, #chat-gif-btn, .chat-react-bar, .chat-react-btn')) return;
+    closePanels();
+  });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closePanels(); });
+  $('chat-scroll').addEventListener('scroll', () => { reactBar.hidden = true; });
 
   /* ---------- dialogs: new chat, new group, members ---------- */
   function peopleList(ul, mode, exclude = []) {

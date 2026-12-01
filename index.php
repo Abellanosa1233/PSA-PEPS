@@ -404,7 +404,7 @@ if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'm
         exit;
     }
     // PDFs and images open in the browser; Word and Excel files download.
-    $viewable = in_array($file['type'], ['application/pdf', 'image/jpeg', 'image/png'], true);
+    $viewable = in_array($file['type'], ['application/pdf', 'image/jpeg', 'image/png', 'image/gif'], true);
     header('Content-Type: ' . ($viewable ? $file['type'] : 'application/octet-stream'));
     header('Content-Disposition: ' . ($viewable ? 'inline' : 'attachment') . '; filename="' . str_replace(['"', "\r", "\n"], '', $file['name'] ?: 'document') . '"');
     header('Content-Length: ' . strlen($file['bytes']));

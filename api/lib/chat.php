@@ -13,6 +13,7 @@ declare(strict_types=1);
 const CHAT_ONLINE_SECONDS = 60;   // seen within this long = Online
 const CHAT_TYPING_SECONDS = 6;    // "typing…" lasts this long after the last keystroke
 const CHAT_GROUP_MAX = 100;
+const CHAT_REACTIONS = ['❤️', '😆', '😮', '😢', '😡', '👍'];
 
 function ensure_chat(): void
 {
@@ -48,6 +49,17 @@ function ensure_chat(): void
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_chat_message_conversation (conversation_id, id),
         CONSTRAINT fk_chat_message_conversation FOREIGN KEY (conversation_id) REFERENCES chat_conversations(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    // A GIF picked from GIPHY is kept as its link (only GIPHY's own media addresses are accepted).
+    $hasGif = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'chat_messages' AND column_name = 'gif_url'", [DB_NAME])->fetchColumn();
+    if (!$hasGif) q('ALTER TABLE chat_messages ADD COLUMN gif_url VARCHAR(300) NULL AFTER body');
+    if (!isset($have['chat_reactions'])) db()->exec("CREATE TABLE chat_reactions (
+        message_id INT NOT NULL, user_id INT NOT NULL,
+        emoji VARCHAR(16) NOT NULL,               -- one reaction per person per message, as in Messenger
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (message_id, user_id),
+        CONSTRAINT fk_chat_reaction_message FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE,
+        CONSTRAINT fk_chat_reaction_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     if (!isset($have['chat_presence'])) db()->exec("CREATE TABLE chat_presence (
         user_id INT NOT NULL PRIMARY KEY,
@@ -213,24 +225,113 @@ function chat_notice(int $conversationId, string $text): void
 
 /* ---- Messages ---- */
 
-function chat_send(int $me, int $conversationId, string $body, ?array $file): array
+/* A photo or file for Chat: Mail's types (PDF, JPG, PNG, Word, Excel) plus animated GIFs. */
+function chat_upload(array $file): ?array
+{
+    $name = strtolower((string) ($file['name'] ?? ''));
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && pathinfo($name, PATHINFO_EXTENSION) === 'gif') {
+        if (($file['size'] ?? 0) > MESSAGE_ATTACHMENT_MAX_MB * 1024 * 1024) fail('That GIF is too large. Send one up to ' . MESSAGE_ATTACHMENT_MAX_MB . ' MB.', 422, 'attachment');
+        if (!is_uploaded_file($file['tmp_name'] ?? '')) fail('The file could not be uploaded. Try again.', 422, 'attachment');
+        $head = (string) file_get_contents($file['tmp_name'], false, null, 0, 6);
+        if ($head !== 'GIF87a' && $head !== 'GIF89a') fail('That file is not a GIF.', 422, 'attachment');
+        $clean = preg_replace('/[^A-Za-z0-9._ ()-]/', '_', basename((string) $file['name']));
+        return ['tmp' => $file['tmp_name'], 'type' => 'image/gif', 'name' => mb_substr($clean ?: 'animation.gif', 0, 160), 'size' => (int) $file['size'], 'ext' => 'gif'];
+    }
+    return message_attachment_upload($file);
+}
+
+/* Only GIPHY's own media links can be sent as a GIF (no other outside addresses in chats). */
+function chat_gif_url(string $url): ?string
+{
+    $url = trim($url);
+    if ($url === '') return null;
+    if (strlen($url) > 300 || !preg_match('#^https://(media\d*|i)\.giphy\.com/[A-Za-z0-9_./?=&%-]+$#', $url)) fail('That GIF can’t be sent.', 422, 'gif');
+    return $url;
+}
+
+/* GIF search for the GIF button, through GIPHY. Needs a free GIPHY API key in api/config.php
+   (const GIPHY_API_KEY = '…';) on each server; without one, search is off and people can still send
+   their own .gif files. The search words go to GIPHY; the key stays on the server. */
+function chat_gif_search(string $query): array
+{
+    $key = defined('GIPHY_API_KEY') ? (string) constant('GIPHY_API_KEY') : '';
+    if ($key === '') return ['enabled' => false, 'gifs' => []];
+    if (!function_exists('curl_init')) return ['enabled' => false, 'gifs' => [], 'error' => 'GIF search needs PHP’s curl extension on this server.'];
+    $query = mb_substr(trim($query), 0, 50);
+    $url = 'https://api.giphy.com/v1/gifs/' . ($query === '' ? 'trending?' : 'search?q=' . rawurlencode($query) . '&')
+        . 'api_key=' . rawurlencode($key) . '&limit=24&rating=g&bundle=messaging_non_clips';
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 5]);
+    $raw = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    $json = is_string($raw) ? json_decode($raw, true) : null;
+    if ($status !== 200 || !is_array($json)) return ['enabled' => true, 'gifs' => [], 'error' => 'GIFs couldn’t be loaded right now. Try again.'];
+    $gifs = [];
+    foreach ($json['data'] ?? [] as $g) {
+        $send = $g['images']['fixed_height']['url'] ?? ($g['images']['downsized']['url'] ?? '');
+        $preview = $g['images']['fixed_width_small']['url'] ?? ($g['images']['fixed_height_small']['url'] ?? $send);
+        // Keep the link without GIPHY's tracking parameters; only GIPHY media links are kept.
+        $send = preg_replace('/\?.*$/', '', (string) $send);
+        $preview = preg_replace('/\?.*$/', '', (string) $preview);
+        if (!preg_match('#^https://(media\d*|i)\.giphy\.com/#', $send)) continue;
+        $gifs[] = ['id' => (string) ($g['id'] ?? ''), 'title' => (string) ($g['title'] ?? 'GIF'), 'preview' => $preview, 'url' => $send];
+    }
+    return ['enabled' => true, 'gifs' => $gifs];
+}
+
+function chat_send(int $me, int $conversationId, string $body, ?array $file, string $gif = ''): array
 {
     if (!chat_conversation_for($me, $conversationId)) fail('This chat was not found, or you are no longer in it.', 404);
     $body = trim(str_replace("\r\n", "\n", $body));
     if (mb_strlen($body) > 5000) fail('Messages can be up to 5,000 characters.', 422, 'body');
-    if ($body === '' && !$file) fail('Write a message or attach a file.', 422, 'body');
+    $gifUrl = chat_gif_url($gif);
+    if ($body === '' && !$file && !$gifUrl) fail('Write a message or attach a file.', 422, 'body');
     $stored = null;
     if ($file) {
         $stored = bin2hex(random_bytes(16)) . '.' . $file['ext'];
         if (!move_uploaded_file($file['tmp'], chat_storage_dir() . '/' . $stored)) fail('The file could not be saved. Try again.', 500, 'attachment');
     }
-    q('INSERT INTO chat_messages (conversation_id, sender_id, body, attachment_path, attachment_name, attachment_type, attachment_size) VALUES (?,?,?,?,?,?,?)',
-        [$conversationId, $me, $body, $stored, $file['name'] ?? null, $file['type'] ?? null, $file['size'] ?? null]);
+    q('INSERT INTO chat_messages (conversation_id, sender_id, body, gif_url, attachment_path, attachment_name, attachment_type, attachment_size) VALUES (?,?,?,?,?,?,?,?)',
+        [$conversationId, $me, $body, $gifUrl, $stored, $file['name'] ?? null, $file['type'] ?? null, $file['size'] ?? null]);
     $id = (int) db()->lastInsertId();
     q('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [$conversationId]);
     q('UPDATE chat_members SET last_read_id = GREATEST(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?', [$id, $conversationId, $me]);
     chat_set_typing($me, $conversationId, false);
     return ['id' => $id];
+}
+
+/* React to a message (one reaction per person). Choosing the same reaction again takes it back. */
+function chat_react(int $me, int $messageId, string $emoji): array
+{
+    if (!in_array($emoji, CHAT_REACTIONS, true)) fail('Choose one of the reactions.', 422);
+    $m = q('SELECT conversation_id, sender_id FROM chat_messages WHERE id = ?', [$messageId])->fetch();
+    if (!$m || !chat_conversation_for($me, (int) $m['conversation_id'])) fail('This message was not found.', 404);
+    if ($m['sender_id'] === null) fail('Notices can’t be reacted to.', 422);
+    $current = q('SELECT emoji FROM chat_reactions WHERE message_id = ? AND user_id = ?', [$messageId, $me])->fetchColumn();
+    if ($current === $emoji) {
+        q('DELETE FROM chat_reactions WHERE message_id = ? AND user_id = ?', [$messageId, $me]);
+        return ['emoji' => null];
+    }
+    q('INSERT INTO chat_reactions (message_id, user_id, emoji) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE emoji = VALUES(emoji), created_at = NOW()', [$messageId, $me, $emoji]);
+    return ['emoji' => $emoji];
+}
+
+/* Reactions on a conversation's messages from $fromId on: messageId => [{emoji, count, mine, names}]. */
+function chat_reactions(int $me, int $conversationId, int $fromId): array
+{
+    $rows = q('SELECT r.message_id, r.user_id, r.emoji FROM chat_reactions r JOIN chat_messages m ON m.id = r.message_id
+               WHERE m.conversation_id = ? AND m.id >= ? ORDER BY r.created_at, r.user_id', [$conversationId, $fromId])->fetchAll();
+    $out = [];
+    foreach ($rows as $r) {
+        $id = (int) $r['message_id'];
+        $e = $r['emoji'];
+        if (!isset($out[$id][$e])) $out[$id][$e] = ['emoji' => $e, 'count' => 0, 'mine' => false, 'names' => []];
+        $out[$id][$e]['count']++;
+        if ((int) $r['user_id'] === $me) $out[$id][$e]['mine'] = true;
+        $out[$id][$e]['names'][] = (int) $r['user_id'] === $me ? 'You' : message_person((int) $r['user_id'])['name'];
+    }
+    return array_map('array_values', $out);
 }
 
 function chat_mark_read(int $me, int $conversationId, int $upToId): void
@@ -258,6 +359,7 @@ function chat_message_view(array $m, int $me): array
         'id' => (int) $m['id'], 'senderId' => $sender, 'system' => $sender === null, 'mine' => $sender === $me,
         'senderName' => $sender === null ? '' : message_person($sender)['name'],
         'body' => (string) $m['body'], 'at' => $at->format('c'), 'date' => $at->format('Y-m-d'), 'time' => $at->format('g:i A'),
+        'gif' => $m['gif_url'] ?? null,
         'file' => null,
     ];
     if ($m['attachment_path']) {
@@ -305,6 +407,7 @@ function chat_list(int $me): array
         $preview = '';
         if ($l) {
             $text = trim(preg_replace('/\s+/u', ' ', (string) $l['body']));
+            if ($text === '' && !empty($l['gif_url'])) $text = 'GIF';
             if ($text === '' && $l['attachment_name']) $text = (message_file_kind((string) $l['attachment_type'], (string) $l['attachment_name']) === 'image' ? '📷 Photo' : '📎 ' . $l['attachment_name']);
             $who = $l['sender_id'] === null ? '' : ((int) $l['sender_id'] === $me ? 'You: ' : ($isGroup ? explode(' ', message_person((int) $l['sender_id'])['name'])[0] . ': ' : ''));
             $preview = $who . mb_strimwidth($text, 0, 90, '…');
@@ -331,7 +434,7 @@ function chat_unread_total(int $me): int
 }
 
 /* The open conversation: members (with online status and how far they've read), typing, and messages. */
-function chat_detail(int $me, int $conversationId, int $afterId): ?array
+function chat_detail(int $me, int $conversationId, int $afterId, int $reactionsFrom = 0): ?array
 {
     $c = chat_conversation_for($me, $conversationId);
     if (!$c) return null;
@@ -347,6 +450,8 @@ function chat_detail(int $me, int $conversationId, int $afterId): ?array
         'id' => (int) $c['id'], 'isGroup' => (bool) $c['is_group'], 'name' => (string) $c['name'],
         'members' => $people, 'typing' => chat_typing($conversationId, $me),
         'messages' => chat_messages($me, $conversationId, $afterId),
+        // Reactions on the messages on screen (from the oldest one shown), so changes appear live.
+        'reactions' => (object) chat_reactions($me, $conversationId, $reactionsFrom),
     ];
 }
 
@@ -372,6 +477,7 @@ function chat_api(array $user, string $op, array $in, bool $isPost): array
     $me = (int) $user['id'];
     ensure_chat();
     if (!$isPost) {
+        if ($op === 'gifs') return chat_gif_search((string) ($in['q'] ?? ''));
         if ($op === 'older') {
             $c = int_in($in, 'c');
             if (!chat_conversation_for($me, $c)) fail('This chat was not found.', 404);
@@ -382,7 +488,7 @@ function chat_api(array $user, string $op, array $in, bool $isPost): array
         $active = null;
         $c = (int) ($in['c'] ?? 0);
         if ($c) {
-            $active = chat_detail($me, $c, max(0, (int) ($in['after'] ?? 0)));
+            $active = chat_detail($me, $c, max(0, (int) ($in['after'] ?? 0)), max(0, (int) ($in['from'] ?? 0)));
             // The chat is on screen: everything in it is now read.
             if ($active && !empty($in['seen'])) {
                 chat_mark_read($me, $c, (int) q('SELECT COALESCE(MAX(id), 0) FROM chat_messages WHERE conversation_id = ?', [$c])->fetchColumn());
@@ -394,7 +500,9 @@ function chat_api(array $user, string $op, array $in, bool $isPost): array
     }
     switch ($op) {
         case 'send':
-            return chat_send($me, int_in($in, 'c'), (string) ($in['body'] ?? ''), message_attachment_upload($_FILES['attachment'] ?? []));
+            return chat_send($me, int_in($in, 'c'), (string) ($in['body'] ?? ''), chat_upload($_FILES['attachment'] ?? []), (string) ($in['gif'] ?? ''));
+        case 'react':
+            return chat_react($me, int_in($in, 'id'), (string) ($in['emoji'] ?? ''));
         case 'typing':
             if (chat_conversation_for($me, int_in($in, 'c'))) chat_set_typing($me, int_in($in, 'c'), !empty($in['on']));
             return ['ok' => true];
