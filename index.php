@@ -17,6 +17,7 @@ require __DIR__ . '/api/lib/state.php';
 require __DIR__ . '/api/lib/actions.php';
 require __DIR__ . '/api/lib/special-orders.php';
 require __DIR__ . '/api/lib/messages.php';
+require __DIR__ . '/api/lib/chat.php';
 require __DIR__ . '/api/lib/dispatch.php';
 require __DIR__ . '/api/lib/web.php';
 
@@ -36,7 +37,9 @@ $pages = [
     'request-leave' => 'Request leave',
     'coe-requests' => 'Certificate of Employment', // HR's COE list; same sidebar name as the employee's COE page
     'my-coe' => 'Certificate of Employment', // employee: request a COE and see your requests
-    'messages' => 'Messages', // internal messaging between HR and employees
+    'messages' => 'Mail', // internal mail between HR and employees: subjects, attachments, email alerts and replies
+    'chat' => 'Chat', // instant messenger: one-to-one and group chats (api/lib/chat.php)
+    'chat-file' => 'Chat file', // a picture or file sent in a chat, for its members only
     'message' => 'Message', // one conversation
     'message-file' => 'Message attachment', // download, for the sender or recipient only
     'coe-certificate' => 'Certificate of Employment',
@@ -76,30 +79,73 @@ try {
 } catch (Throwable $e) {
     error_log((string) $e);
 }
+/* The signed-in account for the live checks below, without extending the sign-in, so an open tab
+   doesn't keep an idle account signed in forever. 0 when signed out (or an offboarded employee). */
+function quiet_signed_in_user_id(): int
+{
+    start_session();
+    $uid = (int) ($_SESSION['uid'] ?? 0);
+    $ok = $uid && installed() && account_session_status() === 'active';
+    session_write_close();
+    if (!$ok) return 0;
+    $account = q('SELECT u.account_role, e.status FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.id = ?', [$uid])->fetch();
+    return $account && ($account['account_role'] !== 'employee' || $account['status'] === 'Active') ? $uid : 0;
+}
 if (!$entry && $route === 'message-live') {
-    // Live messages (assets/js/messages-live.js): the unread count and a fingerprint, as JSON. Checks the
-    // sign-in without extending it, so an open tab doesn't keep an idle account signed in forever.
+    // Live Mail and Chat counts (assets/js/messages-live.js), on every page: Mail's unread count and
+    // fingerprint, Chat's unread count. Also marks the account online for Chat.
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     try {
-        start_session();
-        $uid = (int) ($_SESSION['uid'] ?? 0);
-        $ok = $uid && installed() && account_session_status() === 'active';
-        session_write_close();
-        if ($ok) {
-            $account = q('SELECT u.account_role, e.status FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.id = ?', [$uid])->fetch();
-            $ok = $account && ($account['account_role'] !== 'employee' || $account['status'] === 'Active');
-        }
-        if (!$ok) {
+        $uid = quiet_signed_in_user_id();
+        if (!$uid) {
             http_response_code(401);
             echo '{"signedIn":false}';
             exit;
         }
-        echo json_encode(['signedIn' => true] + message_live_state($uid));
+        chat_touch($uid);
+        echo json_encode(['signedIn' => true, 'chatUnread' => chat_unread_total($uid)] + message_live_state($uid));
     } catch (Throwable $e) {
         error_log((string) $e);
         http_response_code(500);
         echo '{"error":true}';
+    }
+    exit;
+}
+if (!$entry && $route === 'chat-api') {
+    // Chat (assets/js/chat.js), as JSON. Checking for news doesn't extend the sign-in; sending,
+    // typing and managing groups do (they are the person using the system) and need the form token.
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    try {
+        if ($method === 'POST') {
+            start_session();
+            $chatUser = current_user();
+            if ($chatUser && !hash_equals((string) ($_SESSION['web_csrf'] ?? ''), (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
+                http_response_code(403);
+                echo json_encode(['error' => 'This page expired. Reload it and try again.']);
+                exit;
+            }
+            session_write_close();
+            $chatIn = $_POST;
+        } else {
+            $uid = quiet_signed_in_user_id();
+            $chatUser = $uid ? ['id' => $uid] : null;
+            $chatIn = $_GET;
+        }
+        if (!$chatUser) {
+            http_response_code(401);
+            echo '{"signedIn":false}';
+            exit;
+        }
+        echo json_encode(chat_api($chatUser, (string) ($chatIn['op'] ?? 'poll'), $chatIn, $method === 'POST'), JSON_UNESCAPED_UNICODE);
+    } catch (ApiError $e) {
+        http_response_code($e->status >= 400 && $e->status < 600 ? $e->status : 422);
+        echo json_encode(['error' => $e->getMessage()]);
+    } catch (Throwable $e) {
+        error_log((string) $e);
+        http_response_code(500);
+        echo json_encode(['error' => 'Something went wrong. Try again.']);
     }
     exit;
 }
@@ -119,7 +165,7 @@ try {
     if ($user && !is_admin($user)) {
         // Employee accounts only see their own pages (and their team, if they supervise anyone).
         $pages['supervisor'] = 'Supervisor workspace';
-        $allowedPages = array_merge(['overview', 'preferences', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file'], $employeeOnlyPages);
+        $allowedPages = array_merge(['overview', 'preferences', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'chat', 'chat-file'], $employeeOnlyPages);
         if (can_manage_coe_requests($user)) $allowedPages = array_merge($allowedPages, ['coe-requests', 'coe-certificate']);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
@@ -333,12 +379,14 @@ if ($user) {
         http_response_code(500);
     }
 }
-if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'message-file'], true)) {
+if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'message-file', 'chat-file'], true)) {
     // A leave request's supporting document, a document HR shared on My profile, a signed Special Order,
     // or a message attachment. Access is checked by leave_attachment_for() / document_for() /
     // special_order_file_for() / message_attachment_for().
     $id = (int) ($_GET['id'] ?? 0);
-    if ($page === 'message-file') {
+    if ($page === 'chat-file') {
+        $file = chat_attachment_for($user, $id);
+    } elseif ($page === 'message-file') {
         $file = message_attachment_for($user, $id);
     } elseif ($page === 'special-order-file') {
         $row = special_order_file_for($user, $id);

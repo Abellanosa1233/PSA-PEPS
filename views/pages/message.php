@@ -7,7 +7,7 @@ $meId = (int) $user['id'];
 $thread = message_thread($meId, (int) ($_GET['id'] ?? 0));
 if (!$thread): ?>
     <div class="page-head"><div><h1>Message</h1></div></div>
-    <p class="card web-message">This conversation was not found, or you are not part of it. <a href="<?= h(page_url('messages')) ?>">Back to Messages</a></p>
+    <p class="card web-message">This conversation was not found, or you are not part of it. <a href="<?= h(page_url('messages')) ?>">Back to Mail</a></p>
     <?php return;
 endif;
 $other = message_person($thread['other']);
@@ -17,7 +17,7 @@ $fileLabels = ['pdf' => 'PDF', 'image' => 'Image', 'word' => 'Word', 'excel' => 
 <div class="employee-dashboard msg-page" data-msg-sig="<?= h(message_live_state($meId)['sig']) ?>">
     <section class="card msg-chat">
         <header class="msg-chat-head">
-            <a class="msg-back" href="<?= h(page_url('messages')) ?>" title="Back to Messages" aria-label="Back to Messages"><?= icon('arrowLeft', 18) ?></a>
+            <a class="msg-back" href="<?= h(page_url('messages')) ?>" title="Back to Mail" aria-label="Back to Mail"><?= icon('arrowLeft', 18) ?></a>
             <?= message_avatar($other['name'], 'lg') ?>
             <div class="msg-chat-title">
                 <h1><?= h($thread['root']['subject']) ?></h1>

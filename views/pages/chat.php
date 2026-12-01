@@ -1,0 +1,128 @@
+<?php
+/* Chat: the instant messenger (separate from Mail). Chats on the left, the open chat on the right.
+   Everything inside is drawn and kept live by assets/js/chat.js, which talks to index.php's
+   "chat-api" (api/lib/chat.php). chat?c=ID opens a chat; chat?with=USERID opens (or starts) the
+   one-to-one chat with that person. */
+$meId = (int) $user['id'];
+$contacts = array_values(array_map(function ($c) {
+    return ['id' => $c['id'], 'name' => $c['name'], 'role' => $c['role'], 'isAdmin' => $c['isAdmin']]; // no emails
+}, message_contacts($meId)));
+$data = [
+    'me' => $meId, 'meName' => $user['name'],
+    'contacts' => $contacts,
+    'active' => (int) ($_GET['c'] ?? 0),
+    'with' => (int) ($_GET['with'] ?? 0),
+    'maxMb' => MESSAGE_ATTACHMENT_MAX_MB,
+];
+?>
+<div class="chat-app" id="chat-app" data-api="<?= h(page_url('chat-api')) ?>" data-token="<?= h($_SESSION['web_csrf'] ?? '') ?>">
+    <aside class="chat-side" aria-label="Chats">
+        <div class="chat-side-head">
+            <h1>Chat</h1>
+            <div class="chat-side-actions">
+                <button type="button" class="chat-icon-btn" data-open="chat-new-dialog" title="New chat" aria-label="New chat"><?= icon('edit', 18) ?></button>
+                <button type="button" class="chat-icon-btn" data-open="chat-group-dialog" title="New group" aria-label="New group"><?= icon('users2', 18) ?></button>
+            </div>
+        </div>
+        <label class="chat-search"><?= icon('search', 16) ?><input type="search" id="chat-filter" placeholder="Search chats" aria-label="Search chats"></label>
+        <ul class="chat-list" id="chat-list" aria-live="polite"></ul>
+    </aside>
+
+    <section class="chat-main" id="chat-main" aria-label="Conversation">
+        <div class="chat-empty" id="chat-empty">
+            <span class="chat-empty-icon"><?= icon('chat', 34) ?></span>
+            <strong>Chat with HR and your colleagues</strong>
+            <p>Pick a chat on the left, or start one. Messages arrive instantly, and you can share photos and files.</p>
+            <div class="chat-empty-actions">
+                <button type="button" class="btn primary" data-open="chat-new-dialog"><?= icon('edit', 15) ?> New chat</button>
+                <button type="button" class="btn" data-open="chat-group-dialog"><?= icon('users2', 15) ?> New group</button>
+            </div>
+        </div>
+
+        <div class="chat-room" id="chat-room" hidden>
+            <header class="chat-room-head">
+                <button type="button" class="chat-icon-btn chat-back" id="chat-back" title="All chats" aria-label="All chats"><?= icon('arrowLeft', 18) ?></button>
+                <span class="chat-room-avatar" id="chat-room-avatar"></span>
+                <div class="chat-room-title">
+                    <strong id="chat-room-name"></strong>
+                    <span id="chat-room-status"></span>
+                </div>
+                <button type="button" class="chat-icon-btn" id="chat-members-btn" data-open="chat-members-dialog" title="Group members" aria-label="Group members" hidden><?= icon('users2', 18) ?></button>
+            </header>
+            <div class="chat-scroll" id="chat-scroll">
+                <button type="button" class="chat-older" id="chat-older" hidden>Show earlier messages</button>
+                <div class="chat-messages" id="chat-messages"></div>
+            </div>
+            <div class="chat-typing" id="chat-typing" aria-live="polite"></div>
+            <form class="chat-composer" id="chat-composer" autocomplete="off">
+                <div class="chat-file-chip" id="chat-file-chip" hidden>
+                    <span class="chat-file-chip-icon"><?= icon('paperclip', 15) ?></span>
+                    <span id="chat-file-name"></span>
+                    <button type="button" id="chat-file-clear" aria-label="Remove file"><?= icon('x', 14) ?></button>
+                </div>
+                <div class="chat-composer-row">
+                    <label class="chat-icon-btn chat-attach" title="Send a photo or file (PDF, JPG, PNG, Word or Excel, up to <?= MESSAGE_ATTACHMENT_MAX_MB ?> MB)">
+                        <?= icon('paperclip', 19) ?>
+                        <input type="file" id="chat-file" accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.xlsx,.xls" aria-label="Attach a photo or file">
+                    </label>
+                    <textarea id="chat-input" rows="1" maxlength="5000" placeholder="Type a message" aria-label="Message"></textarea>
+                    <button type="submit" class="chat-send" id="chat-send" title="Send (Enter)" aria-label="Send"><?= icon('send', 18) ?></button>
+                </div>
+            </form>
+            <p class="chat-error" id="chat-error" role="alert" hidden></p>
+        </div>
+    </section>
+</div>
+
+<dialog class="modal sign-out-dialog chat-dialog" id="chat-new-dialog" aria-labelledby="chat-new-title">
+    <div class="modal-head"><h2 id="chat-new-title">New chat</h2></div>
+    <div class="modal-body">
+        <label class="chat-search"><?= icon('search', 16) ?><input type="search" data-people-filter placeholder="Search people" aria-label="Search people"></label>
+        <ul class="chat-people" data-people="start"></ul>
+    </div>
+    <div class="modal-foot"><form method="dialog"><button class="btn">Close</button></form></div>
+</dialog>
+
+<dialog class="modal sign-out-dialog chat-dialog" id="chat-group-dialog" aria-labelledby="chat-group-title">
+    <form id="chat-group-form">
+        <div class="modal-head"><h2 id="chat-group-title">New group</h2></div>
+        <div class="modal-body">
+            <label class="field"><span>Group name</span><input class="input" name="name" maxlength="80" required placeholder="e.g. CBMS field team"></label>
+            <label class="chat-search"><?= icon('search', 16) ?><input type="search" data-people-filter placeholder="Search people" aria-label="Search people"></label>
+            <ul class="chat-people" data-people="pick"></ul>
+            <p class="chat-error" data-dialog-error hidden></p>
+        </div>
+        <div class="modal-foot">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn primary">Create group</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="modal sign-out-dialog chat-dialog" id="chat-members-dialog" aria-labelledby="chat-members-title">
+    <div class="modal-head"><h2 id="chat-members-title">Group</h2></div>
+    <div class="modal-body">
+        <form id="chat-rename-form" class="chat-rename">
+            <label class="field"><span>Group name</span><input class="input" name="name" maxlength="80" required></label>
+            <button type="submit" class="btn">Rename</button>
+        </form>
+        <h3 class="chat-dialog-sub">Members</h3>
+        <ul class="chat-people" id="chat-member-list"></ul>
+        <details class="chat-add">
+            <summary class="btn"><?= icon('plus', 15) ?> Add people</summary>
+            <form id="chat-add-form">
+                <label class="chat-search"><?= icon('search', 16) ?><input type="search" data-people-filter placeholder="Search people" aria-label="Search people"></label>
+                <ul class="chat-people" data-people="add"></ul>
+                <button type="submit" class="btn primary">Add to group</button>
+            </form>
+        </details>
+        <p class="chat-error" data-dialog-error hidden></p>
+    </div>
+    <div class="modal-foot">
+        <button type="button" class="btn danger" id="chat-leave">Leave group</button>
+        <form method="dialog"><button class="btn">Close</button></form>
+    </div>
+</dialog>
+
+<script type="application/json" id="chat-data"><?= json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+<script src="<?= h(versioned_asset('assets/js/chat.js')) ?>" defer></script>

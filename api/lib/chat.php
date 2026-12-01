@@ -1,0 +1,416 @@
+<?php
+declare(strict_types=1);
+
+/* Chat: the instant messenger, separate from Mail (api/lib/messages.php).
+   - One-to-one chats between any two accounts (HR or employee), and named group chats.
+   - Pictures and files (same types and limits as Mail), stored in storage/chat and only handed
+     out to members of the conversation (chat_attachment_for()).
+   - Online / last seen, "typing…", read state ("Seen") and unread counts.
+   - No emails: Chat lives only inside the system. Formal messages go through Mail.
+   The page is views/pages/chat.php; it talks to index.php's "chat-api" (chat_api() below) and
+   updates live with assets/js/chat.js. */
+
+const CHAT_ONLINE_SECONDS = 60;   // seen within this long = Online
+const CHAT_TYPING_SECONDS = 6;    // "typing…" lasts this long after the last keystroke
+const CHAT_GROUP_MAX = 100;
+
+function ensure_chat(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    // Check first: CREATE TABLE would silently commit an open transaction.
+    $have = array_flip(q("SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_name LIKE 'chat\\_%'", [DB_NAME])->fetchAll(PDO::FETCH_COLUMN));
+    if (!isset($have['chat_conversations'])) db()->exec("CREATE TABLE chat_conversations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        is_group TINYINT(1) NOT NULL DEFAULT 0,
+        name VARCHAR(80) NULL,                    -- groups only
+        direct_key VARCHAR(32) NULL,              -- one-to-one: 'smallerId-largerId', so each pair has one chat
+        created_by INT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        last_message_at DATETIME NULL,
+        UNIQUE KEY uq_chat_direct (direct_key)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    if (!isset($have['chat_members'])) db()->exec("CREATE TABLE chat_members (
+        conversation_id INT NOT NULL, user_id INT NOT NULL,
+        joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        last_read_id INT NOT NULL DEFAULT 0,      -- the newest message this member has seen
+        PRIMARY KEY (conversation_id, user_id), INDEX idx_chat_member_user (user_id),
+        CONSTRAINT fk_chat_member_conversation FOREIGN KEY (conversation_id) REFERENCES chat_conversations(id) ON DELETE CASCADE,
+        CONSTRAINT fk_chat_member_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    if (!isset($have['chat_messages'])) db()->exec("CREATE TABLE chat_messages (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        conversation_id INT NOT NULL,
+        sender_id INT NULL,                       -- NULL: a notice such as 'Ana added Ben'
+        body TEXT NOT NULL,
+        attachment_path VARCHAR(80) NULL, attachment_name VARCHAR(160) NULL,
+        attachment_type VARCHAR(100) NULL, attachment_size INT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_chat_message_conversation (conversation_id, id),
+        CONSTRAINT fk_chat_message_conversation FOREIGN KEY (conversation_id) REFERENCES chat_conversations(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    if (!isset($have['chat_presence'])) db()->exec("CREATE TABLE chat_presence (
+        user_id INT NOT NULL PRIMARY KEY,
+        last_seen_at DATETIME NOT NULL,
+        typing_in INT NULL, typing_at DATETIME NULL,
+        CONSTRAINT fk_chat_presence_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $checked = true;
+}
+
+function chat_storage_dir(): string
+{
+    message_storage_dir(); // creates storage/ and its "Require all denied" guard
+    $dir = __DIR__ . '/../../storage/chat';
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) fail('Files can’t be saved on this server: the storage folder isn’t writable.', 500);
+    return $dir;
+}
+
+/* ---- Presence and typing ---- */
+
+/* The account is active (called by every live check, on any page): marks it online. */
+function chat_touch(int $userId): void
+{
+    ensure_chat();
+    q('INSERT INTO chat_presence (user_id, last_seen_at) VALUES (?, NOW()) ON DUPLICATE KEY UPDATE last_seen_at = NOW()', [$userId]);
+}
+
+function chat_set_typing(int $userId, int $conversationId, bool $typing): void
+{
+    ensure_chat();
+    q('INSERT INTO chat_presence (user_id, last_seen_at, typing_in, typing_at) VALUES (?, NOW(), ?, ?)
+       ON DUPLICATE KEY UPDATE last_seen_at = NOW(), typing_in = VALUES(typing_in), typing_at = VALUES(typing_at)',
+        [$userId, $typing ? $conversationId : null, $typing ? date('Y-m-d H:i:s') : null]);
+}
+
+/* userId => ['online' => bool, 'lastSeen' => ISO time or null] */
+function chat_presence(array $userIds): array
+{
+    if (!$userIds) return [];
+    ensure_chat();
+    $out = array_fill_keys($userIds, ['online' => false, 'lastSeen' => null]);
+    $rows = q('SELECT user_id, last_seen_at, last_seen_at >= NOW() - INTERVAL ' . CHAT_ONLINE_SECONDS . ' SECOND AS online
+               FROM chat_presence WHERE user_id IN (' . implode(',', array_map('intval', $userIds)) . ')')->fetchAll();
+    foreach ($rows as $r) $out[(int) $r['user_id']] = ['online' => (bool) $r['online'], 'lastSeen' => (new DateTimeImmutable($r['last_seen_at']))->format('c')];
+    return $out;
+}
+
+/* Names of the other members typing in this conversation right now. */
+function chat_typing(int $conversationId, int $exceptUserId): array
+{
+    $ids = q('SELECT user_id FROM chat_presence WHERE typing_in = ? AND user_id <> ? AND typing_at >= NOW() - INTERVAL ' . CHAT_TYPING_SECONDS . ' SECOND',
+        [$conversationId, $exceptUserId])->fetchAll(PDO::FETCH_COLUMN);
+    return array_map(function ($id) { return message_person((int) $id)['name']; }, $ids);
+}
+
+/* ---- Conversations ---- */
+
+/* The conversation, if this account is in it. */
+function chat_conversation_for(int $userId, int $conversationId): ?array
+{
+    ensure_chat();
+    $c = q('SELECT c.*, m.last_read_id FROM chat_conversations c JOIN chat_members m ON m.conversation_id = c.id AND m.user_id = ? WHERE c.id = ?',
+        [$userId, $conversationId])->fetch();
+    return $c ?: null;
+}
+
+function chat_member_ids(int $conversationId): array
+{
+    return array_map('intval', q('SELECT user_id FROM chat_members WHERE conversation_id = ? ORDER BY joined_at, user_id', [$conversationId])->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/* Can chat with: everyone who can use the system (active accounts). */
+function chat_contact_ids(int $exceptUserId): array
+{
+    return array_keys(message_contacts($exceptUserId));
+}
+
+/* The chat between two people, created the first time. */
+function chat_start_direct(int $me, int $other): int
+{
+    ensure_chat();
+    if ($other === $me) fail('Choose someone else to chat with.');
+    if (!in_array($other, chat_contact_ids($me), true)) fail('That person can’t receive chats (their account is inactive).', 422);
+    $key = min($me, $other) . '-' . max($me, $other);
+    $id = q('SELECT id FROM chat_conversations WHERE direct_key = ?', [$key])->fetchColumn();
+    if ($id) return (int) $id;
+    q('INSERT IGNORE INTO chat_conversations (is_group, direct_key, created_by) VALUES (0, ?, ?)', [$key, $me]);
+    $id = (int) q('SELECT id FROM chat_conversations WHERE direct_key = ?', [$key])->fetchColumn();
+    q('INSERT IGNORE INTO chat_members (conversation_id, user_id) VALUES (?, ?), (?, ?)', [$id, $me, $id, $other]);
+    return $id;
+}
+
+function chat_group_name(array $in): string
+{
+    $name = trim(preg_replace('/\s+/u', ' ', (string) ($in['name'] ?? '')));
+    if ($name === '') fail('Give the group a name.', 422, 'name');
+    return mb_substr($name, 0, 80);
+}
+
+/* Valid people to add: active accounts, not me, not already in. */
+function chat_pick_people(int $me, $ids, array $already = []): array
+{
+    $contacts = chat_contact_ids($me);
+    $picked = array_values(array_unique(array_filter(array_map('intval', (array) $ids), function ($id) use ($contacts, $already) {
+        return in_array($id, $contacts, true) && !in_array($id, $already, true);
+    })));
+    return $picked;
+}
+
+function chat_create_group(int $me, array $in): int
+{
+    ensure_chat();
+    $name = chat_group_name($in);
+    $people = chat_pick_people($me, $in['members'] ?? []);
+    if (!$people) fail('Add at least one person to the group.', 422, 'members');
+    if (count($people) + 1 > CHAT_GROUP_MAX) fail('A group can have up to ' . CHAT_GROUP_MAX . ' people.');
+    q('INSERT INTO chat_conversations (is_group, name, created_by) VALUES (1, ?, ?)', [$name, $me]);
+    $id = (int) db()->lastInsertId();
+    foreach (array_merge([$me], $people) as $userId) q('INSERT INTO chat_members (conversation_id, user_id) VALUES (?, ?)', [$id, $userId]);
+    chat_notice($id, message_person($me)['name'] . ' created the group “' . $name . '”.');
+    return $id;
+}
+
+function chat_add_members(int $me, int $conversationId, $ids): int
+{
+    $c = chat_conversation_for($me, $conversationId);
+    if (!$c || !$c['is_group']) fail('People can only be added to a group chat.', 404);
+    $members = chat_member_ids($conversationId);
+    $people = chat_pick_people($me, $ids, $members);
+    if (!$people) fail('Choose someone who isn’t in the group yet.', 422, 'members');
+    if (count($members) + count($people) > CHAT_GROUP_MAX) fail('A group can have up to ' . CHAT_GROUP_MAX . ' people.');
+    // New members start from the newest message (they can still scroll back through the group's history).
+    $latest = (int) q('SELECT COALESCE(MAX(id), 0) FROM chat_messages WHERE conversation_id = ?', [$conversationId])->fetchColumn();
+    foreach ($people as $userId) q('INSERT IGNORE INTO chat_members (conversation_id, user_id, last_read_id) VALUES (?, ?, ?)', [$conversationId, $userId, $latest]);
+    chat_notice($conversationId, message_person($me)['name'] . ' added ' . implode(', ', array_map(function ($id) { return message_person($id)['name']; }, $people)) . '.');
+    return count($people);
+}
+
+function chat_rename(int $me, int $conversationId, array $in): void
+{
+    $c = chat_conversation_for($me, $conversationId);
+    if (!$c || !$c['is_group']) fail('Only group chats have a name.', 404);
+    $name = chat_group_name($in);
+    if ($name === $c['name']) return;
+    q('UPDATE chat_conversations SET name = ? WHERE id = ?', [$name, $conversationId]);
+    chat_notice($conversationId, message_person($me)['name'] . ' renamed the group to “' . $name . '”.');
+}
+
+function chat_leave(int $me, int $conversationId): void
+{
+    $c = chat_conversation_for($me, $conversationId);
+    if (!$c || !$c['is_group']) fail('You can only leave a group chat.', 404);
+    q('DELETE FROM chat_members WHERE conversation_id = ? AND user_id = ?', [$conversationId, $me]);
+    chat_notice($conversationId, message_person($me)['name'] . ' left the group.');
+}
+
+/* A line such as "Ana added Ben." in the conversation. */
+function chat_notice(int $conversationId, string $text): void
+{
+    q('INSERT INTO chat_messages (conversation_id, sender_id, body) VALUES (?, NULL, ?)', [$conversationId, $text]);
+    q('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [$conversationId]);
+}
+
+/* ---- Messages ---- */
+
+function chat_send(int $me, int $conversationId, string $body, ?array $file): array
+{
+    if (!chat_conversation_for($me, $conversationId)) fail('This chat was not found, or you are no longer in it.', 404);
+    $body = trim(str_replace("\r\n", "\n", $body));
+    if (mb_strlen($body) > 5000) fail('Messages can be up to 5,000 characters.', 422, 'body');
+    if ($body === '' && !$file) fail('Write a message or attach a file.', 422, 'body');
+    $stored = null;
+    if ($file) {
+        $stored = bin2hex(random_bytes(16)) . '.' . $file['ext'];
+        if (!move_uploaded_file($file['tmp'], chat_storage_dir() . '/' . $stored)) fail('The file could not be saved. Try again.', 500, 'attachment');
+    }
+    q('INSERT INTO chat_messages (conversation_id, sender_id, body, attachment_path, attachment_name, attachment_type, attachment_size) VALUES (?,?,?,?,?,?,?)',
+        [$conversationId, $me, $body, $stored, $file['name'] ?? null, $file['type'] ?? null, $file['size'] ?? null]);
+    $id = (int) db()->lastInsertId();
+    q('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [$conversationId]);
+    q('UPDATE chat_members SET last_read_id = GREATEST(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?', [$id, $conversationId, $me]);
+    chat_set_typing($me, $conversationId, false);
+    return ['id' => $id];
+}
+
+function chat_mark_read(int $me, int $conversationId, int $upToId): void
+{
+    q('UPDATE chat_members SET last_read_id = GREATEST(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?', [$upToId, $conversationId, $me]);
+}
+
+/* Messages after $afterId (or the latest $limit when $afterId is 0), as the page draws them. */
+function chat_messages(int $me, int $conversationId, int $afterId = 0, int $beforeId = 0, int $limit = 80): array
+{
+    if ($afterId > 0) {
+        $rows = q('SELECT * FROM chat_messages WHERE conversation_id = ? AND id > ? ORDER BY id LIMIT 500', [$conversationId, $afterId])->fetchAll();
+    } else {
+        $rows = array_reverse(q('SELECT * FROM chat_messages WHERE conversation_id = ?' . ($beforeId ? ' AND id < ' . (int) $beforeId : '') . ' ORDER BY id DESC LIMIT ' . (int) $limit,
+            [$conversationId])->fetchAll());
+    }
+    return array_map(function ($m) use ($me) { return chat_message_view($m, $me); }, $rows);
+}
+
+function chat_message_view(array $m, int $me): array
+{
+    $at = new DateTimeImmutable($m['created_at']);
+    $sender = $m['sender_id'] === null ? null : (int) $m['sender_id'];
+    $view = [
+        'id' => (int) $m['id'], 'senderId' => $sender, 'system' => $sender === null, 'mine' => $sender === $me,
+        'senderName' => $sender === null ? '' : message_person($sender)['name'],
+        'body' => (string) $m['body'], 'at' => $at->format('c'), 'date' => $at->format('Y-m-d'), 'time' => $at->format('g:i A'),
+        'file' => null,
+    ];
+    if ($m['attachment_path']) {
+        $view['file'] = [
+            'url' => page_url('chat-file', ['id' => $m['id']]), 'name' => (string) $m['attachment_name'],
+            'kind' => message_file_kind((string) $m['attachment_type'], (string) $m['attachment_name']),
+            'size' => message_file_size((int) $m['attachment_size']),
+        ];
+    }
+    return $view;
+}
+
+/* The list on the left: every chat this account is in, newest activity first. */
+function chat_list(int $me): array
+{
+    ensure_chat();
+    $convs = q('SELECT c.id, c.is_group, c.name, c.created_at, c.last_message_at, m.last_read_id
+                FROM chat_conversations c JOIN chat_members m ON m.conversation_id = c.id AND m.user_id = ?
+                ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC', [$me])->fetchAll();
+    if (!$convs) return [];
+    $ids = implode(',', array_map(function ($c) { return (int) $c['id']; }, $convs));
+    $members = [];
+    foreach (q("SELECT conversation_id, user_id FROM chat_members WHERE conversation_id IN ($ids) ORDER BY joined_at, user_id")->fetchAll() as $r) {
+        $members[(int) $r['conversation_id']][] = (int) $r['user_id'];
+    }
+    $last = [];
+    foreach (q("SELECT m.* FROM chat_messages m JOIN (SELECT MAX(id) AS id FROM chat_messages WHERE conversation_id IN ($ids) GROUP BY conversation_id) x ON x.id = m.id")->fetchAll() as $r) {
+        $last[(int) $r['conversation_id']] = $r;
+    }
+    $unread = [];
+    foreach (q("SELECT msg.conversation_id, COUNT(*) AS n FROM chat_messages msg
+                JOIN chat_members m ON m.conversation_id = msg.conversation_id AND m.user_id = ?
+                WHERE msg.conversation_id IN ($ids) AND msg.id > m.last_read_id AND msg.sender_id IS NOT NULL AND msg.sender_id <> ?
+                GROUP BY msg.conversation_id", [$me, $me])->fetchAll() as $r) {
+        $unread[(int) $r['conversation_id']] = (int) $r['n'];
+    }
+    $list = [];
+    foreach ($convs as $c) {
+        $id = (int) $c['id'];
+        $people = array_values(array_filter($members[$id] ?? [], function ($u) use ($me) { return $u !== $me; }));
+        $isGroup = (bool) $c['is_group'];
+        $other = !$isGroup && $people ? $people[0] : null;
+        $person = $other ? message_person($other) : null;
+        $l = $last[$id] ?? null;
+        $preview = '';
+        if ($l) {
+            $text = trim(preg_replace('/\s+/u', ' ', (string) $l['body']));
+            if ($text === '' && $l['attachment_name']) $text = (message_file_kind((string) $l['attachment_type'], (string) $l['attachment_name']) === 'image' ? '📷 Photo' : '📎 ' . $l['attachment_name']);
+            $who = $l['sender_id'] === null ? '' : ((int) $l['sender_id'] === $me ? 'You: ' : ($isGroup ? explode(' ', message_person((int) $l['sender_id'])['name'])[0] . ': ' : ''));
+            $preview = $who . mb_strimwidth($text, 0, 90, '…');
+        }
+        $list[] = [
+            'id' => $id, 'isGroup' => $isGroup,
+            'title' => $isGroup ? (string) $c['name'] : ($person['name'] ?? 'Former user'),
+            'subtitle' => $isGroup ? (count($people) + 1) . ' members' : ($person['role'] ?? ''),
+            'otherId' => $other, 'memberIds' => $members[$id] ?? [],
+            'preview' => $preview,
+            'at' => $l ? (new DateTimeImmutable($l['created_at']))->format('c') : (new DateTimeImmutable($c['created_at']))->format('c'),
+            'when' => $l ? message_when($l['created_at']) : '',
+            'unread' => $unread[$id] ?? 0,
+        ];
+    }
+    return $list;
+}
+
+function chat_unread_total(int $me): int
+{
+    ensure_chat();
+    return (int) q('SELECT COUNT(*) FROM chat_messages msg JOIN chat_members m ON m.conversation_id = msg.conversation_id AND m.user_id = ?
+                    WHERE msg.id > m.last_read_id AND msg.sender_id IS NOT NULL AND msg.sender_id <> ?', [$me, $me])->fetchColumn();
+}
+
+/* The open conversation: members (with online status and how far they've read), typing, and messages. */
+function chat_detail(int $me, int $conversationId, int $afterId): ?array
+{
+    $c = chat_conversation_for($me, $conversationId);
+    if (!$c) return null;
+    $members = q('SELECT user_id, last_read_id FROM chat_members WHERE conversation_id = ? ORDER BY joined_at, user_id', [$conversationId])->fetchAll();
+    $presence = chat_presence(array_map(function ($m) { return (int) $m['user_id']; }, $members));
+    $people = [];
+    foreach ($members as $m) {
+        $id = (int) $m['user_id'];
+        $p = message_person($id);
+        $people[] = ['id' => $id, 'name' => $p['name'], 'role' => $p['role'], 'me' => $id === $me, 'lastRead' => (int) $m['last_read_id']] + $presence[$id];
+    }
+    return [
+        'id' => (int) $c['id'], 'isGroup' => (bool) $c['is_group'], 'name' => (string) $c['name'],
+        'members' => $people, 'typing' => chat_typing($conversationId, $me),
+        'messages' => chat_messages($me, $conversationId, $afterId),
+    ];
+}
+
+/* A chat file, only for members of its conversation. */
+function chat_attachment_for(array $user, int $messageId): ?array
+{
+    ensure_chat();
+    $m = q('SELECT conversation_id, attachment_path, attachment_name, attachment_type FROM chat_messages WHERE id = ? AND attachment_path IS NOT NULL', [$messageId])->fetch();
+    if (!$m || !chat_conversation_for((int) $user['id'], (int) $m['conversation_id'])) return null;
+    $path = chat_storage_dir() . '/' . basename($m['attachment_path']);
+    if (!is_file($path)) return null;
+    return ['bytes' => (string) file_get_contents($path), 'name' => $m['attachment_name'], 'type' => $m['attachment_type']];
+}
+
+/* ---- index.php's "chat-api": JSON for assets/js/chat.js ---- */
+
+/* GET  ?op=poll&c=ID&after=LASTID[&seen=1]  → list, unread total, and the open chat's news
+   GET  ?op=older&c=ID&before=ID            → earlier messages
+   POST op=send (c, body, attachment) | typing (c, on) | start (with) | group (name, members[]) |
+        add (c, members[]) | rename (c, name) | leave (c)                (header X-CSRF-Token) */
+function chat_api(array $user, string $op, array $in, bool $isPost): array
+{
+    $me = (int) $user['id'];
+    ensure_chat();
+    if (!$isPost) {
+        if ($op === 'older') {
+            $c = int_in($in, 'c');
+            if (!chat_conversation_for($me, $c)) fail('This chat was not found.', 404);
+            return ['messages' => chat_messages($me, $c, 0, int_in($in, 'before'))];
+        }
+        // poll
+        chat_touch($me);
+        $active = null;
+        $c = (int) ($in['c'] ?? 0);
+        if ($c) {
+            $active = chat_detail($me, $c, max(0, (int) ($in['after'] ?? 0)));
+            // The chat is on screen: everything in it is now read.
+            if ($active && !empty($in['seen'])) {
+                chat_mark_read($me, $c, (int) q('SELECT COALESCE(MAX(id), 0) FROM chat_messages WHERE conversation_id = ?', [$c])->fetchColumn());
+            }
+        }
+        $list = chat_list($me);
+        $others = array_values(array_unique(array_filter(array_column($list, 'otherId'))));
+        return ['conversations' => $list, 'presence' => (object) chat_presence($others), 'unread' => chat_unread_total($me), 'active' => $active];
+    }
+    switch ($op) {
+        case 'send':
+            return chat_send($me, int_in($in, 'c'), (string) ($in['body'] ?? ''), message_attachment_upload($_FILES['attachment'] ?? []));
+        case 'typing':
+            if (chat_conversation_for($me, int_in($in, 'c'))) chat_set_typing($me, int_in($in, 'c'), !empty($in['on']));
+            return ['ok' => true];
+        case 'start':
+            return ['id' => chat_start_direct($me, int_in($in, 'with'))];
+        case 'group':
+            return ['id' => chat_create_group($me, $in)];
+        case 'add':
+            return ['added' => chat_add_members($me, int_in($in, 'c'), $in['members'] ?? [])];
+        case 'rename':
+            chat_rename($me, int_in($in, 'c'), $in);
+            return ['ok' => true];
+        case 'leave':
+            chat_leave($me, int_in($in, 'c'));
+            return ['ok' => true];
+    }
+    fail('Unknown chat request.', 400);
+    return [];
+}

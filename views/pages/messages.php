@@ -18,7 +18,7 @@ $to = (int) ($_GET['to'] ?? 0); // "Message" links elsewhere can preselect the r
 ?>
 <div class="employee-dashboard" id="messages-dashboard" data-msg-sig="<?= h(message_live_state($meId)['sig']) ?>">
     <div class="page-head">
-        <div><h1>Messages</h1><p>Send messages and files to HR or employees inside the system. <span data-live="unread-note"><?= $unread ? $unread . ' unread.' : '' ?></span></p></div>        <div class="actions">
+        <div><h1>Mail</h1><p>Formal messages with a subject and attachments. Employees also get them by email and can reply from there. For quick conversations, use <a href="<?= h(page_url('chat')) ?>">Chat</a>. <span data-live="unread-note"><?= $unread ? $unread . ' unread.' : '' ?></span></p></div>        <div class="actions">
             <details class="form-disclosure" data-form-dialog="form"<?= $to && isset($contacts[$to]) ? ' data-open-compose' : '' ?>><summary class="btn primary"><?= icon('edit', 15) ?> New message</summary>
                 <?php post_form('message.send', [], false, 'multipart/form-data'); ?>
                 <label class="field"><span>To</span>

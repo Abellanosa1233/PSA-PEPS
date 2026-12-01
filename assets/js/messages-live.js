@@ -1,4 +1,4 @@
-/* Live messages: every few seconds, asks the server (page "message-live") whether any message to or
+/* Live Mail (and the Chat badge): every few seconds, asks the server (page "message-live") whether any message to or
    from this account arrived, was sent or was read. If so, it updates the Messages count in the sidebar
    and, on the Messages and conversation pages, reloads just the parts marked data-live="…" in place,
    so nobody has to refresh. A half-written reply or new message is never touched. */
@@ -8,8 +8,8 @@
   let sig = page ? page.dataset.msgSig : null;
   let checking = false;
 
-  function setSidebarCount(unread) {
-    const link = [...document.querySelectorAll('.nav a')].find((a) => /\/messages$/.test(a.pathname));
+  function setSidebarCount(unread, page = 'messages') {
+    const link = [...document.querySelectorAll('.nav a')].find((a) => a.pathname.endsWith('/' + page));
     if (!link) return;
     let count = link.querySelector('.count');
     if (!unread) {
@@ -69,6 +69,7 @@
       const state = await response.json();
       if (!state.signedIn) return;
       setSidebarCount(state.unread);
+      setSidebarCount(state.chatUnread, 'chat');
       if (page && state.sig !== sig) await refreshPage();
     } catch {
       // Try again at the next check if the network is briefly unavailable.

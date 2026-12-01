@@ -261,3 +261,48 @@ CREATE TABLE IF NOT EXISTS messages (
   CONSTRAINT fk_message_sender FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
   CONSTRAINT fk_message_recipient FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Chat: the instant messenger (api/lib/chat.php), separate from Mail (messages).
+CREATE TABLE IF NOT EXISTS chat_conversations (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  is_group TINYINT(1) NOT NULL DEFAULT 0,
+  name VARCHAR(80) NULL,
+  direct_key VARCHAR(32) NULL,
+  created_by INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_message_at DATETIME NULL,
+  UNIQUE KEY uq_chat_direct (direct_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chat_members (
+  conversation_id INT NOT NULL,
+  user_id INT NOT NULL,
+  joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_read_id INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (conversation_id, user_id),
+  INDEX idx_chat_member_user (user_id),
+  CONSTRAINT fk_chat_member_conversation FOREIGN KEY (conversation_id) REFERENCES chat_conversations(id) ON DELETE CASCADE,
+  CONSTRAINT fk_chat_member_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  conversation_id INT NOT NULL,
+  sender_id INT NULL,
+  body TEXT NOT NULL,
+  attachment_path VARCHAR(80) NULL,
+  attachment_name VARCHAR(160) NULL,
+  attachment_type VARCHAR(100) NULL,
+  attachment_size INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_chat_message_conversation (conversation_id, id),
+  CONSTRAINT fk_chat_message_conversation FOREIGN KEY (conversation_id) REFERENCES chat_conversations(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chat_presence (
+  user_id INT NOT NULL PRIMARY KEY,
+  last_seen_at DATETIME NOT NULL,
+  typing_in INT NULL,
+  typing_at DATETIME NULL,
+  CONSTRAINT fk_chat_presence_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

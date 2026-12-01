@@ -1,0 +1,583 @@
+/* Chat (views/pages/chat.php): draws the chat list and the open chat, and keeps them live.
+   Talks to index.php's "chat-api" (api/lib/chat.php):
+   - every 2 s while the page is visible (10 s in a background tab) it asks for news: the chat list,
+     new messages in the open chat, who is typing, who is online and how far each member has read;
+   - sends messages (with a photo or file), "typing…", and group changes.
+   Everything shown is built with textContent, never as HTML, so messages can't inject markup. */
+(() => {
+  const app = document.getElementById('chat-app');
+  if (!app) return;
+  const data = JSON.parse(document.getElementById('chat-data').textContent);
+  const api = app.dataset.api;
+  const token = app.dataset.token;
+  const me = data.me;
+  const contacts = data.contacts;
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    active: data.active || 0,
+    lastId: 0,
+    firstId: 0,
+    detail: null,
+    list: [],
+    presence: {},
+    listKey: '',
+    polling: false,
+    sending: false,
+    typingSentAt: 0,
+  };
+
+  /* ---------- helpers ---------- */
+  function el(tag, props = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (value === undefined || value === null || value === false) continue;
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else if (key === 'dataset') Object.assign(node.dataset, value);
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value === true ? '' : value);
+    }
+    for (const child of [].concat(children)) if (child) node.append(child);
+    return node;
+  }
+  function hue(name) {
+    let h = 0;
+    for (const ch of String(name).toLowerCase()) h = (h * 31 + ch.codePointAt(0)) % 360;
+    return h;
+  }
+  function initials(name) {
+    return String(name).trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '?';
+  }
+  function avatar(name, { group = false, online = false, size = '' } = {}) {
+    const a = el('span', { class: 'chat-avatar' + (group ? ' is-group' : '') + (size ? ' ' + size : ''), 'aria-hidden': 'true' });
+    a.style.setProperty('--av-h', hue(name));
+    a.textContent = group ? '' : initials(name);
+    if (group) a.append(iconUsers());
+    if (online) a.append(el('span', { class: 'chat-dot', title: 'Online' }));
+    return a;
+  }
+  function iconUsers() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '18'); svg.setAttribute('height', '18');
+    svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round');
+    for (const d of ['M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1', 'M16 4.6a3.5 3.5 0 0 1 0 6.8', 'M18.5 14.2a5 5 0 0 1 3 4.8v1']) {
+      const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); svg.append(p);
+    }
+    const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', '9'); c.setAttribute('cy', '8'); c.setAttribute('r', '3.5'); svg.append(c);
+    return svg;
+  }
+  function ago(iso) {
+    if (!iso) return '';
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 90) return 'just now';
+    if (s < 3600) return Math.round(s / 60) + ' min ago';
+    if (s < 86400) return Math.round(s / 3600) + ' h ago';
+    const d = new Date(iso);
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  function dayLabel(ymd) {
+    const d = new Date(ymd + 'T00:00:00');
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const diff = Math.round((today - d) / 86400000);
+    if (diff === 0) return 'Today';
+    if (diff === 1) return 'Yesterday';
+    return d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  // Message text with clickable links (as text nodes and <a>, never HTML).
+  function richText(text) {
+    const frag = document.createDocumentFragment();
+    const re = /\bhttps?:\/\/[^\s<>"']+/g;
+    let last = 0;
+    for (const m of text.matchAll(re)) {
+      frag.append(text.slice(last, m.index));
+      frag.append(el('a', { href: m[0], target: '_blank', rel: 'noopener noreferrer', text: m[0] }));
+      last = m.index + m[0].length;
+    }
+    frag.append(text.slice(last));
+    return frag;
+  }
+  async function call(op, fields = {}, file = null) {
+    const body = new FormData();
+    body.append('op', op);
+    for (const [k, v] of Object.entries(fields)) {
+      if (Array.isArray(v)) v.forEach((x) => body.append(k + '[]', x));
+      else body.append(k, v);
+    }
+    if (file) body.append('attachment', file);
+    const res = await fetch(api, { method: 'POST', body, headers: { 'X-CSRF-Token': token }, credentials: 'same-origin' });
+    const json = await res.json().catch(() => ({ error: 'Something went wrong. Try again.' }));
+    if (!res.ok || json.error) throw new Error(json.error || 'Something went wrong. Try again.');
+    return json;
+  }
+  function showError(node, message) {
+    node.textContent = message || '';
+    node.hidden = !message;
+  }
+
+  /* ---------- chat list ---------- */
+  function renderList() {
+    const filter = $('chat-filter').value.trim().toLowerCase();
+    const key = JSON.stringify([state.list, state.presence, state.active, filter]);
+    if (key === state.listKey) return;
+    state.listKey = key;
+    const ul = $('chat-list');
+    ul.replaceChildren();
+    const rows = state.list.filter((c) => !filter || (c.title + ' ' + c.preview).toLowerCase().includes(filter));
+    if (!rows.length) {
+      ul.append(el('li', { class: 'chat-list-empty', text: state.list.length ? 'No chats match your search.' : 'No chats yet. Start one with the pencil button.' }));
+      return;
+    }
+    for (const c of rows) {
+      const online = !c.isGroup && state.presence[c.otherId] && state.presence[c.otherId].online;
+      ul.append(el('li', {}, el('button', {
+        type: 'button', class: 'chat-item' + (c.id === state.active ? ' active' : '') + (c.unread ? ' is-unread' : ''),
+        onclick: () => openChat(c.id), 'aria-current': c.id === state.active ? 'true' : null,
+      }, [
+        avatar(c.title, { group: c.isGroup, online }),
+        el('span', { class: 'chat-item-main' }, [
+          el('span', { class: 'chat-item-top' }, [el('strong', { text: c.title }), el('time', { text: c.when, datetime: c.at })]),
+          el('span', { class: 'chat-item-bottom' }, [
+            el('span', { class: 'chat-item-preview', text: c.preview || (c.isGroup ? c.subtitle : 'Say hello 👋') }),
+            c.unread ? el('span', { class: 'chat-badge', text: String(c.unread) }) : null,
+          ]),
+        ]),
+      ])));
+    }
+  }
+
+  /* ---------- the open chat ---------- */
+  function currentListItem() {
+    return state.list.find((c) => c.id === state.active);
+  }
+  function renderHead() {
+    const d = state.detail;
+    if (!d) return;
+    const others = d.members.filter((m) => !m.me);
+    const title = d.isGroup ? d.name : (others[0] ? others[0].name : 'Former user');
+    $('chat-room-name').textContent = title;
+    const status = $('chat-room-status');
+    status.className = '';
+    if (d.isGroup) {
+      const online = others.filter((m) => m.online).length;
+      status.textContent = d.members.length + ' members' + (online ? ' · ' + online + ' online' : '');
+    } else if (others[0]) {
+      const o = others[0];
+      status.textContent = (o.online ? 'Online' : (o.lastSeen ? 'Last seen ' + ago(o.lastSeen) : 'Offline')) + (o.role ? ' · ' + o.role : '');
+      if (o.online) status.className = 'is-online';
+    }
+    $('chat-room-avatar').replaceChildren(avatar(title, { group: d.isGroup, online: !d.isGroup && others[0] && others[0].online }));
+    $('chat-members-btn').hidden = !d.isGroup;
+  }
+
+  function messageNode(m, prev) {
+    if (m.system) return el('div', { class: 'chat-notice', dataset: { id: m.id } }, el('span', { text: m.body }));
+    const grouped = prev && !prev.system && prev.senderId === m.senderId && prev.date === m.date
+      && (new Date(m.at) - new Date(prev.at)) < 5 * 60 * 1000;
+    const isGroup = state.detail && state.detail.isGroup;
+    const bubble = el('div', { class: 'chat-bubble' });
+    if (isGroup && !m.mine && !grouped) {
+      const name = el('span', { class: 'chat-sender', text: m.senderName });
+      name.style.setProperty('--av-h', hue(m.senderName));
+      bubble.append(name);
+    }
+    if (m.file) {
+      if (m.file.kind === 'image') {
+        bubble.append(el('a', { class: 'chat-photo', href: m.file.url, target: '_blank', rel: 'noopener' },
+          el('img', { src: m.file.url, alt: m.file.name, loading: 'lazy', onload: () => keepAtBottom() })));
+      } else {
+        bubble.append(el('a', { class: 'chat-file', href: m.file.url, target: '_blank', rel: 'noopener' }, [
+          el('span', { class: 'chat-file-badge kind-' + m.file.kind, text: { pdf: 'PDF', word: 'DOC', excel: 'XLS' }[m.file.kind] || 'FILE' }),
+          el('span', { class: 'chat-file-text' }, [el('strong', { text: m.file.name }), el('small', { text: m.file.size })]),
+        ]));
+      }
+    }
+    if (m.body) bubble.append(el('div', { class: 'chat-text' }, richText(m.body)));
+    bubble.append(el('span', { class: 'chat-time', text: m.time, title: new Date(m.at).toLocaleString() }));
+    return el('div', { class: 'chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : ''), dataset: { id: m.id, sender: m.senderId } }, [
+      !m.mine && isGroup ? (grouped ? el('span', { class: 'chat-avatar-space' }) : avatar(m.senderName, { size: 'sm' })) : null,
+      bubble,
+    ]);
+  }
+
+  let rendered = []; // the messages on screen, oldest first
+  function appendMessages(messages, { prepend = false } = {}) {
+    const box = $('chat-messages');
+    if (prepend) {
+      // Earlier messages: redraw everything so day separators and grouping stay right.
+      rendered = messages.concat(rendered);
+      redrawAll();
+      return;
+    }
+    for (const m of messages) {
+      if (rendered.some((r) => r.id === m.id)) continue;
+      const prev = rendered[rendered.length - 1];
+      if (!prev || prev.date !== m.date) box.append(el('div', { class: 'chat-day' }, el('span', { text: dayLabel(m.date) })));
+      const node = messageNode(m, prev);
+      if (state.lastId) node.classList.add('is-new');
+      box.append(node);
+      rendered.push(m);
+    }
+  }
+  function redrawAll() {
+    const box = $('chat-messages');
+    box.replaceChildren();
+    const all = rendered;
+    rendered = [];
+    const saved = state.lastId;
+    state.lastId = 0;
+    appendMessages(all);
+    state.lastId = saved;
+  }
+  function renderSeen() {
+    const d = state.detail;
+    document.querySelectorAll('.chat-seen').forEach((n) => n.remove());
+    if (!d) return;
+    const mine = rendered.filter((m) => m.mine);
+    const last = mine[mine.length - 1];
+    if (!last) return;
+    const readers = d.members.filter((m) => !m.me && m.lastRead >= last.id);
+    const node = document.querySelector('.chat-msg[data-id="' + last.id + '"]');
+    if (!node) return;
+    let text = 'Sent';
+    if (readers.length) text = d.isGroup ? 'Seen by ' + (readers.length === d.members.length - 1 ? 'everyone' : readers.map((r) => r.name.split(' ')[0]).join(', ')) : 'Seen';
+    node.after(el('div', { class: 'chat-seen' + (readers.length ? ' is-seen' : ''), text }));
+  }
+  function renderTyping() {
+    const names = (state.detail && state.detail.typing) || [];
+    const box = $('chat-typing');
+    box.replaceChildren();
+    if (!names.length) return;
+    const who = names.length === 1 ? names[0].split(' ')[0] + ' is typing' : names.length === 2 ? names.map((n) => n.split(' ')[0]).join(' and ') + ' are typing' : 'Several people are typing';
+    box.append(el('span', { class: 'chat-typing-dots', 'aria-hidden': 'true' }, [el('i'), el('i'), el('i')]), who + '…');
+  }
+
+  function nearBottom() {
+    const s = $('chat-scroll');
+    return s.scrollHeight - s.scrollTop - s.clientHeight < 120;
+  }
+  let stickToBottom = true;
+  function keepAtBottom() {
+    if (stickToBottom) $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight;
+  }
+
+  function openChat(id, { push = true } = {}) {
+    if (id === state.active && state.detail) {
+      app.classList.add('has-active');
+      return;
+    }
+    state.active = id;
+    state.lastId = 0;
+    state.firstId = 0;
+    state.detail = null;
+    rendered = [];
+    $('chat-messages').replaceChildren();
+    $('chat-typing').replaceChildren();
+    $('chat-input').value = '';
+    clearFile();
+    showError($('chat-error'), '');
+    $('chat-empty').hidden = !!id;
+    $('chat-room').hidden = !id;
+    app.classList.toggle('has-active', !!id);
+    const item = currentListItem();
+    if (item) {
+      $('chat-room-name').textContent = item.title;
+      $('chat-room-status').textContent = item.subtitle;
+      $('chat-room-avatar').replaceChildren(avatar(item.title, { group: item.isGroup }));
+    }
+    if (push) history.replaceState(null, '', id ? '?c=' + id : window.location.pathname);
+    stickToBottom = true;
+    state.listKey = '';
+    renderList();
+    poll();
+    if (id && window.matchMedia('(min-width: 761px)').matches) $('chat-input').focus();
+  }
+
+  /* ---------- live updates ---------- */
+  async function poll() {
+    if (state.polling) return;
+    state.polling = true;
+    const forChat = state.active;
+    try {
+      const params = new URLSearchParams({ op: 'poll' });
+      if (forChat) {
+        params.set('c', forChat);
+        params.set('after', state.lastId);
+        if (!document.hidden) params.set('seen', '1');
+      }
+      const res = await fetch(api + '?' + params, { cache: 'no-store', credentials: 'same-origin' });
+      if (res.status === 401) return; // signed out: session-status.js takes over
+      const json = await res.json();
+      if (forChat !== state.active) return; // switched chats meanwhile
+      state.list = json.conversations || [];
+      state.presence = json.presence || {};
+      setNavCount(json.unread || 0);
+      renderList();
+      if (forChat && !json.active) {
+        // Left the group or it no longer exists.
+        openChat(0);
+        return;
+      }
+      if (json.active) {
+        const firstLoad = !state.detail;
+        state.detail = json.active;
+        const msgs = json.active.messages || [];
+        stickToBottom = firstLoad || nearBottom() || msgs.some((m) => m.mine);
+        if (msgs.length) {
+          appendMessages(msgs);
+          state.lastId = msgs[msgs.length - 1].id;
+          if (!state.firstId) state.firstId = msgs[0].id;
+        }
+        if (firstLoad) $('chat-older').hidden = msgs.length < 80;
+        renderHead();
+        renderSeen();
+        renderTyping();
+        keepAtBottom();
+        fillMembersDialog();
+      }
+    } catch {
+      // Try again at the next check.
+    } finally {
+      state.polling = false;
+    }
+  }
+  function setNavCount(unread) {
+    const link = [...document.querySelectorAll('.nav a')].find((a) => a.pathname.endsWith('/chat'));
+    if (!link) return;
+    let count = link.querySelector('.count');
+    if (!unread) { if (count) count.remove(); return; }
+    if (!count) { count = el('span', { class: 'count' }); link.append(count); }
+    count.textContent = unread;
+  }
+  let timer = null;
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(async () => { await poll(); schedule(); }, document.hidden ? 10000 : 2000);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); schedule(); });
+
+  $('chat-older').addEventListener('click', async () => {
+    const btn = $('chat-older');
+    btn.disabled = true;
+    try {
+      const res = await fetch(api + '?' + new URLSearchParams({ op: 'older', c: state.active, before: rendered[0] ? rendered[0].id : 0 }), { credentials: 'same-origin' });
+      const json = await res.json();
+      const s = $('chat-scroll');
+      const fromBottom = s.scrollHeight - s.scrollTop;
+      if (json.messages && json.messages.length) appendMessages(json.messages, { prepend: true });
+      renderSeen();
+      s.scrollTop = s.scrollHeight - fromBottom;
+      btn.hidden = !json.messages || json.messages.length < 80;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('chat-scroll').addEventListener('scroll', () => { stickToBottom = nearBottom(); });
+
+  /* ---------- composer ---------- */
+  const input = $('chat-input');
+  const fileInput = $('chat-file');
+  function growInput() {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+  }
+  function clearFile() {
+    fileInput.value = '';
+    $('chat-file-chip').hidden = true;
+  }
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files[0];
+    if (!f) return clearFile();
+    if (f.size > data.maxMb * 1024 * 1024) {
+      showError($('chat-error'), 'That file is too large. Send a file up to ' + data.maxMb + ' MB.');
+      return clearFile();
+    }
+    showError($('chat-error'), '');
+    $('chat-file-name').textContent = f.name;
+    $('chat-file-chip').hidden = false;
+    input.focus();
+  });
+  $('chat-file-clear').addEventListener('click', clearFile);
+  input.addEventListener('input', () => {
+    growInput();
+    const now = Date.now();
+    if (input.value.trim() && now - state.typingSentAt > 3000 && state.active) {
+      state.typingSentAt = now;
+      call('typing', { c: state.active, on: 1 }).catch(() => {});
+    }
+  });
+  input.addEventListener('keydown', (event) => {
+    // Enter sends; Shift+Enter makes a new line (as in most messengers).
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      $('chat-composer').requestSubmit();
+    }
+  });
+  $('chat-composer').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const body = input.value.trim();
+    const file = fileInput.files[0] || null;
+    if ((!body && !file) || state.sending || !state.active) return;
+    state.sending = true;
+    $('chat-send').disabled = true;
+    showError($('chat-error'), '');
+    try {
+      await call('send', { c: state.active, body }, file);
+      input.value = '';
+      growInput();
+      clearFile();
+      state.typingSentAt = 0;
+      stickToBottom = true;
+      await poll();
+    } catch (e) {
+      showError($('chat-error'), e.message);
+    } finally {
+      state.sending = false;
+      $('chat-send').disabled = false;
+      input.focus();
+    }
+  });
+  $('chat-back').addEventListener('click', () => {
+    app.classList.remove('has-active');
+  });
+  $('chat-filter').addEventListener('input', renderList);
+
+  /* ---------- dialogs: new chat, new group, members ---------- */
+  function peopleList(ul, mode, exclude = []) {
+    ul.replaceChildren();
+    const people = contacts.filter((c) => !exclude.includes(c.id));
+    if (!people.length) ul.append(el('li', { class: 'chat-list-empty', text: 'Everyone is already here.' }));
+    for (const c of people) {
+      const online = state.presence[c.id] && state.presence[c.id].online;
+      const inner = [avatar(c.name, { online }), el('span', { class: 'chat-person-text' }, [el('strong', { text: c.name }), el('small', { text: c.role })])];
+      if (mode === 'start') {
+        ul.append(el('li', { dataset: { search: (c.name + ' ' + c.role).toLowerCase() } }, el('button', { type: 'button', class: 'chat-person', onclick: () => startWith(c.id) }, inner)));
+      } else {
+        ul.append(el('li', { dataset: { search: (c.name + ' ' + c.role).toLowerCase() } }, el('label', { class: 'chat-person' }, [
+          ...inner, el('input', { type: 'checkbox', name: 'members', value: c.id, class: 'chat-check' }),
+        ])));
+      }
+    }
+  }
+  document.addEventListener('input', (event) => {
+    const filter = event.target.closest('[data-people-filter]');
+    if (!filter) return;
+    const q = filter.value.trim().toLowerCase();
+    filter.closest('.modal-body, form').querySelectorAll('.chat-people li[data-search]').forEach((li) => { li.hidden = q && !li.dataset.search.includes(q); });
+  });
+  function openDialog(id) {
+    const dialog = $(id);
+    dialog.querySelectorAll('[data-dialog-error]').forEach((n) => showError(n, ''));
+    dialog.querySelectorAll('[data-people-filter]').forEach((n) => { n.value = ''; });
+    if (id === 'chat-new-dialog') peopleList(dialog.querySelector('[data-people="start"]'), 'start');
+    if (id === 'chat-group-dialog') {
+      dialog.querySelector('form').reset();
+      peopleList(dialog.querySelector('[data-people="pick"]'), 'pick');
+    }
+    if (id === 'chat-members-dialog') fillMembersDialog(true);
+    dialog.showModal();
+  }
+  document.addEventListener('click', (event) => {
+    const opener = event.target.closest('[data-open]');
+    if (opener) openDialog(opener.dataset.open);
+    const closer = event.target.closest('[data-close]');
+    if (closer) closer.closest('dialog').close();
+  });
+  async function startWith(userId) {
+    try {
+      const { id } = await call('start', { with: userId });
+      $('chat-new-dialog').close();
+      state.detail = null;
+      await poll();
+      openChat(id);
+    } catch (e) {
+      alert(e.message);
+    }
+  }
+  $('chat-group-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const members = [...form.querySelectorAll('input[name="members"]:checked')].map((i) => i.value);
+    try {
+      const { id } = await call('group', { name: form.elements.name.value, members });
+      $('chat-group-dialog').close();
+      await poll();
+      openChat(id);
+    } catch (e) {
+      showError(form.querySelector('[data-dialog-error]'), e.message);
+    }
+  });
+  function fillMembersDialog(full = false) {
+    const d = state.detail;
+    const dialog = $('chat-members-dialog');
+    if (!d || !d.isGroup || (!dialog.open && !full)) return;
+    $('chat-members-title').textContent = d.name;
+    if (full) dialog.querySelector('#chat-rename-form').elements.name.value = d.name;
+    const ul = $('chat-member-list');
+    ul.replaceChildren();
+    for (const m of d.members) {
+      ul.append(el('li', {}, el('div', { class: 'chat-person' }, [
+        avatar(m.name, { online: m.online }),
+        el('span', { class: 'chat-person-text' }, [
+          el('strong', { text: m.name + (m.me ? ' (you)' : '') }),
+          el('small', { text: (m.online ? 'Online' : m.lastSeen ? 'Last seen ' + ago(m.lastSeen) : 'Offline') + (m.role ? ' · ' + m.role : '') }),
+        ]),
+        !m.me ? el('button', { type: 'button', class: 'chat-icon-btn', title: 'Message ' + m.name, 'aria-label': 'Message ' + m.name, onclick: () => { dialog.close(); startWith(m.id); } }, '💬') : null,
+      ])));
+    }
+    if (full) {
+      dialog.querySelector('details.chat-add').open = false;
+      peopleList(dialog.querySelector('[data-people="add"]'), 'pick', d.members.map((m) => m.id));
+    }
+  }
+  $('chat-rename-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await call('rename', { c: state.active, name: event.target.elements.name.value });
+      await poll();
+      fillMembersDialog(true);
+    } catch (e) {
+      showError($('chat-members-dialog').querySelector('[data-dialog-error]'), e.message);
+    }
+  });
+  $('chat-add-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const members = [...event.target.querySelectorAll('input[name="members"]:checked')].map((i) => i.value);
+    try {
+      await call('add', { c: state.active, members });
+      await poll();
+      fillMembersDialog(true);
+    } catch (e) {
+      showError($('chat-members-dialog').querySelector('[data-dialog-error]'), e.message);
+    }
+  });
+  $('chat-leave').addEventListener('click', async () => {
+    if (!confirm('Leave this group? You will stop getting its messages.')) return;
+    try {
+      await call('leave', { c: state.active });
+      $('chat-members-dialog').close();
+      openChat(0);
+    } catch (e) {
+      showError($('chat-members-dialog').querySelector('[data-dialog-error]'), e.message);
+    }
+  });
+  // Stop "typing…" when leaving the page.
+  window.addEventListener('pagehide', () => {
+    if (state.active && state.typingSentAt) {
+      fetch(api, { method: 'POST', keepalive: true, headers: { 'X-CSRF-Token': token }, body: new URLSearchParams({ op: 'typing', c: state.active, on: '' }) }).catch(() => {});
+    }
+  });
+
+  /* ---------- start ---------- */
+  (async () => {
+    if (data.with) {
+      await startWith(data.with);
+    } else {
+      openChat(state.active, { push: false });
+    }
+    if (!state.active) poll();
+    schedule();
+  })();
+})();
