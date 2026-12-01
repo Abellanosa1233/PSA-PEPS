@@ -1,7 +1,7 @@
 <?php
 /* Chat: the instant messenger (separate from Mail). Chats on the left, the open chat on the right.
-   Everything inside is drawn and kept live by assets/js/chat.js, which talks to index.php's
-   "chat-api" (api/lib/chat.php). chat?c=ID opens a chat; chat?with=USERID opens (or starts) the
+   Everything inside is drawn and kept live by assets/js/messenger.js, which talks to index.php's
+   "messenger-api" (api/lib/chat.php). messenger?c=ID opens a chat; messenger?with=USERID opens (or starts) the
    one-to-one chat with that person. */
 $meId = (int) $user['id'];
 $contacts = array_values(array_map(function ($c) {
@@ -16,7 +16,7 @@ $data = [
     'reactions' => CHAT_REACTIONS,
 ];
 ?>
-<div class="chat-app" id="chat-app" data-api="<?= h(page_url('chat-api')) ?>" data-token="<?= h($_SESSION['web_csrf'] ?? '') ?>">
+<div class="chat-app" id="chat-app" data-api="<?= h(page_url('messenger-api')) ?>" data-token="<?= h($_SESSION['web_csrf'] ?? '') ?>">
     <aside class="chat-side" aria-label="Chats">
         <div class="chat-side-head">
             <h1>Chat</h1>
@@ -140,4 +140,4 @@ $data = [
 </dialog>
 
 <script type="application/json" id="chat-data"><?= json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
-<script src="<?= h(versioned_asset('assets/js/chat.js')) ?>" defer></script>
+<script src="<?= h(versioned_asset('assets/js/messenger.js')) ?>" defer></script>

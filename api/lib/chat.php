@@ -7,8 +7,9 @@ declare(strict_types=1);
      out to members of the conversation (chat_attachment_for()).
    - Online / last seen, "typing…", read state ("Seen") and unread counts.
    - No emails: Chat lives only inside the system. Formal messages go through Mail.
-   The page is views/pages/chat.php; it talks to index.php's "chat-api" (chat_api() below) and
-   updates live with assets/js/chat.js. */
+   The page is views/pages/messenger.php; it talks to index.php's "messenger-api" (chat_api() below) and
+   updates live with assets/js/messenger.js. Its web addresses say "messenger", not "chat": the free
+   host (InfinityFree) blocks any address containing "chat". */
 
 const CHAT_ONLINE_SECONDS = 60;   // seen within this long = Online
 const CHAT_TYPING_SECONDS = 6;    // "typing…" lasts this long after the last keystroke
@@ -364,7 +365,7 @@ function chat_message_view(array $m, int $me): array
     ];
     if ($m['attachment_path']) {
         $view['file'] = [
-            'url' => page_url('chat-file', ['id' => $m['id']]), 'name' => (string) $m['attachment_name'],
+            'url' => page_url('messenger-file', ['id' => $m['id']]), 'name' => (string) $m['attachment_name'],
             'kind' => message_file_kind((string) $m['attachment_type'], (string) $m['attachment_name']),
             'size' => message_file_size((int) $m['attachment_size']),
         ];
@@ -466,7 +467,7 @@ function chat_attachment_for(array $user, int $messageId): ?array
     return ['bytes' => (string) file_get_contents($path), 'name' => $m['attachment_name'], 'type' => $m['attachment_type']];
 }
 
-/* ---- index.php's "chat-api": JSON for assets/js/chat.js ---- */
+/* ---- index.php's "messenger-api": JSON for assets/js/messenger.js ---- */
 
 /* GET  ?op=poll&c=ID&after=LASTID[&seen=1]  → list, unread total, and the open chat's news
    GET  ?op=older&c=ID&before=ID            → earlier messages

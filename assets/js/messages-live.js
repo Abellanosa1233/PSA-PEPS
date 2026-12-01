@@ -69,7 +69,7 @@
       const state = await response.json();
       if (!state.signedIn) return;
       setSidebarCount(state.unread);
-      setSidebarCount(state.chatUnread, 'chat');
+      setSidebarCount(state.chatUnread, 'messenger');
       if (page && state.sig !== sig) await refreshPage();
     } catch {
       // Try again at the next check if the network is briefly unavailable.

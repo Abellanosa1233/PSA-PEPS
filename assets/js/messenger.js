@@ -1,6 +1,6 @@
-/* Chat (views/pages/chat.php): draws the chat list and the open chat, and keeps them live.
-   Talks to index.php's "chat-api" (api/lib/chat.php):
-   - every 2 s while the page is visible (10 s in a background tab) it asks for news: the chat list,
+/* Chat (views/pages/messenger.php): draws the chat list and the open chat, and keeps them live.
+   Talks to index.php's "messenger-api" (api/lib/chat.php):
+   - every 3 s while the page is visible (15 s in a background tab) it asks for news: the chat list,
      new messages in the open chat, who is typing, who is online and how far each member has read;
    - sends messages (with a photo or file), "typing…", and group changes.
    Everything shown is built with textContent, never as HTML, so messages can't inject markup. */
@@ -399,7 +399,7 @@
     }
   }
   function setNavCount(unread) {
-    const link = [...document.querySelectorAll('.nav a')].find((a) => a.pathname.endsWith('/chat'));
+    const link = [...document.querySelectorAll('.nav a')].find((a) => a.pathname.endsWith('/messenger'));
     if (!link) return;
     let count = link.querySelector('.count');
     if (!unread) { if (count) count.remove(); return; }
@@ -409,7 +409,7 @@
   let timer = null;
   function schedule() {
     clearTimeout(timer);
-    timer = setTimeout(async () => { await poll(); schedule(); }, document.hidden ? 10000 : 2000);
+    timer = setTimeout(async () => { await poll(); schedule(); }, document.hidden ? 15000 : 3000); // gentle on the free host's daily request limit
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); schedule(); });
 

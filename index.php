@@ -38,8 +38,9 @@ $pages = [
     'coe-requests' => 'Certificate of Employment', // HR's COE list; same sidebar name as the employee's COE page
     'my-coe' => 'Certificate of Employment', // employee: request a COE and see your requests
     'messages' => 'Mail', // internal mail between HR and employees: subjects, attachments, email alerts and replies
-    'chat' => 'Chat', // instant messenger: one-to-one and group chats (api/lib/chat.php)
-    'chat-file' => 'Chat file', // a picture or file sent in a chat, for its members only
+    // Chat lives at "messenger": the free host (InfinityFree) blocks any web address containing "chat".
+    'messenger' => 'Chat', // instant messenger: one-to-one and group chats (api/lib/chat.php)
+    'messenger-file' => 'Chat file', // a picture or file sent in a chat, for its members only
     'message' => 'Message', // one conversation
     'message-file' => 'Message attachment', // download, for the sender or recipient only
     'coe-certificate' => 'Certificate of Employment',
@@ -112,8 +113,8 @@ if (!$entry && $route === 'message-live') {
     }
     exit;
 }
-if (!$entry && $route === 'chat-api') {
-    // Chat (assets/js/chat.js), as JSON. Checking for news doesn't extend the sign-in; sending,
+if (!$entry && $route === 'messenger-api') {
+    // Chat (assets/js/messenger.js), as JSON. Checking for news doesn't extend the sign-in; sending,
     // typing and managing groups do (they are the person using the system) and need the form token.
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
@@ -165,7 +166,7 @@ try {
     if ($user && !is_admin($user)) {
         // Employee accounts only see their own pages (and their team, if they supervise anyone).
         $pages['supervisor'] = 'Supervisor workspace';
-        $allowedPages = array_merge(['overview', 'preferences', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'chat', 'chat-file'], $employeeOnlyPages);
+        $allowedPages = array_merge(['overview', 'preferences', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file'], $employeeOnlyPages);
         if (can_manage_coe_requests($user)) $allowedPages = array_merge($allowedPages, ['coe-requests', 'coe-certificate']);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
@@ -379,12 +380,12 @@ if ($user) {
         http_response_code(500);
     }
 }
-if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'message-file', 'chat-file'], true)) {
+if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'message-file', 'messenger-file'], true)) {
     // A leave request's supporting document, a document HR shared on My profile, a signed Special Order,
     // or a message attachment. Access is checked by leave_attachment_for() / document_for() /
     // special_order_file_for() / message_attachment_for().
     $id = (int) ($_GET['id'] ?? 0);
-    if ($page === 'chat-file') {
+    if ($page === 'messenger-file') {
         $file = chat_attachment_for($user, $id);
     } elseif ($page === 'message-file') {
         $file = message_attachment_for($user, $id);
