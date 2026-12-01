@@ -235,3 +235,27 @@ CREATE TABLE IF NOT EXISTS document_acknowledgements (
   CONSTRAINT fk_ack_document FOREIGN KEY (document_id) REFERENCES employee_documents(id) ON DELETE CASCADE,
   CONSTRAINT fk_ack_emp FOREIGN KEY (emp_id) REFERENCES employees(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Internal messages between accounts (HR and employees). thread_id points to the conversation's
+-- first message (NULL on that one). Attachments are files in storage/messages, served only after
+-- an access check (message_attachment_for).
+CREATE TABLE IF NOT EXISTS messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  thread_id INT NULL,
+  sender_id INT NOT NULL,
+  recipient_id INT NOT NULL,
+  subject VARCHAR(160) NOT NULL,
+  body TEXT NOT NULL,
+  attachment_path VARCHAR(80) NULL,
+  attachment_name VARCHAR(160) NULL,
+  attachment_type VARCHAR(100) NULL,
+  attachment_size INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  read_at DATETIME NULL,
+  email_error VARCHAR(255) NULL,
+  INDEX idx_message_recipient (recipient_id, read_at),
+  INDEX idx_message_sender (sender_id),
+  INDEX idx_message_thread (thread_id),
+  CONSTRAINT fk_message_sender FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_message_recipient FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

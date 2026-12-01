@@ -65,6 +65,11 @@ function authorize_action(string $action, array &$in, array $user): void
             if (trim((string) ($in['reason'] ?? '')) === '') fail('Add a reason so HR can review your request.', 422, 'reason');
             return;
 
+        case 'message.send':
+            // Anyone may message another account; act_message_send always sends as the signed-in account
+            // and replies only within conversations the account is part of.
+            return;
+
         case 'specialorder.update':
             // Employees may correct their own Special Order request until HR prepares the SO.
             $request = q("SELECT emp_id, status, so_group_id, generated_at FROM employee_requests WHERE id = ? AND request_type = 'special_order'", [(int) ($in['id'] ?? 0)])->fetch();

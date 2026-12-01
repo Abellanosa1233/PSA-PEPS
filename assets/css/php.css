@@ -1542,3 +1542,17 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
 .so-request-extra .request-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0 0 8px; }
 .so-request-extra .request-inputs label { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
 .so-stage-filters { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 8px; }
+
+/* Messages: conversation view and unread rows */
+.msg-unread { font-weight: 700; }
+.msg-thread { display: grid; gap: 12px; padding: 16px; }
+.msg { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--surface); max-width: 760px; }
+.msg-mine { margin-left: auto; background: var(--surface-2, #f3f6fb); }
+.msg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.msg-head .msg-status { margin-left: auto; font-size: 12px; }
+.msg-body { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+.msg-file { display: inline-flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); text-decoration: none; color: inherit; }
+.msg-file:hover { border-color: var(--primary); }
+.msg-file span { display: grid; }
+.msg-reply { padding: 16px; }
+.msg-reply .web-fields { display: grid; gap: 10px; }

@@ -16,6 +16,7 @@ require __DIR__ . '/api/lib/seed.php';
 require __DIR__ . '/api/lib/state.php';
 require __DIR__ . '/api/lib/actions.php';
 require __DIR__ . '/api/lib/special-orders.php';
+require __DIR__ . '/api/lib/messages.php';
 require __DIR__ . '/api/lib/dispatch.php';
 require __DIR__ . '/api/lib/web.php';
 
@@ -35,6 +36,9 @@ $pages = [
     'request-leave' => 'Request leave',
     'coe-requests' => 'Certificate of Employment', // HR's COE list; same sidebar name as the employee's COE page
     'my-coe' => 'Certificate of Employment', // employee: request a COE and see your requests
+    'messages' => 'Messages', // internal messaging between HR and employees
+    'message' => 'Message', // one conversation
+    'message-file' => 'Message attachment', // download, for the sender or recipient only
     'coe-certificate' => 'Certificate of Employment',
     'document' => 'Document', // a document HR shared (My profile)
     'leave-file' => 'Leave attachment', // download of a supporting document (HR, or the employee who sent it)
@@ -80,7 +84,7 @@ try {
     if ($user && !is_admin($user)) {
         // Employee accounts only see their own pages (and their team, if they supervise anyone).
         $pages['supervisor'] = 'Supervisor workspace';
-        $allowedPages = array_merge(['overview', 'preferences', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print'], $employeeOnlyPages);
+        $allowedPages = array_merge(['overview', 'preferences', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'messages', 'message', 'message-file'], $employeeOnlyPages);
         if (can_manage_coe_requests($user)) $allowedPages = array_merge($allowedPages, ['coe-requests', 'coe-certificate']);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
@@ -157,6 +161,7 @@ try {
             elseif ($action === 'attendance.import') $result = act_attendance_import($_FILES['attendanceCsv'] ?? []);
             elseif ($action === 'attendance.biometrics') $result = act_attendance_biometrics($_FILES['biometricLog'] ?? []);
             elseif ($action === 'specialorder.sign') $result = act_special_order_sign($input, $user, leave_attachment_upload($_FILES['signedFile'] ?? [], 'signedFile'));
+            elseif ($action === 'message.send') $result = act_message_send($input, $user, message_attachment_upload($_FILES['attachment'] ?? []));
             elseif ($action === 'specialorder.generate') $result = act_special_order_generate($input, $user, leave_attachment_upload($_FILES['soHeaderLogo'] ?? [], 'soHeaderLogo', 5));
             elseif ($action === 'document.upload') $result = act_document_upload($input, $user, leave_attachment_upload($_FILES['document'] ?? [], 'document'));
             elseif ($action === 'coe.send') $result = act_coe_send($input, $user, leave_attachment_upload($_FILES['certificatePdf'] ?? [], 'certificatePdf', COE_PDF_MAX_MB));
@@ -177,6 +182,7 @@ try {
             elseif ($action === 'specialorder.sign') $_SESSION['web_notice'] = special_order_message($result);
             elseif ($action === 'specialorder.email') $_SESSION['web_notice'] = special_order_email_message($result);
             elseif ($action === 'specialorder.update') $_SESSION['web_notice'] = 'Special Order request updated.';
+            elseif ($action === 'message.send') $_SESSION['web_notice'] = 'Message sent.' . ($result['emailed'] ? ' An email alert went to the recipient.' : '');
             elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.';
             elseif ($action === 'employee.save' && !empty($result['onboarded'])) $_SESSION['web_notice'] = 'Employee added and sign-in details sent by email.';
             else $_SESSION['web_notice'] = action_success_message($action, $_POST);
@@ -191,6 +197,7 @@ try {
         }
         $destination = $action === 'login' ? 'overview' : ($action === 'employee.save' ? 'employees' : ($action === 'leave.create' && $page === 'request-leave' ? 'my-time-off' : $page));
         if ($action === 'employee.request.create' && $page === 'special-order-request') $destination = 'special-orders';
+        if ($action === 'message.send') { $destination = 'message'; $query = ['id' => $result['thread']]; } // open the conversation
         if ($action === 'login') $query = [];
         if ($action === 'coe.send') $query = ['archive' => '1'];
         if ($action === 'employee.save' && ($_POST['_employee_modal'] ?? '') === '1') {
@@ -291,11 +298,14 @@ if ($user) {
         http_response_code(500);
     }
 }
-if ($user && in_array($page, ['leave-file', 'document', 'special-order-file'], true)) {
-    // A leave request's supporting document, a document HR shared on My profile, or a signed Special Order.
-    // Access is checked by leave_attachment_for() / document_for() / special_order_file_for().
+if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'message-file'], true)) {
+    // A leave request's supporting document, a document HR shared on My profile, a signed Special Order,
+    // or a message attachment. Access is checked by leave_attachment_for() / document_for() /
+    // special_order_file_for() / message_attachment_for().
     $id = (int) ($_GET['id'] ?? 0);
-    if ($page === 'special-order-file') {
+    if ($page === 'message-file') {
+        $file = message_attachment_for($user, $id);
+    } elseif ($page === 'special-order-file') {
         $row = special_order_file_for($user, $id);
         $file = $row ? ['bytes' => $row['signed_file'], 'name' => $row['signed_file_name'], 'type' => $row['signed_file_type']] : null;
     } else {
@@ -310,8 +320,10 @@ if ($user && in_array($page, ['leave-file', 'document', 'special-order-file'], t
         echo 'This document was not found, or you do not have access to it.';
         exit;
     }
-    header('Content-Type: ' . (in_array($file['type'], ['application/pdf', 'image/jpeg', 'image/png'], true) ? $file['type'] : 'application/octet-stream'));
-    header('Content-Disposition: inline; filename="' . str_replace(['"', "\r", "\n"], '', $file['name'] ?: 'document') . '"');
+    // PDFs and images open in the browser; Word and Excel files download.
+    $viewable = in_array($file['type'], ['application/pdf', 'image/jpeg', 'image/png'], true);
+    header('Content-Type: ' . ($viewable ? $file['type'] : 'application/octet-stream'));
+    header('Content-Disposition: ' . ($viewable ? 'inline' : 'attachment') . '; filename="' . str_replace(['"', "\r", "\n"], '', $file['name'] ?: 'document') . '"');
     header('Content-Length: ' . strlen($file['bytes']));
     header('Cache-Control: private, no-store');
     header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");

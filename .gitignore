@@ -12,3 +12,6 @@ Desktop.ini
 /desktop-single-file/
 /desktop/bin/
 /desktop/obj/
+
+# Uploaded message attachments (each server keeps its own; never committed)
+/storage/

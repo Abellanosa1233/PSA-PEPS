@@ -692,8 +692,9 @@ function special_order_send(int $leadId, bool $pendingOnly): array
 
 /* Returns null when sent, or why it wasn't. Uses the same senders as employee onboarding
    (Gmail first, then Resend), configured in api/config.php. */
-function special_order_mail(string $to, string $subject, string $text, array $attachment): ?string
+function special_order_mail(string $to, string $subject, string $text, ?array $attachment = null): ?string
 {
+    // Also used without an attachment, for notices such as new-message alerts (messages.php).
     if (!function_exists('curl_init')) return 'Email needs the PHP cURL extension.';
     $gmail = defined('GMAIL_SMTP_USER') && GMAIL_SMTP_USER !== '';
     $resend = defined('RESEND_API_KEY') && trim(RESEND_API_KEY) !== '' && defined('EMPLOYEE_MAIL_FROM') && trim(EMPLOYEE_MAIL_FROM) !== '';
@@ -702,29 +703,29 @@ function special_order_mail(string $to, string $subject, string $text, array $at
     if ($gmail) {
         $sender = GMAIL_SMTP_USER;
         $boundary = 'so-' . bin2hex(random_bytes(12));
-        $file = str_replace(['"', "\r", "\n"], '', $attachment['name']);
-        $payload = implode("\r\n", [
-            'Date: ' . date(DATE_RFC2822),
-            "From: PSA HRMS <$sender>",
-            "To: <$to>",
-            'Subject: =?UTF-8?B?' . base64_encode($subject) . '?=',
-            'MIME-Version: 1.0',
-            "Content-Type: multipart/mixed; boundary=\"$boundary\"",
-            '',
-            "--$boundary",
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: base64',
-            '',
-            chunk_split(base64_encode($text)),
-            "--$boundary",
-            'Content-Type: ' . $attachment['type'] . "; name=\"$file\"",
-            "Content-Disposition: attachment; filename=\"$file\"",
-            'Content-Transfer-Encoding: base64',
-            '',
-            chunk_split(base64_encode($attachment['bytes'])),
-            "--$boundary--",
-            '',
-        ]);
+        $headers = ['Date: ' . date(DATE_RFC2822), "From: PSA HRMS <$sender>", "To: <$to>", 'Subject: =?UTF-8?B?' . base64_encode($subject) . '?=', 'MIME-Version: 1.0'];
+        if ($attachment === null) {
+            $payload = implode("\r\n", array_merge($headers, ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', chunk_split(base64_encode($text))]));
+        } else {
+            $file = str_replace(['"', "\r", "\n"], '', $attachment['name']);
+            $payload = implode("\r\n", array_merge($headers, [
+                "Content-Type: multipart/mixed; boundary=\"$boundary\"",
+                '',
+                "--$boundary",
+                'Content-Type: text/plain; charset=UTF-8',
+                'Content-Transfer-Encoding: base64',
+                '',
+                chunk_split(base64_encode($text)),
+                "--$boundary",
+                'Content-Type: ' . $attachment['type'] . "; name=\"$file\"",
+                "Content-Disposition: attachment; filename=\"$file\"",
+                'Content-Transfer-Encoding: base64',
+                '',
+                chunk_split(base64_encode($attachment['bytes'])),
+                "--$boundary--",
+                '',
+            ]));
+        }
         $offset = 0;
         $request = curl_init('smtp://smtp.gmail.com:587');
         curl_setopt_array($request, [
@@ -756,13 +757,8 @@ function special_order_mail(string $to, string $subject, string $text, array $at
         CURLOPT_CONNECTTIMEOUT => 4,
         CURLOPT_TIMEOUT => 20,
         CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . RESEND_API_KEY, 'Content-Type: application/json'],
-        CURLOPT_POSTFIELDS => json_encode([
-            'from' => EMPLOYEE_MAIL_FROM,
-            'to' => [$to],
-            'subject' => $subject,
-            'text' => $text,
-            'attachments' => [['filename' => $attachment['name'], 'content' => base64_encode($attachment['bytes'])]],
-        ]),
+        CURLOPT_POSTFIELDS => json_encode(['from' => EMPLOYEE_MAIL_FROM, 'to' => [$to], 'subject' => $subject, 'text' => $text]
+            + ($attachment === null ? [] : ['attachments' => [['filename' => $attachment['name'], 'content' => base64_encode($attachment['bytes'])]]])),
     ]);
     $body = curl_exec($request);
     $status = (int) curl_getinfo($request, CURLINFO_HTTP_CODE);
