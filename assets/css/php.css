@@ -1541,3 +1541,4 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
 .so-request-extra .field { display: grid; gap: 6px; }
 .so-request-extra .request-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0 0 8px; }
 .so-request-extra .request-inputs label { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
+.so-stage-filters { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 8px; }

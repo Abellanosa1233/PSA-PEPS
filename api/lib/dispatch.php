@@ -9,6 +9,7 @@ function action_handler(string $action): string
         'employee.request.cancel' => 'act_employee_request_cancel',
         // Special Orders: HR/secretary only (employees fall through to the 403 in authorize_action)
         'specialorder.generate' => 'act_special_order_generate', 'specialorder.email' => 'act_special_order_email',
+        'specialorder.update' => 'act_special_order_update',
         'coe.request' => 'act_coe_request',
         'coe.update' => 'act_coe_update',
         'leave.create' => 'act_leave_create', 'leave.decide' => 'act_leave_decide', 'leave.cancel' => 'act_leave_cancel',
@@ -62,6 +63,15 @@ function authorize_action(string $action, array &$in, array $user): void
             $in['empId'] = $me;
             unset($in['approveNow']);
             if (trim((string) ($in['reason'] ?? '')) === '') fail('Add a reason so HR can review your request.', 422, 'reason');
+            return;
+
+        case 'specialorder.update':
+            // Employees may correct their own Special Order request until HR prepares the SO.
+            $request = q("SELECT emp_id, status, so_group_id, generated_at FROM employee_requests WHERE id = ? AND request_type = 'special_order'", [(int) ($in['id'] ?? 0)])->fetch();
+            if (!$request || (int) $request['emp_id'] !== $me) fail('You can only edit your own requests.', 403);
+            if ($request['generated_at'] || $request['so_group_id'] !== null || $request['status'] === 'rejected') {
+                fail('HR has already prepared this Special Order, so it can no longer be edited. Contact your HR administrator for changes.', 403);
+            }
             return;
 
         case 'leave.cancel':

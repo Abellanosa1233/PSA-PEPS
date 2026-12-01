@@ -16,14 +16,21 @@ if ($order && $order['groupId'] !== null) {
     }
 }
 $isAdmin = is_admin($user);
-$doc = $order && $order['generatedAt'] ? special_order_document($state, $order) : null;
+// A request HR hasn't prepared yet is shown as a DRAFT, like a certificate preview: the employee's
+// details on the office's template, with the number, date and signatory filled in when HR prepares it.
+$draft = $order && !$order['generatedAt'] && special_order_stage($order) === 'requested';
+$doc = $order && ($order['generatedAt'] || $draft) ? special_order_document($state, $order) : null;
+if ($draft) {
+    $doc['number'] = '(to be assigned)';
+    $doc['meta']['refNo'] = '';
+}
 ?>
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= $doc ? h('S.O. No. ' . $doc['number']) : 'Special Order' ?> · HRMS</title>
+<title><?= $doc ? h('S.O. No. ' . special_order_plain_text((string) $doc['number'])) : 'Special Order' ?> · HRMS</title>
 <?php so_document_assets(); ?>
 <style>
   body { margin: 0; background: #e9edf2; }
@@ -33,22 +40,32 @@ $doc = $order && $order['generatedAt'] ? special_order_document($state, $order) 
   .toolbar .hint { color: #405065; }
   .sheet-wrap { overflow-x: auto; padding: 16px 0; }
   .empty { max-width: 520px; margin: 40px auto; background: #fff; padding: 24px; border-radius: 8px; text-align: center; font-family: "Segoe UI", Arial, sans-serif; }
-  @media print { body { background: #fff; } .toolbar { display: none; } .sheet-wrap { padding: 0; overflow: visible; } }
+  .draft-note { max-width: 595pt; margin: 12px auto 0; padding: 10px 14px; border-radius: 8px; background: #fff7e0; border: 1px solid #f0d58a; font: 13px/1.45 "Segoe UI", Arial, sans-serif; color: #5c4400; }
+  /* DRAFT across each page, on screen and on paper, so an unprepared SO can't pass as issued. */
+  .so-draft .so-sheet::after { content: "DRAFT"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 120pt/1 Arial, sans-serif; color: rgba(180, 30, 30, .09); transform: rotate(-32deg); pointer-events: none; }
+  @media print { body { background: #fff; } .toolbar, .draft-note { display: none; } .sheet-wrap { padding: 0; overflow: visible; } }
 </style>
 </head>
 <body>
 <div class="toolbar">
     <a class="btn" href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a>
     <?php if ($doc): ?>
-        <?php if ($isAdmin && !$doc['signed']): ?><a class="btn" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>">Edit</a><?php endif; ?>
-        <button class="btn primary" type="button" onclick="window.print()">Print SO/RTA</button>
-        <span class="hint">3 pages: Special Order, Request for Travel Authority, list of participants. Print on A4 with “Margins: None”.<?= $isAdmin ? ' After signing, scan it and use <b>Upload signed SO</b>.' : '' ?></span>
+        <?php if ($isAdmin && !$doc['signed']): ?><a class="btn<?= $draft ? ' primary' : '' ?>" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>"><?= $draft ? 'Prepare SO' : 'Edit' ?></a><?php endif; ?>
+        <?php if (!$draft): ?>
+            <button class="btn primary" type="button" onclick="window.print()">Print SO/RTA</button>
+            <span class="hint">3 pages: Special Order, Request for Travel Authority, list of participants. Print on A4 with “Margins: None”.<?= $isAdmin && !$doc['signed'] ? ' After signing, scan it and use <b>Send signed copy</b>.' : '' ?></span>
+        <?php endif; ?>
     <?php endif; ?>
 </div>
 <?php if (!$doc): ?>
-    <div class="empty"><strong>This Special Order hasn’t been prepared yet.</strong><p><?= $isAdmin ? 'Open Special Orders and choose <b>Generate SO/RTA</b> first.' : 'HR prepares it after your request. You’ll see it in Special Orders when it’s ready.' ?></p></div>
+    <div class="empty"><strong><?= $order && special_order_stage($order) === 'declined' ? 'This Special Order request was declined.' : 'This Special Order was not found.' ?></strong><p><a href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a></p></div>
 <?php else: ?>
-    <div class="sheet-wrap"><?php so_pages($doc); ?></div>
+    <?php if ($draft): ?>
+        <p class="draft-note"><strong>Preview.</strong> This is how the Special Order will look. <?= $isAdmin
+            ? 'Choose <b>Prepare SO</b> to complete it: the SO number, date and signatory are set then, and it can be printed for signing.'
+            : 'HR hasn’t prepared it yet. The SO number, date and signatory are set when HR does, and then you can print it.' ?></p>
+    <?php endif; ?>
+    <div class="sheet-wrap<?= $draft ? ' so-draft' : '' ?>"><?php so_pages($doc); ?></div>
 <?php endif; ?>
 </body>
 </html>

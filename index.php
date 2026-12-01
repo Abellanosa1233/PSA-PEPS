@@ -33,12 +33,13 @@ $pages = [
     // Employee-account pages
     'my-time-off' => 'My time off', 'my-attendance' => 'My attendance', 'my-profile' => 'My profile',
     'request-leave' => 'Request leave',
-    'coe-requests' => 'COE requests',
+    'coe-requests' => 'Certificate of Employment', // HR's COE list; same sidebar name as the employee's COE page
+    'my-coe' => 'Certificate of Employment', // employee: request a COE and see your requests
     'coe-certificate' => 'Certificate of Employment',
     'document' => 'Document', // a document HR shared (My profile)
     'leave-file' => 'Leave attachment', // download of a supporting document (HR, or the employee who sent it)
 ];
-$employeeOnlyPages = ['my-time-off', 'my-attendance', 'my-profile', 'request-leave', 'special-order-request'];
+$employeeOnlyPages = ['my-time-off', 'my-attendance', 'my-profile', 'request-leave', 'special-order-request', 'my-coe'];
 $path = rawurldecode(explode('?', $_SERVER['REQUEST_URI'] ?? '', 2)[0]);
 $route = basename($path);
 $entry = $path === '' || substr($path, -1) === '/' || $route === 'index.php';
@@ -175,6 +176,7 @@ try {
             elseif ($action === 'attendance.biometrics') $_SESSION['web_notice'] = biometric_import_message($result);
             elseif ($action === 'specialorder.sign') $_SESSION['web_notice'] = special_order_message($result);
             elseif ($action === 'specialorder.email') $_SESSION['web_notice'] = special_order_email_message($result);
+            elseif ($action === 'specialorder.update') $_SESSION['web_notice'] = 'Special Order request updated.';
             elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.';
             elseif ($action === 'employee.save' && !empty($result['onboarded'])) $_SESSION['web_notice'] = 'Employee added and sign-in details sent by email.';
             else $_SESSION['web_notice'] = action_success_message($action, $_POST);

@@ -258,7 +258,7 @@ function special_order_request_draft(array $in, string $purpose, string $destina
     $signatoryName = special_order_rich_input($in, 'signatoryName', 120, false, 'Name of the signatory') ?: $defaults['signatoryName'];
     $signatoryTitle = special_order_rich_input($in, 'signatoryTitle', 120, false, 'Position of the signatory') ?: $defaults['signatoryTitle'];
     $body = special_order_rich_input($in, 'soBody', 4000, false, 'Order text');
-    if ($body === '') $body = special_order_default_body([['type' => $employee['type']]], ['purpose' => $purpose, 'destination' => $destination, 'start' => $start, 'end' => $end]);
+    if ($body === '') $body = special_order_default_body([['type' => $employee['emp_type'] ?? '']], ['purpose' => $purpose, 'destination' => $destination, 'start' => $start, 'end' => $end]);
     return ['number' => $number, 'office' => $office, 'body' => $body, 'signatoryName' => $signatoryName, 'signatoryTitle' => $signatoryTitle, 'meta' => $meta];
 }
 
@@ -579,6 +579,24 @@ function employee_display_name(array $employee): string
     return $employee['first_name'] . ' ' . $employee['last_name'];
 }
 
+/* HR corrects a request's activity, venue, dates or notes before the SO is signed (the "Edit
+   request" button, as on COE requests). Participants added to the SO share these details, so
+   their rows are updated too. */
+function act_special_order_update(array $in): array
+{
+    $row = special_order_row(int_in($in, 'id'));
+    if ($row['signed_at']) fail('This Special Order is already signed, so its details can no longer be changed.');
+    $purpose = str_in($in, 'purpose', 160, true, 'Activity');
+    $destination = str_in($in, 'destination', 160, false, 'Venue');
+    $start = date_in($in, 'start', true, 'Start date');
+    $end = date_in($in, 'end', false, 'End date');
+    if ($end !== null && $end < $start) fail('End date must be on or after the start date.', 422, 'end');
+    if ($end === $start) $end = null;
+    q('UPDATE employee_requests SET purpose=?, destination=?, start_date=?, end_date=?, details=? WHERE id=? OR so_group_id=?',
+        [$purpose, $destination, $start, $end, str_in($in, 'details', 1000, false, 'Notes'), $row['id'], $row['id']]);
+    return ['id' => (int) $row['id']];
+}
+
 /* Step 3 and 4: the signed copy is stored on the SO, emailed to every participant and put on the calendar. */
 function act_special_order_sign(array $in, array $user, ?array $file): array
 {
@@ -615,6 +633,7 @@ function special_order_add_to_calendar(int $leadId): int
     ensure_announcements(); // adds events.for_employees on older databases
     $r = q('SELECT so_number, purpose, destination, start_date, end_date FROM employee_requests WHERE id = ?', [$leadId])->fetch();
     if (!$r) return 0;
+    $r['so_number'] = special_order_plain_text((string) $r['so_number']); // the editor stores it as formatted text
     $names = array_map(function ($p) { return $p['first_name'] . ' ' . $p['last_name']; }, special_order_participants($leadId));
     $settings = settings();
     $title = count($names) === 1
@@ -640,6 +659,7 @@ function special_order_add_to_calendar(int $leadId): int
 function special_order_send(int $leadId, bool $pendingOnly): array
 {
     $doc = q('SELECT so_number, purpose, start_date, end_date, signed_file, signed_file_name, signed_file_type FROM employee_requests WHERE id = ?', [$leadId])->fetch();
+    $doc['so_number'] = special_order_plain_text((string) $doc['so_number']); // the editor stores it as formatted text
     $participants = special_order_participants($leadId);
     $targets = $pendingOnly ? array_values(array_filter($participants, function ($p) { return !$p['emailed_at']; })) : $participants;
     if (!$targets) $targets = $participants; // everyone already has it: send it again
