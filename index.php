@@ -119,7 +119,7 @@ try {
     if ($user && !is_admin($user)) {
         // Employee accounts only see their own pages (and their team, if they supervise anyone).
         $pages['supervisor'] = 'Supervisor workspace';
-        $allowedPages = array_merge(['overview', 'preferences', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'messages', 'message', 'message-file'], $employeeOnlyPages);
+        $allowedPages = array_merge(['overview', 'preferences', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file'], $employeeOnlyPages);
         if (can_manage_coe_requests($user)) $allowedPages = array_merge($allowedPages, ['coe-requests', 'coe-certificate']);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
@@ -197,7 +197,7 @@ try {
             elseif ($action === 'attendance.biometrics') $result = act_attendance_biometrics($_FILES['biometricLog'] ?? []);
             elseif ($action === 'specialorder.sign') $result = act_special_order_sign($input, $user, leave_attachment_upload($_FILES['signedFile'] ?? [], 'signedFile'));
             elseif ($action === 'message.send') $result = act_message_send($input, $user, message_attachment_upload($_FILES['attachment'] ?? []));
-            elseif ($action === 'specialorder.generate') $result = act_special_order_generate($input, $user, leave_attachment_upload($_FILES['soHeaderLogo'] ?? [], 'soHeaderLogo', 5));
+            elseif ($action === 'specialorder.generate') $result = act_special_order_generate($input, $user, is_admin($user) ? leave_attachment_upload($_FILES['soHeaderLogo'] ?? [], 'soHeaderLogo', 5) : null); // the header logo is HR's
             elseif ($action === 'document.upload') $result = act_document_upload($input, $user, leave_attachment_upload($_FILES['document'] ?? [], 'document'));
             elseif ($action === 'coe.send') $result = act_coe_send($input, $user, leave_attachment_upload($_FILES['certificatePdf'] ?? [], 'certificatePdf', COE_PDF_MAX_MB));
             elseif ($action === 'leave.create') {
@@ -218,7 +218,7 @@ try {
             elseif ($action === 'specialorder.email') $_SESSION['web_notice'] = special_order_email_message($result);
             elseif ($action === 'specialorder.update') $_SESSION['web_notice'] = 'Special Order request updated.';
             elseif ($action === 'message.send') $_SESSION['web_notice'] = 'Message sent.' . ($result['emailed'] ? ' An email alert went to the recipient.' : '');
-            elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.';
+            elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = is_admin($user) ? 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.' : 'Special Order changes saved.';
             elseif ($action === 'employee.save' && !empty($result['onboarded'])) $_SESSION['web_notice'] = 'Employee added and sign-in details sent by email.';
             else $_SESSION['web_notice'] = action_success_message($action, $_POST);
         }
@@ -391,5 +391,19 @@ if ($user && $state && $page === 'special-order-print') {
     }
     require __DIR__ . '/views/pages/special-order-print.php';
     exit;
+}
+if ($user && $state && $page === 'special-order-edit' && !is_admin($user)) {
+    // Edit SO for an employee: only an SO they are on, once HR has prepared it (signed ones open read-only).
+    // The editor gets that SO's full details (other participants' names and positions, as on the printed
+    // list) in $soState; the rest of the page keeps the employee's own view.
+    $requested = (int) ($_GET['id'] ?? 0);
+    $lead = (int) q("SELECT COALESCE(so_group_id, id) FROM employee_requests WHERE id = ? AND request_type = 'special_order'", [$requested])->fetchColumn();
+    $listed = $lead && q('SELECT COUNT(*) FROM employee_requests WHERE (id = ? OR so_group_id = ?) AND emp_id = ?', [$lead, $lead, (int) $user['employeeId']])->fetchColumn();
+    $prepared = $lead && q("SELECT generated_at IS NOT NULL AND status <> 'rejected' FROM employee_requests WHERE id = ?", [$lead])->fetchColumn();
+    if (!$listed || !$prepared) {
+        header('Location: ' . page_url('special-orders'), true, 302);
+        exit;
+    }
+    $soState = build_state(['accountRole' => 'admin'] + $user);
 }
 require __DIR__ . '/views/layouts/site.php';

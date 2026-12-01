@@ -7,7 +7,7 @@ function action_handler(string $action): string
         'employee.save' => 'act_employee_save', 'employee.status' => 'act_employee_status', 'employee.delete' => 'act_employee_delete',
         'employee.request.create' => 'act_employee_request_create', 'employee.request.decide' => 'act_employee_request_decide',
         'employee.request.cancel' => 'act_employee_request_cancel',
-        // Special Orders: HR/secretary only (employees fall through to the 403 in authorize_action)
+        // Special Orders: HR/secretary; employees only as allowed in authorize_action (edit their own SO)
         'specialorder.generate' => 'act_special_order_generate', 'specialorder.email' => 'act_special_order_email',
         'specialorder.update' => 'act_special_order_update',
         'coe.request' => 'act_coe_request',
@@ -71,12 +71,35 @@ function authorize_action(string $action, array &$in, array $user): void
             return;
 
         case 'specialorder.update':
-            // Employees may correct their own Special Order request until HR prepares the SO.
-            $request = q("SELECT emp_id, status, so_group_id, generated_at FROM employee_requests WHERE id = ? AND request_type = 'special_order'", [(int) ($in['id'] ?? 0)])->fetch();
-            if (!$request || (int) $request['emp_id'] !== $me) fail('You can only edit your own requests.', 403);
-            if ($request['generated_at'] || $request['so_group_id'] !== null || $request['status'] === 'rejected') {
-                fail('HR has already prepared this Special Order, so it can no longer be edited. Contact your HR administrator for changes.', 403);
+            // Employees may correct a Special Order they are on, like HR: until it's signed. "id" is the SO
+            // itself (the lead request); for a group SO the change applies to every participant, as for HR.
+            $leadId = (int) ($in['id'] ?? 0);
+            $request = q("SELECT status, signed_at FROM employee_requests WHERE id = ? AND request_type = 'special_order' AND so_group_id IS NULL", [$leadId])->fetch();
+            $onIt = $request && q('SELECT COUNT(*) FROM employee_requests WHERE (id = ? OR so_group_id = ?) AND emp_id = ?', [$leadId, $leadId, $me])->fetchColumn();
+            if (!$onIt) fail('You can only edit your own Special Orders.', 403);
+            if ($request['signed_at']) fail('This Special Order is already signed, so it can no longer be edited. Contact your HR administrator for changes.', 403);
+            if ($request['status'] === 'rejected') fail('This request was declined, so it can no longer be edited.', 403);
+            return;
+
+        case 'specialorder.generate':
+            // Employees on a Special Order may edit the SO/RTA document like HR ("Edit SO"), once HR has
+            // prepared it and until it's signed. HR keeps the parts that are theirs to decide: the SO
+            // number, who is on it (and their accommodation/travel time) and the header logo for all SOs.
+            $leadId = (int) ($in['id'] ?? 0);
+            $so = q("SELECT so_number, status, generated_at, signed_at FROM employee_requests WHERE id = ? AND request_type = 'special_order' AND so_group_id IS NULL", [$leadId])->fetch();
+            $people = $so ? q('SELECT emp_id, so_accommodation, so_travel_time FROM employee_requests WHERE id = ? OR so_group_id = ?', [$leadId, $leadId])->fetchAll() : [];
+            if (!in_array($me, array_map('intval', array_column($people, 'emp_id')), true)) fail('You can only edit Special Orders you are on.', 403);
+            if ($so['signed_at']) fail('This Special Order is already signed, so it can no longer be edited. Contact your HR administrator for changes.', 403);
+            if ($so['status'] === 'rejected') fail('This request was declined, so it can no longer be edited.', 403);
+            if (!$so['generated_at']) fail('HR has not prepared this Special Order yet. You can still correct your request with Edit request.', 403);
+            $in['soNumber'] = (string) $so['so_number'];
+            $in['p'] = $in['acc'] = $in['tt'] = [];
+            foreach ($people as $p) {
+                $in['p'][] = (int) $p['emp_id'];
+                $in['acc'][(int) $p['emp_id']] = $p['so_accommodation'] ?: 'LIVE-OUT';
+                $in['tt'][(int) $p['emp_id']] = $p['so_travel_time'] ?: 'INCLUSIVE';
             }
+            unset($in['resetSoLogo']);
             return;
 
         case 'leave.cancel':

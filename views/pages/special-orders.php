@@ -2,8 +2,8 @@
 /* Special Orders, laid out like COE requests, for HR and employees alike: "Open requests" and an
    "Archive" (signed or declined SOs); clicking a request opens its details.
    - HR: Edit request, Prepare SO (the SO/RTA document editor), Print, Send signed copy, Decline.
-   - Employees: their own requests, a short request form (as for a COE), Edit request until HR
-     prepares the SO, Cancel, Preview SO (the SO on paper; a DRAFT until HR prepares it) and View signed SO.
+   - Employees: their own requests, a short request form (as for a COE), Edit request until it’s
+     signed (like HR), Cancel, Preview SO (the SO on paper; a DRAFT until HR prepares it) and View signed SO.
    All features of the original page are kept: stage filters, SO No., group participants, email status.
    The previous version of this page is kept in special-orders-v1.php: open special-orders?view=classic. */
 if (($_GET['view'] ?? '') === 'classic') {
@@ -59,7 +59,7 @@ $editFields = function (array $o) {
     <div class="page-head">
         <div><h1>Special Orders</h1><p><?= $isAdmin
             ? 'View employee requests, correct details, prepare the SO/RTA and send the signed copy.'
-            : 'Request a Special Order, check what you submitted and correct it until HR prepares it.' ?></p></div>
+            : 'Request a Special Order, check what you submitted and correct it until it’s signed.' ?></p></div>
         <?php if (!$isAdmin): ?>
             <div class="actions">
                 <a class="btn" href="<?= h(page_url('special-order-request')) ?>" title="Fill in the activity, dates and venue on the Special Order itself">Fill in on the SO</a>
@@ -163,8 +163,8 @@ $editFields = function (array $o) {
             $stage === 'declined' ? 'Not started.' : ($calendarAdded ? 'Added to the calendar.' : ($stage === 'signed' && $emailComplete ? 'Calendar update pending.' : 'Added after the signed copy is uploaded.')),
         ];
         $errors = array_values(array_filter(array_column($members, 'emailError')));
-        // HR can correct a request until it's signed; an employee only their own, until HR prepares the SO.
-        $editable = $isAdmin ? !in_array($stage, ['signed', 'declined'], true) : ($stage === 'requested' && $o['groupId'] === null);
+        // HR and the employees on it can correct a Special Order until it's signed (a group SO's details are shared by everyone on it).
+        $editable = !in_array($stage, ['signed', 'declined'], true);
         ?>
         <dialog class="modal sign-out-dialog wide" id="so-details-<?= $index ?>" aria-labelledby="so-details-title-<?= $index ?>">
             <div class="modal-head"><h2 id="so-details-title-<?= $index ?>">Special Order request</h2></div>
@@ -209,7 +209,7 @@ $editFields = function (array $o) {
                         ? ($emailed === count($members) ? 'Signed copy emailed to ' . (count($members) === 1 ? 'the participant' : 'all ' . count($members) . ' participants') . '.' : 'Emailed to ' . $emailed . ' of ' . count($members) . ($errors ? ' · ' . h($errors[0]) : ''))
                         : ($o['emailedAt'] ? 'The signed copy was emailed to you.' : 'The signed copy is ready to view.') ?></span>
                 <?php elseif (!$isAdmin && $stage === 'for_signature'): ?>
-                    <span class="muted">HR has prepared your Special Order for the CSS’s signature, so it can no longer be edited here.</span>
+                    <span class="muted">HR has prepared your Special Order for the CSS’s signature. You can still edit it (Edit SO) or correct the details until it’s signed.</span>
                 <?php endif; ?>
 
                 <?php if ($isAdmin && $stage === 'for_signature'): ?>
@@ -233,7 +233,7 @@ $editFields = function (array $o) {
                     <details class="form-disclosure" data-so-edit>
                         <summary class="btn">Edit request</summary>
                         <?php
-                        post_form('specialorder.update', ['id' => $o['id']]);
+                        post_form('specialorder.update', ['id' => $o['docId']]);
                         echo '<div class="form-grid full">';
                         $editFields($o);
                         echo '</div>';
@@ -261,8 +261,11 @@ $editFields = function (array $o) {
                     <?php endif; ?>
                 <?php else: ?>
                     <?php if ($stage === 'requested' && $o['status'] === 'pending') confirm_action('employee.request.cancel', 'Cancel request', 'Cancel this Special Order request?', ['id' => $o['id'], 'empId' => $o['empId']]); ?>
+                    <?php if ($stage === 'for_signature'): ?>
+                        <a class="btn primary" href="<?= h(page_url('special-order-edit', ['id' => $o['docId']])) ?>" title="Edit the Special Order document until it’s signed">Edit SO</a>
+                    <?php endif; ?>
                     <?php if ($stage !== 'declined'): ?>
-                        <a class="btn<?= $stage === 'signed' ? '' : ' primary' ?>" href="<?= h(page_url('special-order-print', ['id' => $o['id']])) ?>" target="_blank" rel="noopener" title="See your Special Order on paper<?= $stage === 'requested' ? ' (draft until HR prepares it)' : '' ?>">Preview SO</a>
+                        <a class="btn<?= $stage === 'requested' ? ' primary' : '' ?>" href="<?= h(page_url('special-order-print', ['id' => $o['id']])) ?>" target="_blank" rel="noopener" title="See your Special Order on paper<?= $stage === 'requested' ? ' (draft until HR prepares it)' : '' ?>">Preview SO</a>
                     <?php endif; ?>
                     <?php if ($stage === 'signed' && $o['hasSignedFile']): ?>
                         <a class="btn primary" href="<?= h(page_url('special-order-file', ['id' => $o['docId']])) ?>" target="_blank" rel="noopener">View signed SO</a>
