@@ -43,6 +43,24 @@ function web_message(string $error, string $notice): void
 
 function action_success_message(string $action, array $input): string
 {
+    $attendanceClockMessage = 'Clock-out recorded.';
+    switch ($input['slot'] ?? '') {
+        case 'amIn':
+        case 'pmIn':
+            $attendanceClockMessage = 'Clock-in recorded.';
+            break;
+        case 'amUndertime':
+        case 'pmUndertime':
+            $attendanceClockMessage = 'Undertime clock-out recorded.';
+            break;
+        case 'otIn':
+            $attendanceClockMessage = 'Overtime clock-in recorded.';
+            break;
+        case 'otOut':
+            $attendanceClockMessage = 'Overtime clock-out recorded.';
+            break;
+    }
+
     $messages = [
         'install' => 'Database installed.',
         'setup' => 'Administrator account created.',
@@ -62,13 +80,7 @@ function action_success_message(string $action, array $input): string
         'employee.request.cancel' => 'Request canceled.',
         'attendance.set' => 'Attendance updated.',
         'attendance.fill' => 'Attendance fill completed.',
-        'attendance.clock' => match ($input['slot'] ?? '') {
-            'amIn', 'pmIn' => 'Clock-in recorded.',
-            'amUndertime', 'pmUndertime' => 'Undertime clock-out recorded.',
-            'otIn' => 'Overtime clock-in recorded.',
-            'otOut' => 'Overtime clock-out recorded.',
-            default => 'Clock-out recorded.',
-        },
+        'attendance.clock' => $attendanceClockMessage,
         'event.save' => 'Schedule event saved.',
         'event.delete' => 'Schedule event removed.',
         'position.save' => 'Recruitment role saved.',
