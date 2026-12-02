@@ -1,8 +1,9 @@
 <?php
 declare(strict_types=1);
 
-/* Printable Daily Time Record, laid out like the paper time card:
-   header lines, hours/deductions box, then Morning/Afternoon/Overtime IN-OUT per day.
+/* Printable Daily Time Record in the Civil Service Form No. 48 layout: A.M./P.M. arrival and
+   departure and undertime per day. Leave and Special/Travel Order days show the leave or order
+   instead of times, since the employee was not in the office.
    Employees can only open their own; HR can open anyone's, or every active employee. */
 
 $isAdmin = is_admin($user);
@@ -21,21 +22,17 @@ if ($choice === 'all') {
     $selected[] = $people[(int) $choice];
 }
 
-// Cards in print order, two per sheet: a whole month is the card's front (1–15) and back (16–end).
+// One CS Form 48 per employee (it lists days 1–31; days outside the chosen period stay blank), two per sheet.
 $cards = [];
-foreach ($selected as $p) {
-    if ($half === 'month') {
-        $mid = $from->setDate((int) $from->format('Y'), (int) $from->format('n'), 15);
-        $cards[] = dtr_card($p, $from, $mid, $state['today']);
-        $cards[] = dtr_card($p, $mid->modify('+1 day'), $to, $state['today']);
-    } else {
-        $cards[] = dtr_card($p, $from, $to, $state['today']);
-    }
-}
+foreach ($selected as $p) $cards[] = dtr_card($p, $from, $to, $state['today']);
 $sheets = array_chunk($cards, 2);
+$monthDays = (int) $from->format('t');
+$monthLabel = mb_strtoupper($half === 'month' ? $from->format('F Y') : $from->format('F j') . '–' . $to->format('j, Y'));
+$officeHours = dtr_clock24($state['settings']['workStart'] ?? '08:00') . ' – ' . dtr_clock24($state['settings']['workEnd'] ?? '17:00');
+$inCharge = special_order_defaults()['signatoryName'] ?? '';
+$utSplit = function (int $minutes): array { return $minutes > 0 ? [(string) intdiv($minutes, 60), (string) ($minutes % 60)] : ['', '']; };
 $periodLabel = $from->format('F j') . '–' . $to->format('j, Y');
 $titleWho = count($selected) === 1 ? employee_name($selected[0]) : (count($selected) . ' employees');
-$company = $state['settings']['company'] ?? 'HRMS';
 $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', ['id' => (int) $choice]) : page_url('attendance')) : page_url('my-attendance');
 ?>
 <!doctype html>
@@ -69,46 +66,45 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
   .sheet { display: flex; gap: 10mm; justify-content: center; flex-wrap: wrap; }
   .empty { background: #fff; padding: 24px; border-radius: 8px; max-width: 520px; text-align: center; }
 
-  .card { width: 92mm; background: var(--paper); padding: 5mm 5mm 4mm; box-shadow: 0 1px 3px rgba(0,0,0,.15); font-size: 8.6pt; }
-  .card .co { text-align: center; font-weight: 700; font-size: 8pt; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 1mm; }
-  .card .co small { display: block; font-weight: 500; letter-spacing: .02em; text-transform: none; color: var(--soft); }
-  .hd .line { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 0 1.5mm; align-items: end; margin-top: 1.6mm; }
-  .hd .line span { font-weight: 700; white-space: nowrap; }
-  .hd .line b { font-weight: 500; border-bottom: 1px solid var(--rule); min-height: 4.2mm; padding: 0 1mm; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .pay { display: grid; grid-template-columns: 1fr 5mm 1fr; border: 1px solid var(--rule); margin-top: 2.5mm; }
-  .pay table { border-collapse: collapse; width: 100%; font-size: 7.4pt; }
-  .pay td, .pay th { border: 1px solid var(--rule); height: 4.4mm; padding: 0 1mm; font-weight: 500; text-align: left; }
-  .pay th { font-weight: 600; text-align: center; }
-  .pay tr > :first-child { border-left: 0; } .pay tr > :last-child { border-right: 0; }
-  .pay tr:first-child > * { border-top: 0; } .pay tr:last-child > * { border-bottom: 0; }
-  .pay .v { text-align: right; font-variant-numeric: tabular-nums; }
-  .pay .vert { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-weight: 700; font-size: 7pt; letter-spacing: .25em; border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); }
-  .days { border-collapse: collapse; width: 100%; margin-top: 2.5mm; font-size: 8pt; font-variant-numeric: tabular-nums; }
-  .days th, .days td { border: 1px solid var(--rule); text-align: center; padding: 0; }
-  .days th { font-size: 7pt; font-weight: 700; height: 4mm; }
-  .days td { height: 5.2mm; }
-  .days td.d { font-weight: 700; width: 7mm; }
-  .days td.note { color: var(--soft); font-style: italic; font-size: 7.4pt; }
-  .days tr.wk td.note { background: #f2f2f2; }
-  .days td.tot { font-weight: 600; }
-  .days td.late { color: #c8102e; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .days tfoot td { font-weight: 700; height: 5mm; }
-  .cert { text-align: center; font-size: 7.6pt; margin: 2.2mm 0 0; }
-  .sig { display: flex; gap: 4mm; margin-top: 6mm; }
-  .sig div { flex: 1; border-top: 1px solid var(--rule); text-align: center; font-size: 6.6pt; font-weight: 700; letter-spacing: .04em; padding-top: .8mm; }
-  .foot { margin-top: 2.5mm; font-size: 6.4pt; color: var(--soft); display: flex; justify-content: space-between; gap: 2mm; }
+  /* Civil Service Form No. 48 */
+  .card { width: 92mm; background: var(--paper); padding: 6mm 6mm 5mm; box-shadow: 0 1px 3px rgba(0,0,0,.15); font: 9pt/1.3 Arial, Helvetica, sans-serif; color: var(--ink); }
+  .form-no { font-style: italic; font-size: 7.6pt; color: #333; }
+  .form-title { text-align: center; font-weight: 700; font-size: 12pt; letter-spacing: .02em; margin: 2.5mm 0 0; }
+  .form-orn { text-align: center; font-size: 7pt; color: #444; margin-bottom: 3mm; }
+  .form-name { text-align: center; font-weight: 700; font-size: 10pt; border-bottom: 1px solid var(--rule); padding-bottom: .5mm; margin-top: 2mm; min-height: 5mm; }
+  .form-cap { text-align: center; font-size: 7.6pt; margin-top: .3mm; }
+  .form-line { display: grid; grid-template-columns: auto 1fr; gap: 2mm; align-items: end; margin-top: 2.2mm; font-style: italic; font-size: 8pt; }
+  .form-line b { font-weight: 400; border-bottom: 1px solid var(--rule); text-align: center; padding: 0 1mm; }
+  .form-hours { display: grid; grid-template-columns: 1fr auto 26mm; gap: .6mm 2mm; align-items: end; margin-top: 1.4mm; font-style: italic; font-size: 8pt; }
+  .form-hours .lbl { grid-row: span 2; text-align: center; line-height: 1.25; }
+  .form-hours .k { text-align: right; }
+  .form-hours b { font-weight: 400; font-style: normal; border-bottom: 1px solid var(--rule); text-align: center; min-height: 4mm; }
+  .days { border-collapse: collapse; width: 100%; margin-top: 3mm; font-size: 8.6pt; font-variant-numeric: tabular-nums; table-layout: fixed; }
+  .days th, .days td { border: 1px solid var(--rule); text-align: center; padding: 0 .5mm; }
+  .days th { font-size: 7.6pt; font-weight: 700; line-height: 1.1; height: 4.6mm; }
+  .days th.grp { font-size: 8.4pt; }
+  .days td { height: 4.75mm; }
+  .days td.d, .days th.d { width: 8mm; font-weight: 700; }
+  .days td.note { font-size: 8pt; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .days tr.am-pm td:nth-child(3) { border-right-width: 1.5px; }
+  .days tfoot td { height: 5.2mm; font-weight: 700; }
+  .days tfoot td.lbl { text-align: right; padding-right: 2mm; font-weight: 400; }
+  .cert { font-style: italic; font-size: 7.6pt; line-height: 1.3; margin: 3mm 0 0; }
+  .sig-line { border-bottom: 1px solid var(--rule); height: 9mm; }
+  .verified { font-style: italic; font-size: 7.6pt; margin-top: 1.2mm; }
+  .in-charge { text-align: center; font-weight: 700; font-size: 9pt; border-bottom: 1px solid var(--rule); margin-top: 7mm; padding-bottom: .4mm; min-height: 5mm; }
+  .in-charge-cap { text-align: center; font-style: italic; font-size: 7.6pt; margin-top: .3mm; }
 
   @media screen {
     .sheet { width: 100%; gap: 24px; }
-    .card { width: min(100%, 510px); padding: clamp(14px, 3vw, 26px); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(25, 46, 77, .10); font-size: 13px; }
-    .card .co { color: #183860; font-size: 13px; }
-    .card .co small { margin-top: 3px; font-size: 11px; }
-    .hd .line { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: baseline; }
-    .hd .line b { white-space: normal; overflow-wrap: anywhere; }
-    .days { font-size: 12px; }
-    .days th { height: 20px; background: #eef4fb; color: #183860; }
-    .days td { height: 25px; }
-    .days tfoot td { background: #eef4fb; }
+    .card { width: min(100%, 470px); padding: clamp(16px, 3vw, 28px); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(25, 46, 77, .10); font-size: 13px; }
+    .form-title { font-size: 19px; }
+    .form-name { font-size: 15px; }
+    .days { font-size: 13px; }
+    .days th { font-size: 11px; height: 22px; }
+    .days th.grp { font-size: 12px; }
+    .days td { height: 24px; }
+    .days td.note { font-size: 12px; }
   }
   @media screen and (max-width: 760px) {
     .toolbar { position: static; }
@@ -179,58 +175,63 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
         $e = $card['employee'];
         $t = $card['totals'];
     ?>
+        <?php
+            $byDay = array_column($card['rows'], null, 'day');
+            [$utH, $utM] = $utSplit((int) $t['undertime']);
+        ?>
         <article class="card" aria-label="<?= h('DTR for ' . employee_name($e) . ', ' . $card['from']->format('M j') . '–' . $card['to']->format('j, Y')) ?>">
-            <div class="co"><?= h($company) ?><small>Daily Time Record · <?= h($card['from']->format('F j') . '–' . $card['to']->format('j, Y')) ?></small></div>
-            <div class="hd">
-                <div class="line"><span>No.</span><b><?= h($e['biometricId'] ?? '' ?: (string) $e['id']) ?></b><span>Pay Ending</span><b><?= h($card['to']->format('F j, Y')) ?></b></div>
-                <div class="line"><span>Name</span><b><?= h(employee_name($e)) ?></b><span>Position</span><b><?= h($e['title']) ?></b></div>
-                <div class="line"><span>Dept.</span><b><?= h($e['department']) ?></b><span>Age</span><b></b></div>
-            </div>
-            <div class="pay">
-                <table>
-                    <tr><th></th><th>Hours</th><th>Rate</th><th>Amount</th></tr>
-                    <tr><td>Reg.</td><td class="v"><?= h(dtr_hm($t['regular'])) ?></td><td></td><td></td></tr>
-                    <tr><td>Over.</td><td class="v"><?= h(dtr_hm($t['overtime'])) ?></td><td></td><td></td></tr>
-                    <tr><td colspan="3">Total Earnings</td><td></td></tr>
-                    <tr><td colspan="3">Less Deductions</td><td></td></tr>
-                    <tr><td colspan="3"><strong>NET PAY</strong></td><td></td></tr>
-                </table>
-                <div class="vert">DEDUCTIONS</div>
-                <table>
-                    <tr><th>Absences</th><th class="v"><?= $t['absences'] ? $t['absences'] . ' day' . ($t['absences'] === 1 ? '' : 's') : '' ?></th></tr>
-                    <tr><td>Fines</td><td></td></tr>
-                    <tr><td>Withholding Tax</td><td></td></tr>
-                    <tr><td>S.S.S.</td><td></td></tr>
-                    <tr><td>&nbsp;</td><td></td></tr>
-                    <tr><td><strong>TOTAL</strong></td><td></td></tr>
-                </table>
+            <div class="form-no">Civil Service Form No. 48</div>
+            <div class="form-title">DAILY TIME RECORD</div>
+            <div class="form-orn">-----o0o-----</div>
+            <div class="form-name"><?= h(mb_strtoupper(employee_name($e))) ?></div>
+            <div class="form-cap">(Name)</div>
+            <div class="form-line"><span>For the month of</span><b><?= h($monthLabel) ?></b></div>
+            <div class="form-hours">
+                <span class="lbl">Official hours for<br>arrival and departure</span>
+                <span class="k">Regular days</span><b><?= h($officeHours) ?></b>
+                <span class="k">Saturdays</span><b></b>
             </div>
             <table class="days">
+                <colgroup><col style="width:12%"><col><col><col><col><col style="width:13%"><col style="width:13%"></colgroup>
                 <thead>
-                    <tr><th rowspan="2">Days</th><th colspan="2">MORNING</th><th colspan="2">AFTERNOON</th><th colspan="2">OVERTIME</th><th rowspan="2">Daily<br>Total</th></tr>
-                    <tr><th>IN</th><th>OUT</th><th>IN</th><th>OUT</th><th>IN</th><th>OUT</th></tr>
+                    <tr><th class="d" rowspan="2">Day</th><th class="grp" colspan="2">A.M.</th><th class="grp" colspan="2">P.M.</th><th class="grp" colspan="2">Undertime</th></tr>
+                    <tr><th>Arrival</th><th>Depar-<br>ture</th><th>Arrival</th><th>Depar-<br>ture</th><th>Hours</th><th>Min-<br>utes</th></tr>
                 </thead>
                 <tbody>
-                <?php foreach ($card['rows'] as $r): $s = $r['slots']; $any = array_filter($s); ?>
-                    <tr<?= $r['weekend'] ? ' class="wk"' : '' ?>>
-                        <td class="d"><?= $r['day'] ?></td>
-                        <?php if (!$any && $r['note'] !== ''): ?>
-                            <td class="note" colspan="6"><?= h($r['note']) ?></td><td></td>
+                <?php for ($day = 1; $day <= $monthDays; $day++):
+                    $r = $byDay[$day] ?? null;
+                    $s = $r['slots'] ?? [];
+                    $any = $r !== null && array_filter($s);
+                    // Leave and official business replace the times; weekends and absences stay blank, as on the paper form.
+                    $label = '';
+                    if ($r !== null && !$any) {
+                        if ($r['kind'] === 'leave') $label = mb_strtoupper($r['note']);
+                        elseif ($r['kind'] !== '') $label = $r['note'];
+                        elseif ($r['note'] === 'Remote work') $label = 'WORK FROM HOME';
+                    }
+                    [$h, $m] = $r !== null ? $utSplit((int) $r['undertime']) : ['', ''];
+                ?>
+                    <tr>
+                        <td class="d"><?= $day ?></td>
+                        <?php if ($label !== ''): ?>
+                            <td class="note" colspan="4" title="<?= h($label) ?>"><?= h($label) ?></td>
                         <?php else: ?>
-                            <?php foreach (['amIn', 'amOut', 'pmIn', 'pmOut', 'otIn', 'otOut'] as $k):
-                                $lateFrom = ['amIn' => ATTENDANCE_AM_LATE, 'pmIn' => ATTENDANCE_PM_LATE][$k] ?? null; // same rule as the Attendance page's Late badge
-                                $late = $lateFrom !== null && $s[$k] !== null && $s[$k] >= $lateFrom;
-                            ?><td<?= $late ? ' class="late" title="Late"' : '' ?>><?= h(dtr_clock($s[$k])) ?></td><?php endforeach; ?>
-                            <td class="tot"><?= h($r['total']) ?></td>
+                            <td><?= h(dtr_clock24($s['amIn'] ?? null)) ?></td>
+                            <td><?= h(dtr_clock24($s['amOut'] ?? null)) ?></td>
+                            <td><?= h(dtr_clock24($s['pmIn'] ?? null)) ?></td>
+                            <td><?= h(dtr_clock24($s['otOut'] ?? $s['pmOut'] ?? null)) ?></td>
                         <?php endif; ?>
+                        <td><?= h($h) ?></td><td><?= h($m) ?></td>
                     </tr>
-                <?php endforeach; ?>
+                <?php endfor; ?>
                 </tbody>
-                <tfoot><tr><td colspan="7" style="text-align:right;padding-right:2mm">Total hours (<?= (int) $t['daysPresent'] ?> day<?= $t['daysPresent'] === 1 ? '' : 's' ?> present)</td><td><?= h(dtr_hm($t['regular'] + $t['overtime'])) ?: '0:00' ?></td></tr></tfoot>
+                <tfoot><tr><td class="lbl" colspan="5">Total</td><td><?= h($utH) ?></td><td><?= h($utM) ?></td></tr></tfoot>
             </table>
-            <p class="cert">I hereby certify that the above records are true and correct.</p>
-            <div class="sig"><div>EMPLOYEE’S SIGNATURE</div><div>VERIFIED BY (SUPERVISOR / HR)</div></div>
-            <div class="foot"><span>Printed <?= h(date('M j, Y g:i A')) ?></span><span><?= h($e['department']) ?></span></div>
+            <p class="cert">I certify on my honor that the above is a true and correct report of the hours of work performed, record of which was made daily at the time of arrival and departure from office.</p>
+            <div class="sig-line"></div>
+            <div class="verified">VERIFIED as to the prescribed office hours:</div>
+            <div class="in-charge"><?= h(mb_strtoupper($inCharge)) ?></div>
+            <div class="in-charge-cap">In Charge</div>
         </article>
     <?php endforeach; ?>
     </section>

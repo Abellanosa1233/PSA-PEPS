@@ -353,6 +353,33 @@ function dtr_clock(?string $hm): string
     return (($h % 12) ?: 12) . ':' . substr($hm, 3, 2); // 12-hour, as written on time cards
 }
 
+/* 24-hour time without the leading zero (7:05, 19:28), as written on CS Form 48. */
+function dtr_clock24(?string $hm): string
+{
+    return $hm === null ? '' : ((int) substr($hm, 0, 2)) . ':' . substr($hm, 3, 2);
+}
+
+/* Approved Special/Travel Orders covering part of a date range, with the label the DTR shows
+   on those days ("SO No. 2026-0297"). A group SO's number is on its first requester's row. */
+function dtr_official_orders(int $empId, string $from, string $to): array
+{
+    ensure_employee_requests_table();
+    ensure_special_orders();
+    $orders = [];
+    foreach (q("SELECT r.request_type, r.start_date, COALESCE(r.end_date, r.start_date) AS end_date,
+                       COALESCE(lead.so_number, r.so_number) AS so_number
+                  FROM employee_requests r LEFT JOIN employee_requests lead ON lead.id = r.so_group_id
+                 WHERE r.emp_id = ? AND r.status = 'approved' AND r.request_type IN ('special_order', 'travel_order')
+                   AND r.start_date <= ? AND COALESCE(r.end_date, r.start_date) >= ?
+                 ORDER BY r.start_date, r.id", [$empId, $to, $from])->fetchAll() as $r) {
+        $number = trim(special_order_plain_text((string) $r['so_number']));
+        $isSo = $r['request_type'] === 'special_order';
+        $orders[] = ['type' => $r['request_type'], 'start' => $r['start_date'], 'end' => $r['end_date'],
+            'label' => $number !== '' ? ($isSo ? 'SO No. ' : 'TO No. ') . $number : ($isSo ? 'SPECIAL ORDER' : 'TRAVEL ORDER')];
+    }
+    return $orders;
+}
+
 /* Every day in the period for one employee: punches placed into columns, plus notes for
    weekends, approved leave and days without any record. Days with no punches fall back to
    the attendance record's clock-in/out so older data still shows. */
@@ -372,17 +399,27 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
     }
     $leaves = q("SELECT leave_type, start_date, end_date FROM leave_requests WHERE emp_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ?",
         [$id, $to->format('Y-m-d'), $from->format('Y-m-d')])->fetchAll();
+    $orders = dtr_official_orders($id, $from->format('Y-m-d'), $to->format('Y-m-d'));
 
     $corrections = approved_corrections($id, $from->format('Y-m-d'), $to->format('Y-m-d'));
+    $settings = settings();
+    $requiredMinutes = max(0, dtr_minutes($settings['workEnd'] ?? '17:00') - dtr_minutes($settings['workStart'] ?? '08:00') - DTR_LUNCH_MINUTES);
     $rows = [];
-    $totals = ['regular' => 0, 'overtime' => 0, 'absences' => 0, 'daysPresent' => 0];
+    $totals = ['regular' => 0, 'overtime' => 0, 'absences' => 0, 'daysPresent' => 0, 'undertime' => 0, 'daysOnOrder' => 0, 'daysOnLeave' => 0];
     for ($d = $from; $d <= $to; $d = $d->modify('+1 day')) {
         $day = $d->format('Y-m-d');
         $weekend = (int) $d->format('N') >= 6;
         $punches = $byDay[$day] ?? [];
+        $order = null;
+        foreach ($orders as $o) if ($o['start'] <= $day && $o['end'] >= $day) $order = $o;
+        if ($order !== null) {
+            // Out on official business: the punches filled in automatically for the order are not
+            // attendance. The DTR shows the order instead; only real punches (if any) still count.
+            $punches = array_values(array_filter($punches, function ($p) { return strpos($p['source'], 'auto:') !== 0; }));
+        }
         $times = array_column($punches, 't');
         $note = '';
-        if (!$times && isset($records[$day]) && $records[$day]['i']) {
+        if (!$times && $order === null && isset($records[$day]) && $records[$day]['i']) {
             $times = array_values(array_filter([$records[$day]['i'], $records[$day]['o']]));
         }
         if (isset($corrections[$day])) {
@@ -393,19 +430,28 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
         }
         $slots = $punches && !isset($corrections[$day]) ? attendance_punch_slots($punches) : dtr_slots($times);
         [$regular, $overtime] = dtr_worked($slots);
+        $undertime = 0;
+        $kind = '';
         if (!$times) {
             foreach ($leaves as $l) if ($l['start_date'] <= $day && $l['end_date'] >= $day) $note = $l['leave_type'];
+            if ($note !== '') { $kind = 'leave'; $totals['daysOnLeave']++; }
+            if ($note === '' && $order !== null) { $note = $order['label']; $kind = $order['type']; $totals['daysOnOrder']++; }
             if ($note === '' && $weekend) $note = $d->format('l');
             if ($note === '' && isset($records[$day]) && $records[$day]['status'] === 'remote') $note = 'Remote work';
             $outside = $day < $employee['startDate'] || ($employee['endDate'] && $day > $employee['endDate']);
             if ($note === '' && !$weekend && $day < $today && !$outside) { $note = 'Absent'; $totals['absences']++; }
         } else {
             $totals['daysPresent']++;
+            // Undertime (CS Form 48): hours short of the required day, once the day has an arrival and a departure.
+            $arrived = $slots['amIn'] ?? $slots['pmIn'];
+            $left = $slots['otOut'] ?? $slots['pmOut'] ?? $slots['amOut'];
+            if (!$weekend && $arrived !== null && $left !== null && $left > $arrived) $undertime = max(0, $requiredMinutes - $regular);
         }
         $totals['regular'] += $regular;
         $totals['overtime'] += $overtime;
+        $totals['undertime'] += $undertime;
         $rows[] = ['day' => (int) $d->format('j'), 'date' => $day, 'weekend' => $weekend, 'slots' => $slots,
-            'total' => dtr_hm($regular + $overtime), 'note' => $note,
+            'total' => dtr_hm($regular + $overtime), 'note' => $note, 'kind' => $kind, 'undertime' => $undertime,
             'automatic' => !isset($corrections[$day]) && (bool) array_filter($punches, function ($punch) {
                 return strpos($punch['source'], 'auto:') === 0;
             })];
