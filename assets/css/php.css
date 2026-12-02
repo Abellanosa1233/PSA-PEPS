@@ -676,12 +676,13 @@
   padding-block: 24px;
 }
 .employee-dashboard .table-wrap { margin-inline: 16px; overflow-x: auto; }
-.employee-dashboard .data { table-layout: fixed; }
-.employee-dashboard .data :is(th, td) { padding: 10px 8px; vertical-align: middle; overflow-wrap: anywhere; }
-.employee-dashboard .data th:nth-child(1) { width: 31%; }
-.employee-dashboard .data th:nth-child(2) { width: 34%; }
-.employee-dashboard .data th:nth-child(3) { width: 14%; }
-.employee-dashboard .data th:nth-child(4) { width: 21%; }
+/* Fixed column widths for the Overview page's 4-column leave table only (other dashboard pages have wider tables). */
+.employee-overview .data { table-layout: fixed; }
+.employee-overview .data :is(th, td) { padding: 10px 8px; vertical-align: middle; overflow-wrap: anywhere; }
+.employee-overview .data th:nth-child(1) { width: 31%; }
+.employee-overview .data th:nth-child(2) { width: 34%; }
+.employee-overview .data th:nth-child(3) { width: 14%; }
+.employee-overview .data th:nth-child(4) { width: 21%; }
 .employee-dashboard .badge { background: var(--bg); color: var(--fg); }
 .employee-dashboard .self-today { display: flex; flex-direction: column; }
 .employee-dashboard .self-today .card-body {
