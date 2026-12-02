@@ -234,7 +234,7 @@ function message_unread_count(int $userId): int
 /* Initials in a circle, coloured from the name so each person keeps the same colour everywhere. */
 function message_avatar(string $name, string $class = ''): string
 {
-    $hue = hexdec(substr(md5(mb_strtolower(trim($name))), 0, 4)) % 360;
+    $hue = avatar_hue($name); // same colour as on Chat and the rest of the system
     return '<span class="msg-avatar' . ($class !== '' ? ' ' . h($class) : '') . '" style="--av-h:' . $hue . '" aria-hidden="true">' . h(initials($name) ?: '?') . '</span>';
 }
 

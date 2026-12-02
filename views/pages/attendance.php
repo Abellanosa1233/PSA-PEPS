@@ -132,7 +132,7 @@ $now = new DateTimeImmutable();
                     $minutes = $regular + $overtime;
                 ?>
                     <tr>
-                        <td><div class="who"><span class="avatar"><?= h(initials($name)) ?></span><span><strong><?= h($name) ?></strong><small><?= h($person['department']) ?></small></span></div></td>
+                        <td><div class="who"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['department']) ?></small></span></div></td>
                         <td>
                             <?php if ($onLeave): ?><?php status_badge('leave'); ?>
                             <?php else: ?><?= h($labels[$assigned[$person['id']] ?? $record['status']] ?? $labels['']) ?><?php endif; ?>

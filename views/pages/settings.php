@@ -56,7 +56,7 @@ function settings_view(array $state): void
     <?php card('Profile photo', 'settings-profile-photo'); ?>
     <div class="profile-photo-settings">
         <div class="profile-photo-preview">
-            <span class="avatar lg"><?php if (!empty($state['user']['avatarUrl'])): ?><img src="<?= h($state['user']['avatarUrl']) ?>" alt="Current profile photo"><?php else: ?><?= h(initials($state['user']['name'])) ?><?php endif; ?></span>
+            <?= person_avatar($state['user']['name'], 'lg', $state['user']['avatarUrl'] ?? null, 'Current profile photo') ?>
             <div><strong><?= h($state['user']['name']) ?></strong><small>Shown beside your name in the header.</small></div>
         </div>
         <?php post_form('profile.photo', [], false, 'multipart/form-data'); ?>

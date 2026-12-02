@@ -9,7 +9,7 @@ function employees_view(array $state): void
     if ($employee) {
         echo '<div class="employee-profile">';
         link_to('employees', 'Back to employees');
-        echo '<div class="employee-profile-heading"><div class="employee-profile-person"><span class="avatar lg">' . h(initials(employee_name($employee))) . '</span><div><h1>' . h(employee_name($employee)) . '</h1><p>' . h($employee['title'] . ' · ' . $employee['department']) . '</p></div></div>';
+        echo '<div class="employee-profile-heading"><div class="employee-profile-person">' . person_avatar(employee_name($employee), 'lg') . '<div><h1>' . h(employee_name($employee)) . '</h1><p>' . h($employee['title'] . ' · ' . $employee['department']) . '</p></div></div>';
         echo '<div class="employee-profile-heading-actions"><button class="btn primary" type="button" data-open-leave-history>View leave history</button>';
         if ($employee['status'] === 'Active') leave_form([$id => employee_name($employee)], true);
         echo '</div></div>';
@@ -186,7 +186,7 @@ function employees_view(array $state): void
                         $profile = page_url('employees', ['id' => $person['id']]);
                     ?>
                         <tr>
-                            <td><a class="who" href="<?= h($profile) ?>"><span class="avatar"><?= h(initials($name)) ?></span><span><strong><?= h($name) ?></strong><small><?= h($person['email']) ?></small></span></a></td>
+                            <td><a class="who" href="<?= h($profile) ?>"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['email']) ?></small></span></a></td>
                             <td><?= h($person['title']) ?></td>
                             <td><?= h($person['department']) ?></td>
                             <td><?= h($person['type']) ?></td>

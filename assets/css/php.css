@@ -972,6 +972,11 @@
 .settings-leave, .settings-actions { grid-column: 1 / -1; }
 .settings-actions { display: flex; justify-content: flex-end; }
 .settings-profile-photo .profile-photo-preview > .avatar { flex: 0 0 56px; }
+/* People without a profile photo: their initials on their own colour (same colours as Chat and Mail). */
+.avatar.is-colored { color: hsl(var(--av-h) 55% 30%); background: hsl(var(--av-h) 70% 89%); border-color: hsl(var(--av-h) 45% 80%); font-weight: 700; }
+:root[data-theme="dark"] .avatar.is-colored { color: hsl(var(--av-h) 80% 85%); background: hsl(var(--av-h) 35% 28%); border-color: hsl(var(--av-h) 35% 38%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .avatar.is-colored { color: hsl(var(--av-h) 80% 85%); background: hsl(var(--av-h) 35% 28%); border-color: hsl(var(--av-h) 35% 38%); } }
+.avatar.is-colored:has(img) { background: none; border-color: var(--line); }
 .settings-profile-photo .profile-photo-settings > .web-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

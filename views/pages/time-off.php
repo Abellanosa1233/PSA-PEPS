@@ -90,7 +90,7 @@ echo '</section>';
                     <?php if (!$list): ?><p class="muted">No approved leave.</p><?php endif; ?>
                     <?php foreach ($list as $request): $name = $employees[$request['empId']] ?? 'Former employee'; ?>
                         <a class="who" href="<?= h(page_url('employees', ['id' => $request['empId']])) ?>">
-                            <span class="avatar"><?= h(initials($name)) ?></span>
+                            <?= person_avatar($name) ?>
                             <span><strong><?= h($name) ?></strong><small><?= h($request['type'] . ' · ' . $request['start'] . ' – ' . $request['end']) ?></small></span>
                         </a>
                     <?php endforeach; ?>

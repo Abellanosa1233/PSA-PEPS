@@ -671,6 +671,22 @@ function get_form(string $page): void
     echo '<form method="get" action="' . h(page_url($page)) . '" class="web-fields">';
 }
 
+/* Each person's avatar colour (a hue, 0–359), worked out from their name the same way as Chat
+   (assets/js/messenger.js hue()), so someone has one colour everywhere until they upload a photo. */
+function avatar_hue(string $name): int
+{
+    $h = 0;
+    foreach (preg_split('//u', mb_strtolower($name), -1, PREG_SPLIT_NO_EMPTY) as $ch) $h = ($h * 31 + mb_ord($ch, 'UTF-8')) % 360;
+    return $h;
+}
+
+/* A round avatar: the profile photo if there is one, otherwise the initials on the person's colour. */
+function person_avatar(string $name, string $size = '', ?string $photo = null, string $alt = ''): string
+{
+    $inner = $photo ? '<img src="' . h($photo) . '" alt="' . h($alt) . '">' : h(initials($name) ?: '?');
+    return '<span class="avatar is-colored' . ($size !== '' ? ' ' . h($size) : '') . '" style="--av-h:' . avatar_hue($name) . '">' . $inner . '</span>';
+}
+
 function initials(string $name): string
 {
     $words = preg_split('/\s+/u', trim($name), 3) ?: [];
