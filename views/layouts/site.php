@@ -240,8 +240,8 @@
                         <div class="popover notification-popover" id="notification-popover">
                             <div class="notification-popover-head"><strong>Notifications</strong><?php if ($pendingCount): ?><span class="pill"><?= $pendingCount ?> pending</span><?php elseif ($myUpdates): ?><span class="pill"><?= count($myUpdates) ?> new</span><?php endif; ?></div>
                             <?php foreach ($myUpdates as $u): ?>
-                                <a class="notification-item" href="<?= h(page_url('my-time-off')) ?>">
-                                    <span class="avatar sm"><?= icon($u['ok'] ? 'check' : 'x', 14) ?></span>
+                                <a class="notification-item <?= $u['ok'] ? 'is-ok' : 'is-bad' ?>" href="<?= h(page_url('my-time-off')) ?>">
+                                    <span class="avatar sm notification-status"><?= icon($u['ok'] ? 'check' : 'x', 14) ?></span>
                                     <span><strong><?= h($u['title']) ?></strong><small><?= h($u['detail']) ?></small></span>
                                 </a>
                             <?php endforeach; ?>
@@ -252,8 +252,8 @@
                                     $label = $kind === 'leave' ? 'Requested ' . strtolower($item['type'])
                                         : ($kind === 'correction' ? 'Attendance correction' : employee_request_label($item['type']) . ' · ' . $item['purpose']);
                                 ?>
-                                    <a class="notification-item" href="<?= h($kind === 'correction' ? page_url('attendance') : page_url($reviewPage, $reviewQuery)) ?>">
-                                        <span class="avatar sm"><?= h(initials($name)) ?></span>
+                                    <a class="notification-item is-warn" href="<?= h($kind === 'correction' ? page_url('attendance') : page_url($reviewPage, $reviewQuery)) ?>">
+                                        <span class="avatar sm notification-status"><?= h(initials($name)) ?></span>
                                         <span><strong><?= h($name) ?></strong><small><?= h($label) ?> · <?= h($item['start']) ?></small></span>
                                     </a>
                                 <?php endforeach; ?>

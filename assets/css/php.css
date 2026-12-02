@@ -1086,6 +1086,12 @@
 .notification-item strong, .notification-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notification-item strong { font-size: 12px; }
 .notification-item small { margin-top: 2px; color: var(--fg-3); font-size: 11px; }
+/* Status colours, as on the badges: approved green, pending amber, declined red. */
+.notification-item.is-ok .notification-status { background: var(--ok-bg); color: var(--ok); }
+.notification-item.is-warn .notification-status { background: var(--warn-bg); color: var(--warn); }
+.notification-item.is-bad .notification-status { background: var(--bad-bg); color: var(--bad); }
+.notification-item.is-ok strong { color: var(--ok); }
+.notification-item.is-bad strong { color: var(--bad); }
 .notification-footer { display: block; margin-top: 4px; padding: 9px; border-top: 1px solid var(--line); color: var(--primary); font-size: 11.5px; font-weight: 600; text-align: center; }
 .notification-empty { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 26px 12px; color: var(--fg-3); text-align: center; }
 .notification-empty > .ic { color: var(--ok); }
