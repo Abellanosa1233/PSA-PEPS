@@ -158,7 +158,7 @@ function special_order_plain_text(string $value): string
 
 function special_order_fixed_footer(): string
 {
-    return "3rd Floor, Limketkai Module-2 BPO & Cyberpark Bldg., Rosario Crescent\nLimketkai Center, Brgy 31, Cagayan de Oro City\nContact Number: 09565766106\nEmail: misamisoriental@psa.gov.ph";
+    return "3rd Floor, Limketkai Module-2 BPO & Cyberpark Bldg., Rosario Crescent\nLimketkai Center, Brgy. 31, Cagayan de Oro City\nContact Number: 09565766106\nEmail: misamisoriental@psa.gov.ph";
 }
 
 /* Everything the SO document (print, HR editor) shows, from the SO's row and its participants.
@@ -427,7 +427,7 @@ function special_order_defaults(): array
     if (($saved['signatoryTitle'] ?? '') === 'Senior Statistical Specialist') $saved['signatoryTitle'] = 'Chief Statistical Specialist';
     if (($saved['signatoryDesignation'] ?? '') === 'In-Charge of Office, RSSO 10') $saved['signatoryDesignation'] = 'Provincial Statistical Office - Misamis Oriental';
     if (isset($saved['footer']) && strpos($saved['footer'], 'rsso10.psa.gov.ph') !== false) {
-        $saved['footer'] = "3rd Floor, Limketkai Module-2 BPO & Cyberpark Bldg., Rosario Crescent\nLimketkai Center, Brgy 31, Cagayan de Oro City\nContact Number: 09565766106\nEmail: misamisoriental@psa.gov.ph";
+        $saved['footer'] = "3rd Floor, Limketkai Module-2 BPO & Cyberpark Bldg., Rosario Crescent\nLimketkai Center, Brgy. 31, Cagayan de Oro City\nContact Number: 09565766106\nEmail: misamisoriental@psa.gov.ph";
     }
     // First-time values follow the marked Misamis Oriental PSO sample.
     $saved['footer'] = special_order_fixed_footer();
@@ -451,7 +451,7 @@ function special_order_meta(?string $json): array
     if (($meta['forLine'] ?? '') === 'FOR THE REGIONAL DIRECTOR') $meta['forLine'] = '';
     if (($meta['signatoryDesignation'] ?? '') === 'In-Charge of Office, RSSO 10') $meta['signatoryDesignation'] = 'Provincial Statistical Office - Misamis Oriental';
     if (isset($meta['footer']) && strpos($meta['footer'], 'rsso10.psa.gov.ph') !== false) {
-        $meta['footer'] = "3rd Floor, Limketkai Module-2 BPO & Cyberpark Bldg., Rosario Crescent\nLimketkai Center, Brgy 31, Cagayan de Oro City\nContact Number: 09565766106\nEmail: misamisoriental@psa.gov.ph";
+        $meta['footer'] = "3rd Floor, Limketkai Module-2 BPO & Cyberpark Bldg., Rosario Crescent\nLimketkai Center, Brgy. 31, Cagayan de Oro City\nContact Number: 09565766106\nEmail: misamisoriental@psa.gov.ph";
     }
     return array_merge([
         'refNo' => '', 'to' => '', 'toManual' => false, 'subject' => '', 'issueDate' => '', 'memoBody' => '', 'forLine' => '',
