@@ -977,6 +977,8 @@
 :root[data-theme="dark"] .avatar.is-colored { color: hsl(var(--av-h) 80% 85%); background: hsl(var(--av-h) 35% 28%); border-color: hsl(var(--av-h) 35% 38%); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .avatar.is-colored { color: hsl(var(--av-h) 80% 85%); background: hsl(var(--av-h) 35% 28%); border-color: hsl(var(--av-h) 35% 38%); } }
 .avatar.is-colored:has(img) { background: none; border-color: var(--line); }
+/* The account button's text rule (.user-btn span { display: block }) also caught the avatar and pushed its initials to the top-left. */
+.user-btn .avatar { display: grid; place-items: center; line-height: 1; }
 .settings-profile-photo .profile-photo-settings > .web-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
