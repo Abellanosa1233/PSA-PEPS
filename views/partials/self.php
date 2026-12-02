@@ -320,9 +320,12 @@ function self_leave_history_card(array $state, int $id): void
         return;
     }
     echo '<div class="table-wrap"><table class="data"><thead><tr><th>Leave type</th><th>Dates</th><th>Duration</th><th>Submitted</th><th>Status</th><th class="num"><span class="sr-only">Actions</span></th></tr></thead><tbody>';
+    $dialogs = '';
     foreach ($page['rows'] as $l) {
         [$label, $style] = self_leave_status($l, $today);
-        echo '<tr><td>' . h($l['type']) . ($l['reason'] !== '' ? '<span class="sub">' . h($l['reason']) . '</span>' : '') . '</td>'
+        $dialogs .= self_leave_details_dialog($l, $label, $style);
+        echo '<tr><td><button type="button" class="leave-row-open" data-leave-details="leave-details-' . (int) $l['id'] . '" aria-haspopup="dialog">' . h($l['type']) . '</button>'
+            . ($l['reason'] !== '' ? '<span class="sub">' . h($l['reason']) . '</span>' : '') . '</td>'
             . '<td class="tabular">' . h(self_date_range($l['start'], $l['end'])) . '</td>'
             . '<td>' . h(days_label($l['days'])) . ($l['dayLength'] !== 'full' ? '<span class="sub">' . ($l['dayLength'] === 'am' ? 'Morning' : 'Afternoon') . '</span>' : '') . '</td>'
             . '<td class="tabular">' . h((new DateTimeImmutable(substr($l['createdAt'], 0, 10)))->format('M j, Y')) . '</td>'
@@ -332,7 +335,46 @@ function self_leave_history_card(array $state, int $id): void
     }
     echo '</tbody></table></div>';
     pagination($page, 'my-time-off', $filter === '' ? [] : ['status' => $filter], 'requests', 'leavePage');
-    echo '</section>';
+    echo $dialogs;
+    // Clicking anywhere on a row (except its Cancel button) opens that request's details, as on Special Orders.
+    echo "<script>(function () {
+        var card = document.currentScript.closest('.self-leave-history');
+        if (!card) return;
+        card.addEventListener('click', function (event) {
+            if (event.target.closest('td.actions, dialog')) return;
+            var row = event.target.closest('tbody tr');
+            var trigger = row && row.querySelector('[data-leave-details]');
+            var dialog = trigger && document.getElementById(trigger.dataset.leaveDetails);
+            if (!dialog || typeof dialog.showModal !== 'function') return;
+            dialog.showModal();
+            dialog.addEventListener('close', function () { trigger.focus(); }, { once: true });
+        });
+    }());</script></section>";
+}
+
+/* The details of one leave request, shown in a modal when its row is clicked. */
+function self_leave_details_dialog(array $l, string $label, string $style): string
+{
+    $id = (int) $l['id'];
+    $fmt = function (?string $at): string { return $at ? (new DateTimeImmutable($at))->format('M j, Y · g:i A') : ''; };
+    $fact = function (string $title, string $html, bool $wide = false): string {
+        return '<span' . ($wide ? ' class="leave-fact-wide"' : '') . '><strong>' . h($title) . '</strong><span>' . $html . '</span></span>';
+    };
+    $duration = h(days_label($l['days'])) . ($l['dayLength'] !== 'full' ? ' · ' . ($l['dayLength'] === 'am' ? 'Morning' : 'Afternoon') . ' only' : '');
+    $facts = $fact('Leave type', h($l['type']))
+        . $fact('Status', '<span class="badge ' . h($style) . '">' . h($label) . '</span>')
+        . $fact('Dates', h(self_date_range($l['start'], $l['end'])))
+        . $fact('Duration', $duration)
+        . $fact('Submitted', h((new DateTimeImmutable(substr($l['createdAt'], 0, 10)))->format('M j, Y'))); // stored as a date only
+    if ($l['decidedAt'] && $l['status'] !== 'pending') $facts .= $fact($l['status'] === 'rejected' ? 'Declined on' : 'Approved on', h($fmt($l['decidedAt'])));
+    elseif ($l['status'] === 'pending') $facts .= $fact('Waiting for', 'A decision from HR or your supervisor');
+    $facts .= $fact('Reason', $l['reason'] !== '' ? nl2br(h($l['reason'])) : '<span class="muted">No reason given</span>', true);
+    if ($l['hasAttachment']) $facts .= $fact('Supporting document', '<a href="' . h(page_url('leave-file', ['id' => $id])) . '" target="_blank" rel="noopener">Open attachment</a>', true);
+    return '<dialog class="modal sign-out-dialog wide leave-details" id="leave-details-' . $id . '" aria-labelledby="leave-details-title-' . $id . '">'
+        . '<div class="modal-head"><h2 id="leave-details-title-' . $id . '">Leave request</h2></div>'
+        . '<div class="modal-body"><div class="leave-request-facts">' . $facts . '</div></div>'
+        . '<div class="modal-foot"><form method="dialog"><button class="btn" autofocus>Close</button></form></div>'
+        . '</dialog>';
 }
 
 /* Entitlement − taken − approved upcoming = remaining, per leave type, for this year. */

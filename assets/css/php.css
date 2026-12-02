@@ -2427,6 +2427,24 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
 .so-stage-label { color: var(--fg-3); font-size: 11.5px; font-weight: 600; }
 #so-requests-dashboard tbody tr:has([data-so-details]) { cursor: pointer; }
 #so-requests-dashboard tbody tr:has([data-so-details]):hover td { background: var(--surface-2); }
+/* Leave request history (My time off): rows open a details modal laid out like a Special Order's. */
+.self-leave-history tbody tr:has([data-leave-details]) { cursor: pointer; }
+.self-leave-history tbody tr:has([data-leave-details]):hover td { background: var(--surface-2); }
+.leave-row-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.leave-row-open:hover, .leave-row-open:focus-visible { color: var(--primary); text-decoration: underline; }
+.leave-request-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.leave-request-facts > span {
+  display: grid; align-content: start; gap: 5px; min-width: 0; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); color: var(--fg); overflow-wrap: anywhere;
+}
+.leave-request-facts > .leave-fact-wide { grid-column: 1 / -1; }
+.leave-request-facts > span > strong { color: var(--fg-3); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+.leave-request-facts > span > span { min-width: 0; color: var(--fg); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.leave-request-facts .badge { justify-self: start; }
+@media (max-width: 560px) {
+  .leave-request-facts { grid-template-columns: minmax(0, 1fr); }
+  .leave-request-facts > .leave-fact-wide { grid-column: auto; }
+}
 #so-requests-dashboard .so-request-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
