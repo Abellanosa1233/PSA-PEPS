@@ -71,9 +71,9 @@
 .so-sheet table.participants { border-collapse: collapse; width: 100%; font-size: 10pt; line-height: 11.5pt; table-layout: fixed; }
 .so-sheet table.participants col.c1 { width: 18.5%; } .so-sheet table.participants col.c2 { width: 19.8%; } .so-sheet table.participants col.c3 { width: 20.8%; }
 .so-sheet table.participants col.c4 { width: 24.9%; } .so-sheet table.participants col.c5 { width: 16%; }
-.so-sheet table.participants th, .so-sheet table.participants td { border: .8pt solid #111; padding: 1.5pt 3pt; text-align: left; vertical-align: top; }
+.so-sheet table.participants th, .so-sheet table.participants td { border: .8pt solid #111; padding: 1.5pt 3pt; text-align: left; vertical-align: middle; }
 .so-sheet table.participants th { font-weight: 700; }
-.so-sheet table.participants td.c { text-align: center; }
+.so-sheet table.participants td.c { text-align: center; } /* every cell is centred top-to-bottom, so a row with a wrapped office line stays level */
 .so-sheet table.participants td.mid { text-align: center; vertical-align: middle; }
 .so-sheet table.participants thead { display: table-header-group; } /* repeat the header on every printed page */
 .so-sheet table.participants tr { page-break-inside: avoid; }
