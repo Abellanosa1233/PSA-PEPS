@@ -192,7 +192,8 @@ function so_pages(array $doc, bool $edit = false, array $employees = [], bool $e
         <div class="stack second">
             <div class="check"><?= so_box($edit, 'terminal', (bool) $m['terminal']) ?><span>Terminal Fees</span></div>
             <div class="check"><?= so_box($edit, 'fuel', (bool) $m['fuel']) ?><span>Fuel Expenses</span></div>
-            <div class="check"><?= $edit ? '<span class="box"></span>' : so_box(false, 'others', $m['others'] !== '') ?><span>Others, specify<?= $edit || $m['others'] !== '' ? ': ' : '' ?><?= $t('others', $m['others'], 'span', '', 'specify') ?></span></div>
+            <?php $othersOn = isset($m['othersOn']) ? (bool) $m['othersOn'] : $m['others'] !== ''; /* SOs saved before the box was clickable: ticked when "specify" was filled in. */ ?>
+            <div class="check"><?= so_box($edit, 'othersOn', $othersOn) ?><span>Others, specify<?= $edit || $m['others'] !== '' ? ': ' : '' ?><?= $t('others', $m['others'], 'span', '', 'specify') ?></span></div>
         </div>
         <p class="para consider">For your consideration.</p>
         <div class="prepared">

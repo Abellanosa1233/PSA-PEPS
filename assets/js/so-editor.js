@@ -125,11 +125,23 @@
       });
     });
 
+    // Ticking "Others" puts the cursor in "specify" so the expense can be named.
+    form.addEventListener('change', function (event) {
+      if (event.target.name !== 'othersOn' || !event.target.checked) return;
+      var specify = form.querySelector('.so-edit[data-name="others"]');
+      if (specify && !specify.textContent.trim()) specify.focus();
+    });
+
     // The RTA's FOR block mirrors the signatory on page 1.
     form.addEventListener('input', function (event) {
       var field = event.target.closest && event.target.closest('.so-edit[data-name]');
       if (!field) return;
       form.querySelectorAll('[data-mirror="' + field.dataset.name + '"]').forEach(function (copy) { copy.textContent = field.textContent.trim(); });
+      // Typing what the other expense is ticks "Others".
+      if (field.dataset.name === 'others' && field.textContent.trim()) {
+        var othersBox = form.querySelector('input[name="othersOn"]');
+        if (othersBox) othersBox.checked = true;
+      }
       if (field.dataset.name === 'to') {
         field.dataset.autoRecipient = '0';
         var manual = form.querySelector('input[name="toManual"]');
@@ -212,7 +224,7 @@
         form.appendChild(input);
       }
       if (form.hasAttribute('data-so-requester')) {
-        ['allowances', 'meals', 'incidental', 'lodging', 'expenses', 'terminal', 'fuel'].forEach(function (name) {
+        ['allowances', 'meals', 'incidental', 'lodging', 'expenses', 'terminal', 'fuel', 'othersOn'].forEach(function (name) {
           if (!form.querySelector('input[name="' + name + '"]:checked')) add(name, '0');
         });
       }
