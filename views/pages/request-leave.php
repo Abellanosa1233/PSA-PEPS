@@ -36,17 +36,20 @@ $available = max(0, $allowance - $approved);
 $after = $available - $requested;
 $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(number_format($n, 1), '0'), '.'); };
 ?>
-<div class="page-head">
-    <div><h1>Request leave</h1><p>Take time for what matters. Send your request to HR.</p></div>
-    <div class="actions"><a class="btn" href="<?= h(page_url('my-time-off')) ?>"><?= icon('arrowLeft', 15) ?> My time off</a></div>
+<div class="page-head request-leave-page-head">
+    <div class="request-leave-heading">
+        <a class="btn request-back" href="<?= h(page_url('my-time-off')) ?>" title="Back to My time off" aria-label="Back to My time off"><?= icon('arrowLeft', 18) ?></a>
+        <div><h1>Request leave</h1><p>Take time for what matters. Send your request to HR.</p></div>
+    </div>
 </div>
 <div class="grid cols-main request-leave">
     <section class="card">
         <div class="card-head"><div><h3>Leave details</h3><p>Fields marked * are required.</p></div></div>
         <div class="card-body">
             <?php post_form('leave.create', ['empId' => $me], false, 'multipart/form-data'); ?>
-            <?php choice('type', 'Leave type *', options(LEAVE_TYPES), $type); ?>
-            <div class="form-grid">
+            <div class="request-leave-form-grid">
+                <?php choice('type', 'Leave type *', options(LEAVE_TYPES), $type); ?>
+                <?php choice('dayLength', 'Day length *', ['full' => 'Full day', 'am' => 'Half day — morning', 'pm' => 'Half day — afternoon'], $dayLength); ?>
                 <?php field('start', 'Start date *', $start, 'date'); ?>
                 <?php field('end', 'End date *', $end, 'date'); ?>
             </div>
@@ -56,9 +59,8 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
                 <?php else: ?>
                     <strong><?= h($requested == 0.5 ? '½ working day' : $num($requested) . ' working day' . ($requested == 1 ? '' : 's')) ?></strong>
                 <?php endif; ?>
-                <span>Weekends are excluded. Changed the dates or day length? Select <em>Check days &amp; balance</em>.</span>
+                <span>Weekends are excluded.</span>
             </div>
-            <?php choice('dayLength', 'Day length *', ['full' => 'Full day', 'am' => 'Half day — morning', 'pm' => 'Half day — afternoon'], $dayLength); ?>
             <div class="field">
                 <label for="leave-reason">Reason *</label>
                 <textarea class="input" id="leave-reason" name="reason" rows="4" maxlength="255" required><?= h($reason) ?></textarea>

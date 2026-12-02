@@ -610,7 +610,13 @@ function act_attendance_clock(array $in): array
         $record = q('SELECT TIME_FORMAT(time_in, "%H:%i") AS `in`, TIME_FORMAT(time_out, "%H:%i") AS `out`
                      FROM attendance WHERE work_date = ? AND emp_id = ? FOR UPDATE', [$day, $id])->fetch() ?: [];
         $slots = attendance_day_slots($id, $day, $record);
-        $window = attendance_clock_windows($slots, attendance_day_is_automatic($id, $day))[$action] ?? null;
+        $settings = settings();
+        $window = attendance_clock_windows(
+            $slots,
+            attendance_day_is_automatic($id, $day),
+            $settings['workStart'] ?? '08:00',
+            $settings['workEnd'] ?? '17:00'
+        )[$action] ?? null;
         if ($window === null || $now < $window[0] || $now >= $window[1]) {
             fail('This clock action is unavailable right now. Refresh the page to see your available action.', 409);
         }

@@ -283,7 +283,12 @@
                 web_message($hasEmployeeModal && !empty($formError['employeeModal']) ? '' : $error, '');
                 ?>
                 <?php if (!empty($user['mustChangePassword']) && $page !== 'preferences'): ?>
-                    <div class="temp-password-banner" role="status"><?= icon('settings', 16) ?><span><?= $isAdmin ? 'You’re signed in with the default administrator password. Choose your own now to keep the system secure.' : 'You’re signed in with a temporary password from HR. Please choose your own.' ?></span><a class="btn sm primary" href="<?= h(page_url('preferences')) ?>">Change password</a></div>
+                    <div class="temp-password-banner" role="status" id="password-reminder">
+                        <?= icon('settings', 16) ?>
+                        <span><?= $isAdmin ? 'Security reminder: replace the default administrator password.' : 'Security reminder: update your temporary password.' ?></span>
+                        <a class="btn sm primary" href="<?= h(page_url('preferences')) ?>">Update password</a>
+                        <button class="temp-password-dismiss" type="button" data-dismiss-password-reminder aria-label="Dismiss password reminder"><?= icon('x', 15) ?></button>
+                    </div>
                 <?php endif; ?>
                 <?php if ($state) require __DIR__ . '/../pages/' . ($page === 'preferences' ? 'settings' : ($page === 'overview' && !$isAdmin ? 'my-overview' : $page)) . '.php'; ?>
                 <?php if ($hasEmployeeModal) add_employee_modal($state, $page, $formError); ?>
@@ -308,6 +313,15 @@
         (function () {
             var wrap = document.querySelector('.web-notifications-wrap');
             var bell = document.getElementById('notification-bell');
+            var passwordReminder = document.getElementById('password-reminder');
+            var dismissPasswordReminder = document.querySelector('[data-dismiss-password-reminder]');
+            if (passwordReminder && dismissPasswordReminder) {
+                try { if (localStorage.getItem('passwordReminderDismissed') === '1') passwordReminder.hidden = true; } catch (error) {}
+                dismissPasswordReminder.addEventListener('click', function () {
+                    passwordReminder.hidden = true;
+                    try { localStorage.setItem('passwordReminderDismissed', '1'); } catch (error) {}
+                });
+            }
             if (!wrap || !bell) return;
             wrap.addEventListener('toggle', function () { bell.setAttribute('aria-expanded', wrap.open ? 'true' : 'false'); });
             document.addEventListener('click', function (event) { if (wrap.open && !wrap.contains(event.target)) wrap.open = false; });

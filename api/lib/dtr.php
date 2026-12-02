@@ -286,28 +286,35 @@ function sync_assignment_attendance(): void
     }
 }
 
-function attendance_clock_windows(array $slots, bool $automatic = false): array
+function attendance_clock_windows(array $slots, bool $automatic = false, string $workStart = '08:00', string $workEnd = '17:00'): array
 {
     $windows = [];
     $nextMinute = static function (string $time): string {
         return str_pad(dtr_hm(dtr_minutes($time) + 1), 5, '0', STR_PAD_LEFT);
     };
+    $lateAfter = static function (string $time): string {
+        return str_pad(dtr_hm(dtr_minutes($time) + 1), 5, '0', STR_PAD_LEFT);
+    };
+    $amLate = $workStart < '12:00' ? $lateAfter($workStart) : null;
+    $pmStart = max('13:00', $workStart);
+    $pmLate = $workEnd > '13:00' ? $lateAfter($pmStart) : null;
     if (!$slots['amIn'] && !$slots['pmIn'] && !$slots['pmOut']) {
-        $windows['amIn'] = ['00:00', '12:01', ATTENDANCE_AM_LATE, 'Clock in'];
+        $windows['amIn'] = ['00:00', '12:01', $amLate, 'Clock in'];
     }
     if ($slots['amIn'] && !$slots['amOut'] && !$slots['pmIn'] && !$slots['pmOut']) {
         $windows['amUndertime'] = [$nextMinute($slots['amIn']), '12:01', null, 'Clock out for undertime'];
         $windows['amOut'] = ['12:01', '13:00', null, 'Clock out for lunch'];
     }
     if (!$slots['pmIn'] && !$slots['pmOut']) {
-        $windows['pmIn'] = ['13:00', '17:01', ATTENDANCE_PM_LATE, 'Clock in'];
+        $windows['pmIn'] = [$pmStart, $nextMinute($workEnd), $pmLate, 'Clock in'];
     }
     if (($slots['pmIn'] || ($slots['amIn'] && !$slots['amOut'])) && !$slots['pmOut']) {
-        $windows['pmUndertime'] = [max('13:00', $nextMinute($slots['pmIn'] ?? $slots['amIn'])), '17:01', null, 'Clock out for undertime'];
-        $windows['pmOut'] = ['17:01', '24:00', null, 'Clock out'];
+        $pmUndertimeFrom = max($pmStart, $nextMinute($slots['pmIn'] ?? $slots['amIn']));
+        $windows['pmUndertime'] = [$pmUndertimeFrom, $nextMinute($workEnd), null, 'Clock out for undertime'];
+        $windows['pmOut'] = [$nextMinute($workEnd), '24:00', null, 'Clock out'];
     }
     if ($slots['pmOut'] && !$slots['otIn'] && !$slots['otOut']) {
-        $windows['otIn'] = [max('17:01', $nextMinute($slots['pmOut'])), '24:00', null, 'Overtime clock in'];
+        $windows['otIn'] = [max($nextMinute($workEnd), $nextMinute($slots['pmOut'])), '24:00', null, 'Overtime clock in'];
     }
     if ($slots['otIn'] && !$slots['otOut']) {
         $windows['otOut'] = [$nextMinute($slots['otIn']), '24:00', null, 'Overtime clock out'];

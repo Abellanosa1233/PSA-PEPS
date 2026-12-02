@@ -38,7 +38,7 @@ function self_leave_cards(array $state, int $id): void
             . '<div class="kpi-foot"><span>of ' . $allowance . ' day' . ($allowance === 1 ? '' : 's') . ' for ' . h($year) . '</span></div>'
             . '<div class="meter" role="img" aria-label="' . $left . ' of ' . $allowance . ' days left"><span style="width:' . $pct . '%"></span></div></section>';
     }
-    echo '</div><p class="muted self-leave-note">' . h($year) . ' allowance · Remaining = entitlement − taken − approved upcoming leave. Pending requests are not deducted until approved.</p>';
+    echo '</div><p class="muted self-leave-note"><strong>' . h($year) . ' leave allowance.</strong> Remaining days = entitlement − approved leave. Pending requests are not deducted.</p>';
 }
 
 function self_leave_requests_card(array $state, int $id, int $limit = 4): void
@@ -76,9 +76,6 @@ function self_today_attendance_card(array $state, int $id, bool $withClock = tru
     $in = $record['in'] ?? '';
     $out = $record['out'] ?? '';
     $slots = $withClock && !$onLeave ? attendance_day_slots($id, $today, $record) : null;
-    if ($slots !== null && $slots['pmIn'] === null && $out === '') {
-        $out = $slots['amOut'] ?? '';
-    }
     [$state1, $style] = $onLeave ? ['On leave', 'warn'] : ($out ? ['Clocked out', 'plain'] : ($in ? ['Clocked in', 'ok'] : ['Not clocked in', 'plain']));
     if (!empty($slots['otIn']) && empty($slots['otOut'])) {
         [$state1, $style] = ['Working overtime', 'ok'];
@@ -86,7 +83,7 @@ function self_today_attendance_card(array $state, int $id, bool $withClock = tru
     $fmt = function (string $hm) { return $hm === '' ? '' : (new DateTimeImmutable('2000-01-01 ' . $hm))->format('g:i A'); };
     $start = $state['settings']['workStart'] ?? '08:00';
     $end = $state['settings']['workEnd'] ?? '17:00';
-    $where = ['office' => 'In office', 'remote' => 'Remote', 'away' => 'Away'][$record['status'] ?? ''] ?? '—';
+    $where = ['office' => 'In office', 'remote' => 'Remote', 'away' => 'Away'][$record['status'] ?? ''] ?? 'Not set';
     echo '<section class="card self-today"><div class="card-head"><h3>Today’s attendance</h3><span class="badge ' . $style . '">' . $state1 . '</span></div><div class="card-body">';
     echo '<div class="self-today-time">' . h($in ? $fmt($in) : '—') . '</div><p class="muted">' . h((new DateTimeImmutable($today))->format('l, M j, Y')) . ($in ? ' · time in' : '') . ($out ? ' · out at ' . h($fmt($out)) : '') . '</p>';
     echo '<dl class="self-today-facts"><dt>Schedule</dt><dd>' . h($fmt($start) . ' – ' . $fmt($end)) . '</dd><dt>Work location</dt><dd>' . h($onLeave ? 'On leave' : $where) . '</dd></dl>';
@@ -133,7 +130,13 @@ function self_company_updates_card(array $state): void
 
 function self_clock_actions(int $id, array $slots, bool $automatic): void
 {
-    $windows = attendance_clock_windows($slots, $automatic);
+    $settings = settings();
+    $windows = attendance_clock_windows(
+        $slots,
+        $automatic,
+        $settings['workStart'] ?? '08:00',
+        $settings['workEnd'] ?? '17:00'
+    );
     if (!$windows) return;
     $clock = new DateTimeImmutable();
     $now = $clock->format('H:i');
@@ -306,7 +309,7 @@ function self_leave_history_card(array $state, int $id): void
     usort($mine, function ($a, $b) { return strcmp($b['start'], $a['start']) ?: $b['id'] <=> $a['id']; });
     $page = paginate($mine, 'leavePage');
 
-    echo '<section class="card"><div class="card-head"><h3>Leave request history</h3>';
+    echo '<section class="card self-leave-history"><div class="card-head"><h3>Leave request history</h3>';
     echo '<form method="get" action="' . h(page_url('my-time-off')) . '" class="toolbar self-filter">'
         . '<select class="input sm" name="status" aria-label="Filter by status">';
     foreach ($filters as $value => $label) echo '<option value="' . h($value) . '"' . ($value === $filter ? ' selected' : '') . '>' . h($label) . '</option>';
@@ -342,7 +345,7 @@ function self_leave_breakdown_card(array $state, int $id): void
         if ($l['end'] < $today) $taken[$l['type']] = ($taken[$l['type']] ?? 0) + $l['days'];
         else $upcoming[$l['type']] = ($upcoming[$l['type']] ?? 0) + $l['days'];
     }
-    echo '<section class="card"><div class="card-head"><h3>Your leave breakdown</h3><span class="pill">' . h($year) . '</span></div>';
+    echo '<section class="card self-leave-breakdown"><div class="card-head"><h3>Your leave breakdown</h3><span class="pill">' . h($year) . '</span></div>';
     echo '<div class="table-wrap"><table class="data"><thead><tr><th>Leave type</th><th class="num">Entitlement</th><th class="num">Taken</th><th class="num">Approved</th><th class="num">Remaining</th></tr></thead><tbody>';
     foreach (['Annual leave', 'Sick leave', 'Personal leave'] as $type) {
         $entitlement = (int) ($state['settings']['allowances'][$type] ?? 0);
