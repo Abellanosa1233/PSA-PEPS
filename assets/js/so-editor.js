@@ -101,6 +101,27 @@
       if (block) block.style.lineHeight = spacingPicker.value;
       else lastEditor.style.lineHeight = spacingPicker.value;
     });
+    // Font size: the browser can only mark text with <font size="1–7">, so mark it with 7 and
+    // swap each of those for a span with the chosen point size.
+    var sizePicker = form.querySelector('[data-so-font-size]');
+    if (sizePicker) sizePicker.addEventListener('change', function () {
+      var size = sizePicker.value;
+      if (!size || !lastEditor) return;
+      restoreEditorSelection();
+      document.execCommand('styleWithCSS', false, false);
+      document.execCommand('fontSize', false, '7');
+      lastEditor.querySelectorAll('font[size="7"]').forEach(function (font) {
+        var span = document.createElement('span');
+        span.style.fontSize = size + 'pt';
+        if (font.getAttribute('color')) span.style.color = font.getAttribute('color');
+        while (font.firstChild) span.appendChild(font.firstChild);
+        font.replaceWith(span);
+        // A smaller size picked inside a bigger one must win.
+        span.querySelectorAll('[style*="font-size"]').forEach(function (inner) { inner.style.fontSize = ''; if (!inner.getAttribute('style')) inner.removeAttribute('style'); });
+      });
+      sizePicker.value = '';
+      lastEditor.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     var imageInput = form.querySelector('[data-so-image]');
     if (imageInput) imageInput.addEventListener('change', function () {
       var file = imageInput.files && imageInput.files[0];

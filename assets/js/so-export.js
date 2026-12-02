@@ -13,6 +13,7 @@
     if (style.italic) p += '<w:i/>';
     if (style.underline) p += '<w:u w:val="single"/>';
     if (style.color) p += '<w:color w:val="' + style.color + '"/>';
+    if (style.size) p += '<w:sz w:val="' + style.size + '"/><w:szCs w:val="' + style.size + '"/>';
     if (style.highlight) p += '<w:shd w:val="clear" w:color="auto" w:fill="' + style.highlight + '"/>';
     if (style.href) p += '<w:u w:val="single"/><w:color w:val="0563C1"/>';
     return p ? '<w:rPr>' + p + '</w:rPr>' : '';
@@ -51,6 +52,8 @@
     var highlight = hexColor(node.style && node.style.backgroundColor);
     if (color) next.color = color;
     if (highlight) next.highlight = highlight;
+    var points = node.style && /^(\d+(?:\.\d+)?)pt$/.exec(node.style.fontSize || '');
+    if (points) next.size = Math.round(parseFloat(points[1]) * 2); // Word sizes are in half-points
     return Array.prototype.map.call(node.childNodes, function (child) { return inline(child, next); }).join('');
   }
   function paragraph(node, options) {

@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+/* Font sizes the SO editor offers (and the only ones kept when the document is saved). */
+const SO_FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24];
+
 /* Special Orders (SO / RTA), from request to the employee's inbox:
      1. The employee requests an SO (My workspace → Special Orders).
      2. The secretary (an HR administrator account) generates the SO/RTA document and prints
@@ -126,6 +129,7 @@ function special_order_sanitize_rich_html(string $html): string
                     && (preg_match('/^#[0-9a-f]{6}$/', $value) || preg_match('/^rgb\(\s*(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\s*,\s*(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\s*,\s*(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\s*\)$/', $value))) $styles[$property] = $value;
                 if ($property === 'text-align' && in_array($value, ['left', 'center', 'right', 'justify'], true)) $styles[$property] = $value;
                 if ($property === 'line-height' && in_array($value, ['1', '1.15', '1.5', '2'], true)) $styles[$property] = $value;
+                if ($property === 'font-size' && preg_match('/^(\d{1,2})pt$/', $value, $pt) && in_array((int) $pt[1], SO_FONT_SIZES, true)) $styles[$property] = $value;
             }
         }
         if ($tag === 'font' && preg_match('/\bcolor\s*=\s*(["\']?)(#[0-9a-f]{6})\1/i', $match[2], $color)) $attrs .= ' color="' . h($color[2]) . '"';

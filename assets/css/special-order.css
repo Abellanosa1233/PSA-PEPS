@@ -103,6 +103,8 @@
 .so-format-toolbar .so-color-control input { width: 9px; height: 9px; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .so-format-toolbar .so-color-control input::-webkit-color-swatch-wrapper { padding: 0; }
 .so-format-toolbar .so-color-control input::-webkit-color-swatch { border: 0; }
+.so-format-toolbar .so-tool-icon { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.so-format-toolbar .so-tool-icon svg { flex: none; }
 .so-sheet span.so-edit, .so-sheet b > .so-edit { display: inline; }
 .so-sheet .lh-office.so-edit { display: block; }
 .so-sheet .so-body-edit { display: block; white-space: pre-wrap; text-align: justify; margin-bottom: 12.7pt; }

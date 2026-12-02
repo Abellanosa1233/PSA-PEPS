@@ -19,6 +19,7 @@ function so_document_assets(bool $edit = false): void
 
 function so_format_toolbar(): void
 {
+    if (!function_exists('icon')) require_once __DIR__ . '/icons.php';
     echo '<div class="so-format-toolbar" role="toolbar" aria-label="Text formatting">'
         . '<span class="so-tool-group" role="group" aria-label="History">'
         . '<button type="button" data-so-action="undo" aria-label="Undo" title="Undo">↶</button>'
@@ -35,6 +36,8 @@ function so_format_toolbar(): void
         . '<button type="button" data-so-action="image" aria-label="Insert image" title="Insert image">▧</button></span>'
         . '<span class="so-tool-group" role="group" aria-label="Paragraph and lists">'
         . '<select data-so-align aria-label="Text alignment" title="Text alignment"><option value="justifyLeft">Align left</option><option value="justifyCenter">Center</option><option value="justifyRight">Align right</option><option value="justifyFull">Justify</option></select>'
+        . '<select data-so-font-size aria-label="Font size" title="Font size"><option value="">Size</option>'
+        . implode('', array_map(function ($pt) { return '<option value="' . $pt . '">' . $pt . ' pt</option>'; }, SO_FONT_SIZES)) . '</select>'
         . '<select data-so-line-height aria-label="Line spacing" title="Line spacing"><option value="1">1.0</option><option value="1.15" selected>1.15</option><option value="1.5">1.5</option><option value="2">2.0</option></select>'
         . '<button type="button" data-so-action="insertLineBreak" aria-label="Insert line break" title="Insert line break">↵</button>'
         . '<button type="button" data-so-action="insertParagraph" aria-label="Start a new paragraph" title="Start a new paragraph">¶</button>'
@@ -46,7 +49,7 @@ function so_format_toolbar(): void
         . '<span class="so-tool-group" role="group" aria-label="Export and print">'
         . '<button type="button" data-so-export-pdf aria-label="Download as PDF" title="Download the current document as a PDF">PDF</button>'
         . '<button type="button" data-so-export-docx aria-label="Download Word document" title="Download Word document">DOCX</button>'
-        . '<button type="button" data-so-print aria-label="Print preview" title="Print preview">▤</button></span>'
+        . '<button type="button" data-so-print aria-label="Print preview" title="Print preview" class="so-tool-icon">' . icon('printer', 16) . '<span>Print</span></button></span>'
         . '<input type="file" accept="image/png,image/jpeg,image/webp" data-so-image hidden>'
         . '</div>';
 }
