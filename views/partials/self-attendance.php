@@ -101,7 +101,7 @@ function self_attendance_log(array $state, int $id): void
     echo '<form method="get" action="' . h(page_url('my-attendance')) . '" class="toolbar self-filter"><select class="input sm" name="week" aria-label="Week">';
     foreach ($weeks as $value => $label) echo '<option value="' . h($value) . '"' . ($value === $week ? ' selected' : '') . '>' . h($label) . '</option>';
     echo '</select><button class="btn sm" type="submit">Show</button></form></div>';
-    echo '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Morning</th><th>Afternoon</th><th>Overtime</th><th>Total hours</th><th>Status</th></tr></thead><tbody>';
+    echo '<div class="table-wrap"><table class="data"><thead><tr><th scope="col">Date</th><th scope="col">Punches</th><th scope="col">Total hours</th><th scope="col">Status</th></tr></thead><tbody>';
     $shown = 0;
     foreach (array_reverse($card['rows']) as $row) {
         if ($row['date'] > $state['today']) continue;
@@ -127,13 +127,13 @@ function self_attendance_log(array $state, int $id): void
             $status = 'Absent';
         }
 
-        echo '<tr><td class="self-log-date">' . h((new DateTimeImmutable($row['date']))->format('D, M j')) . '</td>';
-        foreach ([['amIn', 'amOut'], ['pmIn', 'pmOut'], ['otIn', 'otOut']] as [$inSlot, $outSlot]) {
+        echo '<tr><td class="self-log-date">' . h((new DateTimeImmutable($row['date']))->format('D, M j')) . '</td><td class="self-log-punches"><div class="self-punch-groups">';
+        foreach ([['amIn', 'amOut', 'Morning'], ['pmIn', 'pmOut', 'Afternoon'], ['otIn', 'otOut', 'Overtime']] as [$inSlot, $outSlot, $label]) {
             $in = $slots[$inSlot];
             $out = $slots[$outSlot];
             $late = isset($lateFrom[$inSlot]) && $in !== null && $in >= $lateFrom[$inSlot];
             if ($late) $status = 'Late';
-            echo '<td><div class="self-time-pair"><span><small>In</small>';
+            echo '<div class="self-punch-group"><strong>' . h($label) . '</strong><div class="self-time-pair"><span><small>In</small>';
             echo $in !== null
                 ? '<time class="tabular' . ($late ? ' attendance-log-late' : '') . '" datetime="' . h($in) . '">' . h(self_clock12($in)) . '</time>'
                 : '<span class="muted">—</span>';
@@ -142,15 +142,16 @@ function self_attendance_log(array $state, int $id): void
                 ? '<time class="tabular" datetime="' . h($out) . '">' . h(self_clock12($out)) . '</time>'
                 : '<span class="muted">—</span>';
             echo '</span>';
-            if ($inSlot === 'otIn') echo '<small class="self-overtime-hours">Duration ' . h($overtimeLabel) . '</small>';
-            echo '</div></td>';
+            if ($inSlot === 'otIn' && $overtime !== null) echo '<small class="self-overtime-hours">Duration ' . h($overtimeLabel) . '</small>';
+            echo '</div></div>';
         }
+        echo '</div></td>';
         if (!empty($row['automatic'])) $status = 'Automatic';
         $style = ['On time' => 'ok', 'Late' => 'warn', 'Absent' => 'bad', 'On leave' => 'plain', 'Automatic' => 'ok'][$status] ?? 'plain';
         echo '<td class="tabular self-total-hours">' . h($total) . '</td>'
             . '<td>' . ($status !== '' ? '<span class="badge ' . $style . '">' . h($status) . '</span>' : '<span class="muted">—</span>') . '</td></tr>';
     }
-    if (!$shown) echo '<tr><td colspan="6">No workdays yet in this week.</td></tr>';
+    if (!$shown) echo '<tr><td colspan="4">No workdays yet in this week.</td></tr>';
     echo '</tbody></table></div></section>';
 }
 

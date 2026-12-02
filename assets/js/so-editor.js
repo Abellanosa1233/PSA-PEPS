@@ -27,6 +27,23 @@
 
   document.querySelectorAll('form[data-so-editor]').forEach(function (form) {
     var lastEditor = null;
+    if (form.hasAttribute('data-so-requester')) {
+      var detailsDialog = form.querySelector('#so-request-details-dialog');
+      var openDetails = form.querySelector('[data-open-so-request-details]');
+      var closeDetails = form.querySelectorAll('[data-close-so-request-details]');
+      if (detailsDialog && openDetails) {
+        openDetails.addEventListener('click', function () {
+          if (!detailsDialog.open) detailsDialog.showModal();
+        });
+        Array.prototype.forEach.call(closeDetails, function (button) {
+          button.addEventListener('click', function () { detailsDialog.close(); });
+        });
+        form.addEventListener('invalid', function (event) {
+          if (detailsDialog.contains(event.target) && !detailsDialog.open) detailsDialog.showModal();
+        }, true);
+        detailsDialog.addEventListener('close', function () { openDetails.focus(); });
+      }
+    }
     form.addEventListener('focusin', function (event) {
       var field = event.target.closest && event.target.closest('.so-edit[data-name]');
       if (field) lastEditor = field;

@@ -4,6 +4,8 @@
 $me = (int) $state['user']['employeeId'];
 $today = $state['today'];
 $draft = $_SESSION['leave_draft'] ?? [];
+$showPreview = !empty($_SESSION['leave_previewed']);
+unset($_SESSION['leave_previewed']);
 $nextWorkday = new DateTimeImmutable($today);
 while ((int) $nextWorkday->format('N') >= 6) $nextWorkday = $nextWorkday->modify('+1 day');
 $type = in_array($draft['type'] ?? '', LEAVE_TYPES, true) ? $draft['type'] : 'Annual leave';
@@ -71,7 +73,7 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
                 <small class="hint">PDF, JPG or PNG up to 5 MB, for example a medical certificate. Choose it right before you submit. Only HR can open it.</small>
             </div>
             <div class="request-foot">
-                <button class="btn" type="submit" name="_action" value="leave.preview" formnovalidate>Check days &amp; balance</button>
+                <button class="btn" type="submit" name="_leave_preview" value="1" formnovalidate>Check days &amp; balance</button>
                 <span class="spacer"></span>
                 <a class="btn" href="<?= h(page_url('request-leave', ['clear' => 1])) ?>">Cancel</a>
                 <button class="btn primary" type="submit">Submit request</button>
@@ -112,3 +114,44 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
         </section>
     </div>
 </div>
+<?php if ($showPreview): ?>
+    <?php
+    $startLabel = (new DateTimeImmutable($start))->format('M j, Y');
+    $endLabel = (new DateTimeImmutable($end))->format('M j, Y');
+    $dateRange = $start === $end ? $startLabel : $startLabel . ' – ' . $endLabel;
+    $dayLengthLabels = ['full' => 'Full day', 'am' => 'Half day — morning', 'pm' => 'Half day — afternoon'];
+    ?>
+    <dialog class="modal sign-out-dialog" id="leave-preview-dialog" aria-labelledby="leave-preview-title" aria-describedby="leave-preview-description">
+        <div class="modal-head">
+            <div>
+                <h2 id="leave-preview-title">Days &amp; balance</h2>
+                <p id="leave-preview-description">Review your leave request before submitting it.</p>
+            </div>
+        </div>
+        <div class="modal-body">
+            <?php if ($daysNote !== ''): ?>
+                <p class="request-warn" role="alert"><?= h($daysNote) ?> Please correct the dates to see an accurate balance.</p>
+            <?php endif; ?>
+            <dl class="request-preview-facts">
+                <dt>Leave type</dt><dd><?= h($type) ?></dd>
+                <dt>Dates</dt><dd><?= h($dateRange) ?></dd>
+                <dt>Day length</dt><dd><?= h($dayLengthLabels[$dayLength]) ?></dd>
+                <dt>Working days requested</dt><dd><?= $daysNote !== '' ? 'Not calculated' : h(days_label($requested)) ?></dd>
+                <dt>Year allowance</dt><dd><?= h(days_label($allowance)) ?></dd>
+                <dt>Already approved</dt><dd><?= h(days_label($approved)) ?></dd>
+                <dt>Available before request</dt><dd><?= h(days_label($available)) ?></dd>
+                <dt>Other pending requests</dt><dd><?= h(days_label($pending)) ?></dd>
+                <dt>Balance after approval</dt><dd><?= $daysNote !== '' ? 'Not calculated' : h(days_label(max(0, $after))) ?></dd>
+            </dl>
+            <p class="request-note"><strong>Pending requests are not deducted</strong> until approved. Weekends are excluded from working-day totals.</p>
+            <?php if ($daysNote === '' && $after - $pending < 0): ?>
+                <p class="request-warn" role="status">Your available balance may not cover this request and your other pending requests.</p>
+            <?php endif; ?>
+        </div>
+        <form class="modal-foot" method="dialog"><button class="btn" autofocus>Close</button></form>
+    </dialog>
+    <script>
+        const leavePreviewDialog = document.getElementById('leave-preview-dialog');
+        if (leavePreviewDialog && !leavePreviewDialog.open) leavePreviewDialog.showModal();
+    </script>
+<?php endif; ?>

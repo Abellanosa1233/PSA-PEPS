@@ -221,14 +221,15 @@ function sync_assignment_attendance(): void
     $now = new DateTimeImmutable();
     $today = $now->format('Y-m-d');
     $since = $now->modify('-120 days')->format('Y-m-d');
-    // Only official business (approved Special Orders / Travel Orders) fills attendance in;
-    // a Certificate of Employment request never excuses the employee from clocking in.
     $assignments = q("SELECT r.emp_id, r.start_date, COALESCE(r.end_date, r.start_date) AS end_date,
-                            COALESCE(DATE(r.decided_at), DATE(r.created_at)) AS confirmed_on,
+                            CASE WHEN r.request_type = 'coe' THEN DATE(d.created_at)
+                                 ELSE COALESCE(DATE(r.decided_at), DATE(r.created_at)) END AS confirmed_on,
                             e.start_date AS employed_from, e.end_date AS employed_until
                        FROM employee_requests r JOIN employees e ON e.id = r.emp_id
+                       LEFT JOIN employee_documents d ON d.id = r.coe_document_id AND d.emp_id = r.emp_id
                       WHERE e.status = 'Active' AND r.start_date <= ? AND COALESCE(r.end_date, r.start_date) >= ?
-                        AND r.request_type IN ('special_order', 'travel_order') AND r.status = 'approved'", [$today, $since])->fetchAll();
+                        AND ((r.request_type IN ('special_order', 'travel_order') AND r.status = 'approved')
+                             OR (r.request_type = 'coe' AND d.id IS NOT NULL))", [$today, $since])->fetchAll();
     if (!$assignments) return;
     ensure_biometrics();
     ensure_attendance_corrections();

@@ -55,7 +55,7 @@ $editFields = function (array $o) {
     field('details', 'Notes', $o['details'], 'text', false, '', ['maxlength' => '1000']);
 };
 ?>
-<div class="employee-dashboard" id="so-requests-dashboard">
+<div class="employee-dashboard<?= $isAdmin ? ' so-admin' : '' ?>" id="so-requests-dashboard">
     <div class="page-head">
         <div><h1>Special Orders</h1><p><?= $isAdmin
             ? 'View employee requests, correct details, prepare the SO/RTA and send the signed copy.'

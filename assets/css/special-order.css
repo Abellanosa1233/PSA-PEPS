@@ -118,6 +118,15 @@
 .so-sheet .so-body-edit a, .so-sheet .so-body-print a { color: inherit; text-decoration: underline; }
 .so-sheet .foot-text.so-edit { display: block; min-width: 200pt; }
 .so-editor-head { position: static; top: auto; z-index: auto; padding: 0 0 4px; background: transparent; }
+.so-editor[data-so-requester] > .so-editor-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px 24px;
+}
+.so-editor[data-so-requester] > .so-editor-head > div:first-child { min-width: 0; max-width: 1000px; }
+.so-editor[data-so-requester] > .so-editor-head > div:first-child p { max-width: 1000px; line-height: 1.5; }
+.so-editor[data-so-requester] > .so-editor-head > .actions { justify-content: flex-end; align-self: start; }
 .so-editor-copy { min-width: 0; }
 .so-editor-head .so-editor-help { max-width: 1000px; margin: 4px 0 0; color: var(--fg-2); font-size: 13px; line-height: 1.5; }
 .so-editor-copy .so-editor-suggestion { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--info-bg); color: var(--fg-2); font-size: 12px; line-height: 1.45; }
@@ -132,6 +141,8 @@
 .so-editor-save { min-width: 130px; min-height: 36px; flex: none; justify-content: center; }
 @media (max-width: 900px) {
   .so-editor-branding { margin-left: 0; flex: 1 1 auto; }
+  .so-editor[data-so-requester] > .so-editor-head { grid-template-columns: minmax(0, 1fr); }
+  .so-editor[data-so-requester] > .so-editor-head > .actions { justify-content: flex-start; }
 }
 @media (max-width: 640px) {
   .so-editor-controls { align-items: stretch; }
@@ -171,7 +182,7 @@
   body.so-editor-page { margin: 0 !important; padding: 0 !important; background: #fff !important; }
   body.so-editor-page .sidebar, body.so-editor-page .scrim, body.so-editor-page .topbar,
   body.so-editor-page .so-editor-head, body.so-editor-page .so-editor-controls, body.so-editor-page .so-format-toolbar,
-  body.so-editor-page .so-request-extra, body.so-editor-page .temp-password-banner,
+  body.so-editor-page .so-request-details-dialog, body.so-editor-page .temp-password-banner,
   body.so-editor-page .so-add-participant, body.so-editor-page .so-remove, .so-sheet .so-pick { display: none !important; }
   body.so-editor-page .web-app, body.so-editor-page .main { display: block !important; min-height: 0 !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
   body.so-editor-page .content { display: block !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }

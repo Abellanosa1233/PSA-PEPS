@@ -183,7 +183,7 @@ try {
     }
     if ($user && $page === 'request-leave' && isset($_GET['clear']) && !$isPost) {
         // Cancel on Request leave: forget the half-filled form.
-        unset($_SESSION['leave_draft']);
+        unset($_SESSION['leave_draft'], $_SESSION['leave_previewed']);
         header('Location: ' . page_url('my-time-off'), true, 302);
         exit;
     }
@@ -201,6 +201,9 @@ try {
             fail('This form expired. Reload the page and try again.', 403);
         }
         $action = (string) ($_POST['_action'] ?? '');
+        if ($page === 'request-leave' && ($_POST['_leave_preview'] ?? '') === '1') {
+            $action = 'leave.preview';
+        }
         if (in_array($action, ['install', 'setup', 'login', 'logout'], true)) {
             account_action($action, $_POST);
             if ($action === 'logout') {
@@ -212,6 +215,7 @@ try {
             // since the reason is personal) and show the page again with the numbers worked out.
             require_user();
             $_SESSION['leave_draft'] = array_map('strval', array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['type', 'start', 'end', 'dayLength', 'reason'])));
+            $_SESSION['leave_previewed'] = true;
             header('Location: ' . page_url('request-leave'), true, 303);
             exit;
         } elseif ($action === 'theme') {

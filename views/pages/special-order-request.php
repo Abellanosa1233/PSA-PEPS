@@ -64,24 +64,51 @@ so_document_assets(true);
     <div class="page-head so-editor-head">
         <div>
             <h1>Request Special Order</h1>
-            <p>Edit the proposed SO/RTA in the three-page PDF template below. Use the toolbar for formatting, colors, links, lists, alignment and spacing. Font size and family stay as in the template. HR reviews your request and prepares the final copy; only HR can change the administration logo.</p>
+            <p>Add the activity and dates in Request details, then edit the proposed SO/RTA in the three-page template below. Use the toolbar for formatting, colors, links, lists, alignment and spacing. HR reviews your request and prepares the final copy.</p>
         </div>
         <div class="actions">
             <a class="btn" href="<?= h(page_url('special-orders', ['clear' => 1])) ?>">Cancel</a>
+            <button class="btn" type="button" data-open-so-request-details aria-haspopup="dialog" aria-controls="so-request-details-dialog">Request details</button>
             <button class="btn" type="button" data-so-print>Print preview</button>
             <button class="btn primary" type="submit">Submit request</button>
         </div>
     </div>
-    <div class="card so-request-extra">
-        <div class="request-inputs">
-            <label>Activity <input class="input" name="purpose" maxlength="160" required value="<?= h($purpose) ?>"></label>
-            <label>Venue <input class="input" name="destination" maxlength="160" value="<?= h($destination) ?>"></label>
-            <label>From <input class="input" type="date" name="start" required value="<?= h($start) ?>"></label>
-            <label>To <input class="input" type="date" name="end" value="<?= h($end) ?>"></label>
+    <dialog class="modal sign-out-dialog wide so-request-details-dialog" id="so-request-details-dialog" aria-labelledby="so-request-details-title" aria-describedby="so-request-details-description">
+        <div class="modal-head">
+            <div>
+                <h2 id="so-request-details-title">Request details</h2>
+                <p id="so-request-details-description">Add the required activity and dates. These details are used to track your request.</p>
+            </div>
+            <button class="sq" type="button" data-close-so-request-details aria-label="Close"><?= icon('x', 14) ?></button>
         </div>
-        <label class="field"><span>Notes for HR (optional): organizer, invitation or memo reference</span>
-            <input class="input" name="details" maxlength="1000" value="<?= h((string) ($draft['details'] ?? '')) ?>" placeholder="e.g. Invitation memo dated November 18, 2026"></label>
-    </div>
+        <div class="modal-body">
+            <div class="form-grid so-request-details-grid">
+                <div class="field">
+                    <label for="so-request-purpose">Activity *</label>
+                    <input class="input" id="so-request-purpose" name="purpose" maxlength="160" required value="<?= h($purpose) ?>">
+                </div>
+                <div class="field">
+                    <label for="so-request-destination">Venue</label>
+                    <input class="input" id="so-request-destination" name="destination" maxlength="160" value="<?= h($destination) ?>">
+                </div>
+                <div class="field">
+                    <label for="so-request-start">From *</label>
+                    <input class="input" id="so-request-start" type="date" name="start" required value="<?= h($start) ?>">
+                </div>
+                <div class="field">
+                    <label for="so-request-end">To</label>
+                    <input class="input" id="so-request-end" type="date" name="end" value="<?= h($end) ?>">
+                </div>
+                <div class="field full">
+                    <label for="so-request-details">Notes for HR (optional)</label>
+                    <input class="input" id="so-request-details" name="details" maxlength="1000" value="<?= h((string) ($draft['details'] ?? '')) ?>" placeholder="Organizer, invitation or memo reference">
+                </div>
+            </div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn" type="button" data-close-so-request-details>Done</button>
+        </div>
+    </dialog>
     <?php so_format_toolbar(); ?>
     <div class="so-desk"><?php so_pages($doc, true, $active, true); ?></div>
 </form>
