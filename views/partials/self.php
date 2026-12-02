@@ -84,6 +84,8 @@ function self_today_attendance_card(array $state, int $id, bool $withClock = tru
     $start = $state['settings']['workStart'] ?? '08:00';
     $end = $state['settings']['workEnd'] ?? '17:00';
     $where = ['office' => 'In office', 'remote' => 'Remote', 'away' => 'Away'][$record['status'] ?? ''] ?? 'Not set';
+    $assignment = attendance_assignments($state, $today)[$id] ?? null; // out on an approved SO/TO
+    if ($assignment) $where = $assignment === 'travel_order' ? 'On Travel Order' : 'On Special Order';
     echo '<section class="card self-today"><div class="card-head"><h3>Today’s attendance</h3><span class="badge ' . $style . '">' . $state1 . '</span></div><div class="card-body">';
     echo '<div class="self-today-primary"><div class="self-today-time">' . h($in ? $fmt($in) : '—') . '</div><p class="muted">' . h((new DateTimeImmutable($today))->format('l, M j, Y')) . ($in ? ' · time in' : '') . ($out ? ' · out at ' . h($fmt($out)) : '') . '</p></div>';
     echo '<dl class="self-today-facts"><dt>Schedule</dt><dd>' . h($fmt($start) . ' – ' . $fmt($end)) . '</dd><dt>Work location</dt><dd>' . h($onLeave ? 'On leave' : $where) . '</dd></dl>';

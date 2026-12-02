@@ -131,7 +131,7 @@ function employees_view(array $state): void
     $filters = array_intersect_key($_GET, array_flip(['q', 'department', 'status', 'type', 'todayStatus']));
     $pagination = paginate($list, 'p', 10);
     $accounts = (array) ($state['accounts'] ?? []);
-    $attendanceOptions = ['present' => 'Present today', 'office' => 'In office', 'remote' => 'Remote', 'away' => 'Away', 'leave' => 'On leave', 'none' => 'No record', 'offboarded' => 'Offboarded'];
+    $attendanceOptions = ['present' => 'Present today', 'office' => 'In office', 'remote' => 'Remote', 'special_order' => 'On Special Order', 'travel_order' => 'On Travel Order', 'away' => 'Away', 'leave' => 'On leave', 'none' => 'No record', 'offboarded' => 'Offboarded'];
     $active = count(array_filter($state['employees'], function ($e) { return $e['status'] === 'Active'; }));
     ?>
     <div class="page-head">

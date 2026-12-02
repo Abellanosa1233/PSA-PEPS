@@ -295,6 +295,7 @@ function status_badge(string $status): void
         'sent' => ['Sent', 'ok'],
         'approved' => ['Approved', 'ok'], 'pending' => ['Pending', 'warn'], 'rejected' => ['Declined', 'bad'],
         'office' => ['In office', 'ok'], 'remote' => ['Remote', ''], 'away' => ['Away', 'warn'],
+        'special_order' => ['On Special Order', ''], 'travel_order' => ['On Travel Order', ''], // out on official business
         'leave' => ['On leave', 'warn'], 'offboarded' => ['Offboarded', 'plain'],
         'paid' => ['Paid', 'ok'], 'draft' => ['Draft', 'warn'],
     ];
@@ -332,8 +333,9 @@ function selected_date(string $default): string
 function employee_today_statuses(array $state): array
 {
     $statuses = [];
+    $assigned = attendance_assignments($state, $state['today']);
     foreach (attendance_records($state, $state['today']) as [$employee, $record, $onLeave]) {
-        $statuses[$employee['id']] = $onLeave ? 'leave' : ($record['status'] ?: 'none');
+        $statuses[$employee['id']] = $onLeave ? 'leave' : ($assigned[$employee['id']] ?? ($record['status'] ?: 'none'));
     }
     foreach ($state['employees'] as $employee) {
         if ($employee['status'] === 'Offboarded') $statuses[$employee['id']] = 'offboarded';
@@ -354,9 +356,21 @@ function employee_list(array $state, ?array $todayStatuses = null): array
         && ($status === '' || $e['status'] === $status)
         && ($type === '' || $e['type'] === $type)
         && ($todayStatus === '' || ($todayStatus === 'present'
-            ? in_array($todayStatuses[$e['id']] ?? 'none', ['office', 'remote'], true)
+            ? in_array($todayStatuses[$e['id']] ?? 'none', ['office', 'remote', 'special_order', 'travel_order'], true)
             : ($todayStatuses[$e['id']] ?? 'none') === $todayStatus)); }
     ));
+}
+
+/* Who is out of the office on official business that day: empId => 'special_order' | 'travel_order'
+   (approved SO/TO covering the date). Their attendance is filled in automatically, but they aren't in the office. */
+function attendance_assignments(array $state, string $date): array
+{
+    $out = [];
+    foreach ($state['employeeRequests'] ?? [] as $r) {
+        if (!in_array($r['type'], ['special_order', 'travel_order'], true) || $r['status'] !== 'approved') continue;
+        if ($r['start'] <= $date && ($r['end'] ?: $r['start']) >= $date) $out[$r['empId']] = $r['type'];
+    }
+    return $out;
 }
 
 function attendance_records(array $state, string $date): array

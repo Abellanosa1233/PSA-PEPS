@@ -4,12 +4,14 @@ $day = new DateTimeImmutable($date);
 $records = attendance_records($state, $date);
 $future = $date > $state['today'];
 $past = $date < $state['today'];
-$counts = ['office' => 0, 'remote' => 0, 'away' => 0, 'leave' => 0, '' => 0];
-$labels = ['office' => 'In office', 'remote' => 'Remote', 'away' => 'Away', 'leave' => 'On leave', '' => 'Not recorded'];
+$counts = ['office' => 0, 'remote' => 0, 'special_order' => 0, 'travel_order' => 0, 'away' => 0, 'leave' => 0, '' => 0];
+$labels = ['office' => 'In office', 'remote' => 'Remote', 'special_order' => 'On Special Order', 'travel_order' => 'On Travel Order', 'away' => 'Away', 'leave' => 'On leave', '' => 'Not recorded'];
 $department = (string) ($_GET['department'] ?? '');
 $search = trim((string) ($_GET['q'] ?? ''));
-foreach ($records as [, $record, $onLeave]) {
-    $key = $onLeave ? 'leave' : $record['status'];
+// People on an approved SO/TO are out on official business, even though their attendance is filled in automatically.
+$assigned = attendance_assignments($state, $date);
+foreach ($records as [$person, $record, $onLeave]) {
+    $key = $onLeave ? 'leave' : ($assigned[$person['id']] ?? $record['status']);
     if (isset($counts[$key])) $counts[$key]++;
 }
 $people = array_filter($records, function ($item) use ($department, $search) { return ($department === '' || $item[0]['department'] === $department)
@@ -133,7 +135,7 @@ $now = new DateTimeImmutable();
                         <td><div class="who"><span class="avatar"><?= h(initials($name)) ?></span><span><strong><?= h($name) ?></strong><small><?= h($person['department']) ?></small></span></div></td>
                         <td>
                             <?php if ($onLeave): ?><?php status_badge('leave'); ?>
-                            <?php else: ?><?= h($labels[$record['status']] ?? $labels['']) ?><?php endif; ?>
+                            <?php else: ?><?= h($labels[$assigned[$person['id']] ?? $record['status']] ?? $labels['']) ?><?php endif; ?>
                         </td>
                         <?php foreach (['amIn' => ATTENDANCE_AM_LATE, 'amOut' => null, 'pmIn' => ATTENDANCE_PM_LATE, 'pmOut' => null] as $key => $lateFrom): ?>
                             <td>
