@@ -23,7 +23,7 @@
   function prepareSheet(sheet) {
     var clone = sheet.cloneNode(true), rect = sheet.getBoundingClientRect();
     styleTree(sheet, clone);
-    clone.querySelectorAll('.so-remove,.so-add-participant').forEach(function (control) { control.remove(); });
+    clone.querySelectorAll('.so-remove,.so-add-participant,.so-pick').forEach(function (control) { control.remove(); });
     clone.querySelectorAll('[contenteditable]').forEach(function (field) {
       field.removeAttribute('contenteditable'); field.removeAttribute('spellcheck');
       field.style.setProperty('outline', 'none', 'important');

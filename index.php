@@ -342,6 +342,7 @@ if ($isPost) {
         'password.change' => [],
         'admin.create' => ['name', 'username'],
         'employee.position.add' => ['type', 'name', 'code'],
+        'vehicle.add' => ['plate', 'name'],
     ];
     $sharedFields = is_string($sharedForm) ? ($sharedFormFields[$sharedForm] ?? null) : null;
     $_SESSION['web_form_error'] = [

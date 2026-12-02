@@ -1,6 +1,25 @@
 <?php
 declare(strict_types=1);
 
+/* Official vehicles HR listed in Settings: [['id', 'plate', 'name'], …] sorted by plate. */
+function official_vehicles(): array
+{
+    $vehicles = [];
+    foreach (q("SELECT k, v FROM settings WHERE k LIKE 'vehicle:%'")->fetchAll() as $row) {
+        $entry = json_decode((string) $row['v'], true);
+        if (!empty($entry['plate'])) $vehicles[] = ['id' => $row['k'], 'plate' => (string) $entry['plate'], 'name' => (string) ($entry['name'] ?? '')];
+    }
+    usort($vehicles, function ($a, $b) { return strnatcasecmp($a['plate'], $b['plate']); });
+    return $vehicles;
+}
+
+/* Active employees whose position is Driver, for the SO's Driver/s picker ("First Last"). */
+function official_drivers(): array
+{
+    return q("SELECT CONCAT(first_name, ' ', last_name) FROM employees WHERE status = 'Active' AND title LIKE '%Driver%' ORDER BY first_name, last_name")
+        ->fetchAll(PDO::FETCH_COLUMN);
+}
+
 /* Font sizes the SO editor offers (and the only ones kept when the document is saved). */
 const SO_FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24];
 

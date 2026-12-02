@@ -22,6 +22,7 @@ function action_handler(string $action): string
         'account.create' => 'act_account_create', 'account.password' => 'act_account_password', 'account.remove' => 'act_account_remove',
         'admin.create' => 'act_admin_create',
         'employee.position.add' => 'act_employee_position_add',
+        'vehicle.add' => 'act_vehicle_add', 'vehicle.delete' => 'act_vehicle_delete',
         'announcement.save' => 'act_announcement_save', 'announcement.delete' => 'act_announcement_delete',
         'correction.create' => 'act_correction_create', 'correction.cancel' => 'act_correction_cancel', 'correction.decide' => 'act_correction_decide',
         'profile.personal.save' => 'act_profile_personal_save', 'profile.emergency.save' => 'act_profile_emergency_save',

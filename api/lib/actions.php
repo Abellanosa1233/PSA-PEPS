@@ -728,6 +728,24 @@ function act_employee_position_add(array $in): array
     return [];
 }
 
+/* Official vehicles, picked on the Special Order (Plate Number). Kept in settings like custom positions. */
+function act_vehicle_add(array $in): array
+{
+    $plate = mb_strtoupper(preg_replace('/\s+/', ' ', str_in($in, 'plate', 20, true, 'Plate number')), 'UTF-8');
+    $name = str_in($in, 'name', 80, false, 'Vehicle');
+    foreach (official_vehicles() as $vehicle) {
+        if ($vehicle['plate'] === $plate) fail('This plate number is already on the list.', 422, 'plate');
+    }
+    q('INSERT INTO settings (k, v) VALUES (?, ?)', ['vehicle:' . sha1($plate), json_encode(['plate' => $plate, 'name' => $name])]);
+    return [];
+}
+
+function act_vehicle_delete(array $in): array
+{
+    q("DELETE FROM settings WHERE k = ? AND k LIKE 'vehicle:%'", [str_in($in, 'id', 60, true, 'Vehicle')]);
+    return [];
+}
+
 function act_settings_save(array $in): array
 {
     set_setting('company', str_in($in, 'company', 80, true, 'Company name'));

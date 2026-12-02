@@ -149,6 +149,22 @@ function settings_view(array $state): void
         field('code', 'Abbreviation', '', 'text', false, '', ['maxlength' => '24']);
         end_form('Add position');
         echo '</details></section>';
+        card('Official vehicles');
+        echo '<p class="settings-card-description">Vehicles to pick from on a Special Order. Drivers are the active employees whose position is Driver.</p>';
+        echo '<details class="form-disclosure" data-form-dialog="form"><summary class="btn">Add vehicle</summary>';
+        post_form('vehicle.add');
+        field('plate', 'Plate number', '', 'text', true, '', ['maxlength' => '20', 'placeholder' => 'e.g. SAA 1234']);
+        field('name', 'Vehicle', '', 'text', false, '', ['maxlength' => '80', 'placeholder' => 'e.g. Toyota Hilux (white)']);
+        end_form('Add vehicle');
+        echo '</details>';
+        web_table(['Plate number', 'Vehicle', 'Actions'], array_map(function ($v) {
+            return [
+                function () use ($v) { echo '<strong>' . h($v['plate']) . '</strong>'; },
+                $v['name'] !== '' ? $v['name'] : '—',
+                function () use ($v) { confirm_action('vehicle.delete', 'Remove', 'Remove ' . $v['plate'] . ' from the vehicle list? Special Orders that already use it keep the plate number.', ['id' => $v['id']]); },
+            ];
+        }, official_vehicles()));
+        echo '</section>';
         card('Company updates');
         echo '<p class="settings-card-description">Short notices shown to every employee on their Overview, newest first.</p>';
         echo '<details class="form-disclosure" data-form-dialog="form"><summary class="btn primary">Post an update</summary>';

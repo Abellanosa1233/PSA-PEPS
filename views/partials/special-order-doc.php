@@ -78,6 +78,26 @@ function so_text(bool $edit, string $name, string $value, string $tag = 'span', 
         . ' data-placeholder="' . h($placeholder) . '" role="textbox" aria-label="' . h($placeholder ?: $name) . '">' . special_order_rich_html($value) . '</' . $tag . '>';
 }
 
+/* Screen-only pickers beside Plate Number and Driver/s: choosing one fills the field and ticks
+   "With official vehicle". The field stays editable, so "see attached list" can still be typed. */
+function so_vehicle_picker(): string
+{
+    $options = '';
+    foreach (official_vehicles() as $v) {
+        $options .= '<option value="' . h($v['plate']) . '">' . h($v['plate'] . ($v['name'] !== '' ? ' – ' . $v['name'] : '')) . '</option>';
+    }
+    return '<select class="so-pick" data-so-pick="plate" aria-label="Choose an official vehicle" title="Choose an official vehicle">'
+        . '<option value="">' . ($options !== '' ? 'Choose vehicle…' : 'No vehicles listed yet') . '</option>' . $options . '</select>';
+}
+
+function so_driver_picker(): string
+{
+    $options = '';
+    foreach (official_drivers() as $name) $options .= '<option value="' . h($name) . '">' . h($name) . '</option>';
+    return '<select class="so-pick" data-so-pick="driver" aria-label="Add a driver" title="Add a driver">'
+        . '<option value="">' . ($options !== '' ? 'Add driver…' : 'No drivers yet (position: Driver)') . '</option>' . $options . '</select>';
+}
+
 function so_body_html(string $body): string
 {
     if (preg_match('/<\/?(?:b|strong|i|em|u|br|p|div|span|ul|ol|li|a|img|font|blockquote)\b/i', $body)) return special_order_sanitize_rich_html($body);
@@ -178,7 +198,7 @@ function so_pages(array $doc, bool $edit = false, array $employees = [], bool $e
         <div class="body"><?= $t('memoBody', $m['memoBody'], $edit ? 'div' : 'p', 'para', 'Travel authority request') ?></div>
         <div class="checks vehicle">
             <div class="check"><?= so_box($edit, 'vehicle', $m['vehicle'] === 'official', 'official', 'radio') ?><span>With official vehicle (car/motorcycle)</span></div>
-            <p class="vehicle-note">Plate Number: <?= $t('plate', $edit ? $m['plate'] : ($m['vehicle'] === 'official' ? ($m['plate'] ?: 'see attached list') : ''), 'span', '', 'see attached list') ?><br>Driver/s: <?= $t('driver', $edit ? $m['driver'] : ($m['vehicle'] === 'official' ? ($m['driver'] ?: 'see attached list') : ''), 'span', '', 'see attached list') ?></p>
+            <p class="vehicle-note">Plate Number: <?= $t('plate', $edit ? $m['plate'] : ($m['vehicle'] === 'official' ? ($m['plate'] ?: 'see attached list') : ''), 'span', '', 'see attached list') ?><?= $edit ? so_vehicle_picker() : '' ?><br>Driver/s: <?= $t('driver', $edit ? $m['driver'] : ($m['vehicle'] === 'official' ? ($m['driver'] ?: 'see attached list') : ''), 'span', '', 'see attached list') ?><?= $edit ? so_driver_picker() : '' ?></p>
             <div class="check"><?= so_box($edit, 'vehicle', $m['vehicle'] !== 'official', 'none', 'radio') ?><span>Without official vehicle (car/motorcycle)</span></div>
         </div>
         <p class="para second">It is also requested that the concerned officials/employees be entitled to payment/reimbursement of the following chargeable to the general fund:</p>

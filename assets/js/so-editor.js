@@ -146,6 +146,28 @@
       });
     });
 
+    // Vehicle and driver pickers: the vehicle replaces the plate number; each driver chosen is added
+    // to Driver/s. Either one ticks "With official vehicle".
+    form.querySelectorAll('[data-so-pick]').forEach(function (picker) {
+      picker.addEventListener('change', function () {
+        var value = picker.value;
+        picker.value = '';
+        var field = form.querySelector('.so-edit[data-name="' + picker.dataset.soPick + '"]');
+        if (!value || !field) return;
+        var current = field.textContent.trim();
+        if (picker.dataset.soPick === 'driver' && current && !/see attached list/i.test(current)) {
+          var names = current.split(/\s*,\s*/);
+          if (names.indexOf(value) === -1) names.push(value);
+          field.textContent = names.join(', ');
+        } else {
+          field.textContent = value;
+        }
+        var official = form.querySelector('input[name="vehicle"][value="official"]');
+        if (official) official.checked = true;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    });
+
     // Ticking "Others" puts the cursor in "specify" so the expense can be named.
     form.addEventListener('change', function (event) {
       if (event.target.name !== 'othersOn' || !event.target.checked) return;

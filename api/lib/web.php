@@ -94,6 +94,8 @@ function action_success_message(string $action, array $input): string
         'password.change' => 'Password changed.',
         'admin.create' => 'Administrator account added.',
         'employee.position.add' => 'Employee position added.',
+        'vehicle.add' => 'Vehicle added.',
+        'vehicle.delete' => 'Vehicle removed.',
         'theme' => 'Appearance saved.',
         'account.create' => 'Sign-in access created. Share the temporary password privately.',
         'account.password' => 'Temporary password set.',
