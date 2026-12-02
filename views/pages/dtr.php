@@ -91,6 +91,7 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
   .days td.note { color: var(--soft); font-style: italic; font-size: 7.4pt; }
   .days tr.wk td.note { background: #f2f2f2; }
   .days td.tot { font-weight: 600; }
+  .days td.late { color: #c8102e; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .days tfoot td { font-weight: 700; height: 5mm; }
   .cert { text-align: center; font-size: 7.6pt; margin: 2.2mm 0 0; }
   .sig { display: flex; gap: 4mm; margin-top: 6mm; }
@@ -216,7 +217,10 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
                         <?php if (!$any && $r['note'] !== ''): ?>
                             <td class="note" colspan="6"><?= h($r['note']) ?></td><td></td>
                         <?php else: ?>
-                            <?php foreach (['amIn', 'amOut', 'pmIn', 'pmOut', 'otIn', 'otOut'] as $k): ?><td><?= h(dtr_clock($s[$k])) ?></td><?php endforeach; ?>
+                            <?php foreach (['amIn', 'amOut', 'pmIn', 'pmOut', 'otIn', 'otOut'] as $k):
+                                $lateFrom = ['amIn' => ATTENDANCE_AM_LATE, 'pmIn' => ATTENDANCE_PM_LATE][$k] ?? null; // same rule as the Attendance page's Late badge
+                                $late = $lateFrom !== null && $s[$k] !== null && $s[$k] >= $lateFrom;
+                            ?><td<?= $late ? ' class="late" title="Late"' : '' ?>><?= h(dtr_clock($s[$k])) ?></td><?php endforeach; ?>
                             <td class="tot"><?= h($r['total']) ?></td>
                         <?php endif; ?>
                     </tr>
