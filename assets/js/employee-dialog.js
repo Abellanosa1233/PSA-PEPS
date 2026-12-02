@@ -74,8 +74,7 @@ if (employeeDialog && typeof employeeDialog.showModal === 'function') {
   syncEmployeeButtons();
   if (employeeDialog.hasAttribute('data-reopen')) {
     locationPicker?.reset();
-    employeeDialog.close();
-    employeeDialog.showModal();
+    if (!employeeDialog.open) employeeDialog.showModal();
     form.querySelector('.field:not([hidden]) [aria-invalid="true"]')?.focus();
   }
 

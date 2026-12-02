@@ -100,7 +100,7 @@ function add_employee_modal(array $state, string $page, array $formError): void
     $errors = $failed && in_array($errorField, ['firstName', 'lastName', 'email', 'phone', 'title', 'location', 'startDate', 'salary', 'biometricId', 'loginUsername', 'loginPassword'], true)
         ? [$errorField => $formError['message']] : [];
     ?>
-    <dialog id="add-employee" class="modal wide employee-dialog" aria-labelledby="add-employee-title"<?= $open ? ' open data-reopen' : '' ?>>
+    <dialog id="add-employee" class="modal wide employee-dialog" aria-labelledby="add-employee-title"<?= $open ? ' data-reopen' : '' ?>>
         <div class="modal-head">
             <h2 id="add-employee-title"><?= $editing ? 'Edit employee' : 'Add employee' ?></h2>
             <a class="sq" data-close-employee href="<?= h(page_url($page, $query)) ?>" aria-label="Close"><?= icon('x', 14) ?></a>
