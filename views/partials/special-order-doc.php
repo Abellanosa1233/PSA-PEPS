@@ -143,7 +143,6 @@ function so_pages(array $doc, bool $edit = false, array $employees = [], bool $e
     };
     ?>
     <article class="so-sheet so-p1">
-        <img class="so-watermark" src="assets/psa-logo.svg" alt="" aria-hidden="true">
         <?php so_letterhead($doc['company'], $doc['office'], $edit); ?>
         <?php if ($edit || $m['refNo'] !== ''): ?><p class="ref">Reference No. <?= $t('refNo', $m['refNo'], 'span', '', '27PSO43-TO-0001') ?></p><?php endif; ?>
         <p class="so-no">SPECIAL ORDER NO. <?= $t('soNumber', $doc['number'], 'span', '', '2027-0001') ?></p>
@@ -168,7 +167,6 @@ function so_pages(array $doc, bool $edit = false, array $employees = [], bool $e
     </article>
 
     <article class="so-sheet memo">
-        <img class="so-watermark" src="assets/psa-logo.svg" alt="" aria-hidden="true">
         <?php so_letterhead($doc['company'], $doc['office']); ?>
         <p class="memo-title">MEMORANDUM</p>
         <div class="lines">
@@ -216,7 +214,6 @@ function so_pages(array $doc, bool $edit = false, array $employees = [], bool $e
     </article>
 
     <article class="so-sheet participants-sheet">
-        <img class="so-watermark" src="assets/psa-logo.svg" alt="" aria-hidden="true">
         <?php so_letterhead($doc['company'], $doc['office']); ?>
         <p class="list-title">“LIST OF OFFICIAL PARTICIPANTS FOR <?= h(mb_strtoupper($doc['purpose'])) ?>”</p>
         <p class="day"><?= h(mb_strtoupper($dates)) ?>:</p>

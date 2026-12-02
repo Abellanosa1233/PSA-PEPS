@@ -5,9 +5,6 @@
 .so-sheet, .so-sheet * { box-sizing: border-box; }
 .so-sheet { position: relative; background: #fff; color: #111; width: 595pt; height: 842pt; min-height: 842pt; overflow: auto; margin: 0 auto 16px; padding: 84pt 70pt 76pt;
   box-shadow: 0 2px 10px rgba(0,0,0,.12); font: 11pt/12.65pt Arial, Helvetica, sans-serif; text-align: left; }
-/* Faded PSA logo behind the text, the same as on the COE. */
-.so-sheet { isolation: isolate; }
-.so-sheet .so-watermark { position: absolute; z-index: -1; top: 28%; left: 50%; width: 77.6%; transform: translateX(-50%); opacity: .16; pointer-events: none; user-select: none; }
 .so-sheet p { margin: 0; }
 
 /* Letterhead: seal 69–130pt, text 134–419pt, Bagong Pilipinas 429–501pt */

@@ -99,7 +99,7 @@
     if (node.nodeType === 3) return node.nodeValue.trim() ? '<w:p><w:r><w:t xml:space="preserve">' + xml(node.nodeValue.trim()) + '</w:t></w:r></w:p>' : '';
     if (node.nodeType !== 1) return '';
     var tag = node.tagName.toLowerCase();
-    if (['script', 'style', 'button', 'input', 'select'].includes(tag) || node.classList.contains('so-remove') || node.classList.contains('so-add-participant') || node.classList.contains('so-watermark')) return '';
+    if (['script', 'style', 'button', 'input', 'select'].includes(tag) || node.classList.contains('so-remove') || node.classList.contains('so-add-participant')) return '';
     if (tag === 'table') return table(node);
     if (tag === 'ul' || tag === 'ol') return Array.prototype.map.call(node.children, function (item, index) { return paragraph(item, { prefix: tag === 'ul' ? '• ' : (index + 1) + '. ' }); }).join('');
     if (tag === 'li') return paragraph(node, { prefix: '• ' });
@@ -196,7 +196,7 @@
   }
   function prepareImages(form) {
     imageMap = new WeakMap(); imageFiles = [];
-    var images = Array.prototype.slice.call(form.querySelectorAll('.so-sheet img:not(.so-watermark)'));
+    var images = Array.prototype.slice.call(form.querySelectorAll('.so-sheet img'));
     return Promise.all(images.map(function (img, index) {
       return new Promise(function (resolve) {
         if (!img.complete || !img.naturalWidth) {
