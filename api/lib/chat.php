@@ -57,6 +57,9 @@ function ensure_chat(): void
     // The sender can edit a message's text or delete the message (it stays as "deleted a message").
     $hasEdit = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'chat_messages' AND column_name = 'edited_at'", [DB_NAME])->fetchColumn();
     if (!$hasEdit) q('ALTER TABLE chat_messages ADD COLUMN edited_at DATETIME NULL AFTER created_at, ADD COLUMN deleted_at DATETIME NULL AFTER edited_at');
+    // A reply quotes an earlier message in the same conversation.
+    $hasReply = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'chat_messages' AND column_name = 'reply_to_id'", [DB_NAME])->fetchColumn();
+    if (!$hasReply) q('ALTER TABLE chat_messages ADD COLUMN reply_to_id INT NULL AFTER sender_id');
     if (!isset($have['chat_reactions'])) db()->exec("CREATE TABLE chat_reactions (
         message_id INT NOT NULL, user_id INT NOT NULL,
         emoji VARCHAR(16) NOT NULL,               -- one reaction per person per message, as in Messenger
@@ -284,20 +287,26 @@ function chat_gif_search(string $query): array
     return ['enabled' => true, 'gifs' => $gifs];
 }
 
-function chat_send(int $me, int $conversationId, string $body, ?array $file, string $gif = ''): array
+function chat_send(int $me, int $conversationId, string $body, ?array $file, string $gif = '', int $replyTo = 0): array
 {
     if (!chat_conversation_for($me, $conversationId)) fail('This chat was not found, or you are no longer in it.', 404);
     $body = trim(str_replace("\r\n", "\n", $body));
     if (mb_strlen($body) > 5000) fail('Messages can be up to 5,000 characters.', 422, 'body');
     $gifUrl = chat_gif_url($gif);
     if ($body === '' && !$file && !$gifUrl) fail('Write a message or attach a file.', 422, 'body');
+    if ($replyTo) {
+        // Only a person's message in this same chat can be replied to (not a notice or a deleted message).
+        $target = q('SELECT sender_id, deleted_at FROM chat_messages WHERE id = ? AND conversation_id = ?', [$replyTo, $conversationId])->fetch();
+        if (!$target || $target['sender_id'] === null) fail('The message you’re replying to was not found.', 422);
+        if ($target['deleted_at'] !== null) fail('That message was deleted, so it can’t be replied to.', 422);
+    }
     $stored = null;
     if ($file) {
         $stored = bin2hex(random_bytes(16)) . '.' . $file['ext'];
         if (!move_uploaded_file($file['tmp'], chat_storage_dir() . '/' . $stored)) fail('The file could not be saved. Try again.', 500, 'attachment');
     }
-    q('INSERT INTO chat_messages (conversation_id, sender_id, body, gif_url, attachment_path, attachment_name, attachment_type, attachment_size) VALUES (?,?,?,?,?,?,?,?)',
-        [$conversationId, $me, $body, $gifUrl, $stored, $file['name'] ?? null, $file['type'] ?? null, $file['size'] ?? null]);
+    q('INSERT INTO chat_messages (conversation_id, sender_id, reply_to_id, body, gif_url, attachment_path, attachment_name, attachment_type, attachment_size) VALUES (?,?,?,?,?,?,?,?,?)',
+        [$conversationId, $me, $replyTo ?: null, $body, $gifUrl, $stored, $file['name'] ?? null, $file['type'] ?? null, $file['size'] ?? null]);
     $id = (int) db()->lastInsertId();
     q('UPDATE chat_conversations SET last_message_at = NOW() WHERE id = ?', [$conversationId]);
     q('UPDATE chat_members SET last_read_id = GREATEST(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?', [$id, $conversationId, $me]);
@@ -339,7 +348,10 @@ function chat_delete(int $me, int $messageId): array
 /* Messages from $fromId on that were edited or deleted, as the page draws them, so changes appear live. */
 function chat_changed_messages(int $me, int $conversationId, int $fromId): array
 {
-    $rows = q('SELECT * FROM chat_messages WHERE conversation_id = ? AND id >= ? AND (edited_at IS NOT NULL OR deleted_at IS NOT NULL)', [$conversationId, $fromId])->fetchAll();
+    // Also replies whose quoted message was edited or deleted, so their quote stays current.
+    $rows = q('SELECT m.* FROM chat_messages m LEFT JOIN chat_messages t ON t.id = m.reply_to_id
+               WHERE m.conversation_id = ? AND m.id >= ?
+                 AND (m.edited_at IS NOT NULL OR m.deleted_at IS NOT NULL OR t.edited_at IS NOT NULL OR t.deleted_at IS NOT NULL)', [$conversationId, $fromId])->fetchAll();
     $out = [];
     foreach ($rows as $m) $out[(int) $m['id']] = chat_message_view($m, $me);
     return $out;
@@ -407,6 +419,7 @@ function chat_message_view(array $m, int $me): array
         'gif' => $m['gif_url'] ?? null,
         'file' => null,
         'edited' => !empty($m['edited_at']), 'deleted' => !empty($m['deleted_at']),
+        'reply' => empty($m['deleted_at']) && !empty($m['reply_to_id']) ? chat_reply_quote((int) $m['reply_to_id'], $me) : null,
     ];
     if ($m['attachment_path']) {
         $view['file'] = [
@@ -416,6 +429,21 @@ function chat_message_view(array $m, int $me): array
         ];
     }
     return $view;
+}
+
+/* The quoted message shown above a reply: who wrote it and a short preview of it. */
+function chat_reply_quote(int $id, int $me): ?array
+{
+    $m = q('SELECT sender_id, body, gif_url, attachment_name, attachment_type, deleted_at FROM chat_messages WHERE id = ?', [$id])->fetch();
+    if (!$m || $m['sender_id'] === null) return null;
+    $text = trim(preg_replace('/\s+/u', ' ', (string) $m['body']));
+    if ($text === '' && !empty($m['gif_url'])) $text = 'GIF';
+    if ($text === '' && $m['attachment_name']) $text = message_file_kind((string) $m['attachment_type'], (string) $m['attachment_name']) === 'image' ? '📷 Photo' : '📎 ' . $m['attachment_name'];
+    $sender = (int) $m['sender_id'];
+    return [
+        'id' => $id, 'mine' => $sender === $me, 'senderName' => message_person($sender)['name'],
+        'text' => $m['deleted_at'] !== null ? 'Message deleted' : mb_strimwidth($text, 0, 120, '…'), 'deleted' => $m['deleted_at'] !== null,
+    ];
 }
 
 /* The list on the left: every chat this account is in, newest activity first. */
@@ -519,7 +547,7 @@ function chat_attachment_for(array $user, int $messageId): ?array
 
 /* GET  ?op=poll&c=ID&after=LASTID[&seen=1]  → list, unread total, and the open chat's news
    GET  ?op=older&c=ID&before=ID            → earlier messages
-   POST op=send (c, body, attachment) | edit (id, body) | delete (id) | react (id, emoji) | typing (c, on) | start (with) | group (name, members[]) |
+   POST op=send (c, body, attachment, gif, replyTo) | edit (id, body) | delete (id) | react (id, emoji) | typing (c, on) | start (with) | group (name, members[]) |
         add (c, members[]) | rename (c, name) | leave (c)                (header X-CSRF-Token) */
 function chat_api(array $user, string $op, array $in, bool $isPost): array
 {
@@ -549,7 +577,7 @@ function chat_api(array $user, string $op, array $in, bool $isPost): array
     }
     switch ($op) {
         case 'send':
-            return chat_send($me, int_in($in, 'c'), (string) ($in['body'] ?? ''), chat_upload($_FILES['attachment'] ?? []), (string) ($in['gif'] ?? ''));
+            return chat_send($me, int_in($in, 'c'), (string) ($in['body'] ?? ''), chat_upload($_FILES['attachment'] ?? []), (string) ($in['gif'] ?? ''), max(0, (int) ($in['replyTo'] ?? 0)));
         case 'react':
             return chat_react($me, int_in($in, 'id'), (string) ($in['emoji'] ?? ''));
         case 'edit':

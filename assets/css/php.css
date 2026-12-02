@@ -2721,6 +2721,27 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
   animation: chat-pop .16s ease-out;
 }
 .chat-react-bar[hidden] { display: none; }
+/* Message tools (react, reply, edit/delete) beside each bubble */
+.chat-msg-tools { align-self: center; flex: none; display: inline-flex; align-items: center; }
+.chat-reply-btn { font-size: 16px; }
+/* Replies: the quoted message inside the bubble, and the "Replying to" bar over the message box */
+.chat-quote {
+  display: grid; gap: 1px; width: 100%; max-width: 360px; margin: 2px 0 5px; padding: 5px 9px; border: 0; border-left: 3px solid currentColor;
+  border-radius: 8px; background: color-mix(in srgb, var(--fg) 7%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.chat-msg.mine .chat-quote { background: rgba(255, 255, 255, .16); }
+.chat-quote strong { font-size: 11.5px; font-weight: 700; opacity: .85; }
+.chat-quote span { font-size: 12.5px; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-quote.is-deleted span { font-style: italic; }
+.chat-reply-bar { display: flex; align-items: center; gap: 8px; margin: 0 6px 6px; padding: 6px 6px 6px 10px; border-left: 3px solid var(--primary); border-radius: 8px; background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+.chat-reply-bar[hidden] { display: none; }
+.chat-reply-bar-text { flex: 1; min-width: 0; display: grid; font-size: 12.5px; }
+.chat-reply-bar-text strong { color: var(--primary); }
+.chat-reply-bar-text span { color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-reply-bar button { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: var(--fg-2); cursor: pointer; }
+.chat-reply-bar button:hover { background: var(--surface-2); }
+.chat-msg.is-flash .chat-bubble { animation: chat-flash 1.4s ease-out; }
+@keyframes chat-flash { 0%, 30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 45%, transparent); } 100% { box-shadow: 0 1px 1.5px rgba(15, 23, 42, .1); } }
 /* Edit / delete my messages */
 .chat-more-btn { font-size: 18px; font-weight: 700; letter-spacing: -1px; }
 .chat-msg-menu {

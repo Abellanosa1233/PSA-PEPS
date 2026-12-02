@@ -26,6 +26,7 @@
     sending: false,
     typingSentAt: 0,
     editing: 0, // id of my message being edited in the composer
+    replyTo: 0, // id of the message the next message replies to
   };
 
   /* ---------- helpers ---------- */
@@ -192,6 +193,15 @@
         el('div', { class: 'chat-stack' }, [bubble, el('div', { class: 'chat-reacts', dataset: { for: m.id } })]),
       ]);
     }
+    if (m.reply) {
+      // The quoted message; clicking it jumps to the original when it's on screen.
+      const self = m.reply.mine === m.mine && m.reply.senderName === m.senderName;
+      const to = self ? (m.mine ? 'yourself' : 'themself') : (m.reply.mine ? 'you' : m.reply.senderName.split(' ')[0]);
+      bubble.append(el('button', {
+        type: 'button', class: 'chat-quote' + (m.reply.deleted ? ' is-deleted' : ''), title: 'Go to the original message',
+        onclick: () => jumpTo(m.reply.id),
+      }, [el('strong', { text: (m.mine ? 'You' : m.senderName.split(' ')[0]) + ' replied to ' + to }), el('span', { text: m.reply.text })]));
+    }
     if (m.file) {
       if (m.file.kind === 'image') {
         bubble.append(el('a', { class: 'chat-photo', href: m.file.url, target: '_blank', rel: 'noopener' },
@@ -212,15 +222,42 @@
     }
     if (m.body) bubble.append(el('div', { class: 'chat-text' }, richText(m.body)));
     bubble.append(el('span', { class: 'chat-time', text: (m.edited ? 'Edited · ' : '') + m.time, title: new Date(m.at).toLocaleString() + (m.edited ? ' (edited)' : '') }));
-    const reactBtn = el('button', { type: 'button', class: 'chat-react-btn', title: 'React', 'aria-label': 'React to this message', onclick: (e) => openReactBar(m.id, e.currentTarget) }, '☺');
+    const reactBtn = el('span', { class: 'chat-msg-tools' }, [
+      el('button', { type: 'button', class: 'chat-react-btn', title: 'React', 'aria-label': 'React to this message', onclick: (e) => openReactBar(m.id, e.currentTarget) }, '☺'),
+      el('button', { type: 'button', class: 'chat-react-btn chat-reply-btn', title: 'Reply', 'aria-label': 'Reply to this message', onclick: () => startReply(m) }, '↩'),
+    ]);
     // My own messages: a "⋯" button with Edit and Delete.
     const moreBtn = m.mine ? el('button', { type: 'button', class: 'chat-react-btn chat-more-btn', title: 'More', 'aria-label': 'Edit or delete this message', 'aria-haspopup': 'menu', onclick: (e) => openMsgMenu(m.id, e.currentTarget) }, '⋯') : null;
+    if (moreBtn) reactBtn.append(moreBtn);
     return el('div', { class: 'chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : '') + (state.editing === m.id ? ' is-editing' : ''), dataset: { id: m.id, sender: m.senderId } }, [
       !m.mine && isGroup ? (grouped ? el('span', { class: 'chat-avatar-space' }) : avatar(m.senderName, { size: 'sm' })) : null,
       el('div', { class: 'chat-stack' }, [bubble, el('div', { class: 'chat-reacts', dataset: { for: m.id } })]),
       reactBtn,
-      moreBtn,
     ]);
+  }
+
+  /* ---------- replying to a message ---------- */
+  function startReply(m) {
+    stopEdit();
+    state.replyTo = m.id;
+    $('chat-reply-name').textContent = 'Replying to ' + (m.mine ? 'yourself' : m.senderName);
+    let text = m.body ? m.body.replace(/\s+/g, ' ') : (m.gif ? 'GIF' : m.file ? (m.file.kind === 'image' ? '📷 Photo' : '📎 ' + m.file.name) : '');
+    if (text.length > 120) text = text.slice(0, 119) + '…';
+    $('chat-reply-text').textContent = text;
+    $('chat-reply-bar').hidden = false;
+    input.focus();
+  }
+  function stopReply() {
+    state.replyTo = 0;
+    $('chat-reply-bar').hidden = true;
+  }
+  function jumpTo(id) {
+    const node = document.querySelector('.chat-msg[data-id="' + id + '"]');
+    if (!node) return;
+    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    node.classList.remove('is-flash');
+    void node.offsetWidth; // restart the highlight
+    node.classList.add('is-flash');
   }
 
   /* ---------- editing and deleting my messages ---------- */
@@ -249,6 +286,7 @@
     }
   }
   function startEdit(m) {
+    stopReply();
     clearFile();
     state.editing = m.id;
     input.value = m.body;
@@ -283,12 +321,12 @@
     for (const [id, m] of Object.entries(map)) {
       const i = rendered.findIndex((r) => r.id === +id);
       if (i < 0) continue;
-      const old = rendered[i];
-      if (old.body === m.body && old.edited === m.edited && old.deleted === m.deleted) continue;
+      if (JSON.stringify(rendered[i]) === JSON.stringify(m)) continue;
       rendered[i] = m;
       const node = document.querySelector('.chat-msg[data-id="' + id + '"]');
       if (node) node.replaceWith(messageNode(m, rendered[i - 1]));
       if (m.deleted && state.editing === m.id) stopEdit();
+      if (m.deleted && state.replyTo === m.id) stopReply();
       reactionsKey = ''; // the chips live inside the redrawn bubble
     }
   }
@@ -407,6 +445,7 @@
     state.detail = null;
     rendered = [];
     stopEdit();
+    stopReply();
     $('chat-messages').replaceChildren();
     $('chat-typing').replaceChildren();
     $('chat-input').value = '';
@@ -540,6 +579,7 @@
   });
   $('chat-file-clear').addEventListener('click', clearFile);
   $('chat-edit-cancel').addEventListener('click', () => { stopEdit(); input.focus(); });
+  $('chat-reply-cancel').addEventListener('click', () => { stopReply(); input.focus(); });
   input.addEventListener('input', () => {
     growInput();
     const now = Date.now();
@@ -555,6 +595,7 @@
       $('chat-composer').requestSubmit();
     }
     if (event.key === 'Escape' && state.editing) stopEdit();
+    else if (event.key === 'Escape' && state.replyTo) stopReply();
     // Up arrow in an empty box edits my last message, as in most messengers.
     if (event.key === 'ArrowUp' && !input.value && !state.editing) {
       const last = [...rendered].reverse().find((m) => m.mine && !m.deleted);
@@ -577,7 +618,8 @@
         await poll();
         return;
       }
-      await call('send', { c: state.active, body }, file);
+      await call('send', { c: state.active, body, replyTo: state.replyTo }, file);
+      stopReply();
       input.value = '';
       growInput();
       clearFile();
@@ -673,7 +715,8 @@
     closePanels();
     if (!state.active) return;
     try {
-      await call('send', { c: state.active, gif: url, body: '' });
+      await call('send', { c: state.active, gif: url, body: '', replyTo: state.replyTo });
+      stopReply();
       stickToBottom = true;
       await poll();
     } catch (e) {
@@ -691,7 +734,8 @@
     closePanels();
     if (f.size > data.maxMb * 1024 * 1024) return showError($('chat-error'), 'That GIF is too large. Send one up to ' + data.maxMb + ' MB.');
     try {
-      await call('send', { c: state.active, body: '' }, f);
+      await call('send', { c: state.active, body: '', replyTo: state.replyTo }, f);
+      stopReply();
       stickToBottom = true;
       await poll();
     } catch (e) {

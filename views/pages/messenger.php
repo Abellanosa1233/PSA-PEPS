@@ -56,6 +56,10 @@ $data = [
             </div>
             <div class="chat-typing" id="chat-typing" aria-live="polite"></div>
             <form class="chat-composer" id="chat-composer" autocomplete="off">
+                <div class="chat-reply-bar" id="chat-reply-bar" hidden>
+                    <span class="chat-reply-bar-text"><strong id="chat-reply-name"></strong><span id="chat-reply-text"></span></span>
+                    <button type="button" id="chat-reply-cancel" aria-label="Cancel reply" title="Cancel reply (Esc)"><?= icon('x', 14) ?></button>
+                </div>
                 <div class="chat-file-chip chat-edit-chip" id="chat-edit-chip" hidden>
                     <span class="chat-file-chip-icon"><?= icon('edit', 14) ?></span>
                     <span>Editing message</span>
