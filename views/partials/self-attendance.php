@@ -52,10 +52,8 @@ function self_attendance_summary(array $state, int $id): void
     $completed = 0;
     $onTime = 0;
     $through = null;
-    $todaySum = null;
     foreach ($month['rows'] as $row) {
         $d = self_day_summary($row, $start);
-        if ($row['date'] === $state['today']) $todaySum = $d;
         if ($row['total'] !== '') {
             [$h, $m] = explode(':', $row['total']);
             $minutes += (int) $h * 60 + (int) $m;
@@ -66,30 +64,20 @@ function self_attendance_summary(array $state, int $id): void
             if ($d['out'] !== null) $through = $row['date'];
         }
     }
-    $rec = ((array) ($state['attendance']->{$state['today']} ?? []))[$id] ?? [];
-    $where = ['office' => 'In office', 'remote' => 'Remote'][$rec['status'] ?? ''] ?? 'Checked in';
-    $onLeaveToday = false;
-    foreach ($state['leaves'] as $l) {
-        if ($l['empId'] === $id && $l['status'] === 'approved' && $l['start'] <= $state['today'] && $l['end'] >= $state['today']) $onLeaveToday = true;
-    }
-    $todayIn = $todaySum['in'] ?? null;
     $present = $month['totals']['daysPresent'];
     $cards = [
-        ['Today’s check-in', $todayIn ? self_clock12($todayIn) : '—',
-            $onLeaveToday ? 'On leave today' : ($todayIn ? $where : 'Not checked in yet') . ' · ' . $today->format('M j')],
         ['Hours this month', intdiv($minutes, 60) . 'h ' . str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT) . 'm',
             $through ? 'Through ' . (new DateTimeImmutable($through))->format('F j') : $today->format('F Y')],
         ['On-time rate', $completed ? round(100 * $onTime / $completed) . '%' : '—',
             $completed ? "$onTime of $completed completed day" . ($completed === 1 ? '' : 's') : 'No completed days yet'],
         ['Attendance', $present . ' day' . ($present === 1 ? '' : 's'), $today->format('F Y')],
     ];
-    echo '<div class="grid kpis">';
+    echo '<div class="grid kpis self-attendance-kpis">';
     foreach ($cards as [$label, $value, $note]) {
         echo '<section class="card kpi"><div class="kpi-top"><span>' . h($label) . '</span></div><div class="kpi-value">' . h($value)
             . '</div><div class="kpi-foot"><span>' . h($note) . '</span></div></section>';
     }
-    echo '</div><p class="muted self-leave-note">Your schedule: Monday – Friday, ' . h(self_clock12($start) . ' – ' . self_clock12($state['settings']['workEnd'] ?? '17:00'))
-        . ' · 1-hour unpaid break</p>';
+    echo '</div>';
 }
 
 /* Weekly log (Mon–Fri), picked with a plain GET form. */
@@ -109,11 +97,11 @@ function self_attendance_log(array $state, int $id): void
     $card = dtr_card($people[$id], $mon, $mon->modify('+4 days'), $state['today']);
     $lateFrom = ['amIn' => ATTENDANCE_AM_LATE, 'pmIn' => ATTENDANCE_PM_LATE];
 
-    echo '<section class="card"><div class="card-head"><h3>Attendance log</h3>';
+    echo '<section class="card self-attendance-log"><div class="card-head"><div><h3>Attendance log</h3><p class="muted self-log-hint">Review each day’s punches and hours for the selected week.</p></div>';
     echo '<form method="get" action="' . h(page_url('my-attendance')) . '" class="toolbar self-filter"><select class="input sm" name="week" aria-label="Week">';
     foreach ($weeks as $value => $label) echo '<option value="' . h($value) . '"' . ($value === $week ? ' selected' : '') . '>' . h($label) . '</option>';
     echo '</select><button class="btn sm" type="submit">Show</button></form></div>';
-    echo '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Morning in</th><th>Morning out</th><th>Afternoon in</th><th>Afternoon out</th><th>Overtime in</th><th>Overtime out</th><th>Overtime hours</th><th>Total hours</th><th>Status</th></tr></thead><tbody>';
+    echo '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Morning</th><th>Afternoon</th><th>Overtime</th><th>Total hours</th><th>Status</th></tr></thead><tbody>';
     $shown = 0;
     foreach (array_reverse($card['rows']) as $row) {
         if ($row['date'] > $state['today']) continue;
@@ -126,7 +114,10 @@ function self_attendance_log(array $state, int $id): void
             }
         }
         $total = $minutes === null ? '—' : sprintf('%dh %02dm', intdiv($minutes, 60), $minutes % 60);
-        $pastDay = $row['date'] < $state['today'];
+        $overtime = $slots['otIn'] !== null && $slots['otOut'] !== null
+            ? max(0, dtr_minutes($slots['otOut']) - dtr_minutes($slots['otIn']))
+            : null;
+        $overtimeLabel = $overtime === null ? '—' : sprintf('%dh %02dm', intdiv($overtime, 60), $overtime % 60);
         $status = '';
         if ($slots['amIn'] !== null || $slots['pmIn'] !== null) {
             $status = 'On time';
@@ -136,30 +127,30 @@ function self_attendance_log(array $state, int $id): void
             $status = 'Absent';
         }
 
-        echo '<tr><td>' . h((new DateTimeImmutable($row['date']))->format('D, M j')) . '</td>';
-        foreach (['amIn', 'amOut', 'pmIn', 'pmOut', 'otIn', 'otOut'] as $slot) {
-            $time = $slots[$slot];
-            $isCheckIn = isset($lateFrom[$slot]);
-            $late = $isCheckIn && $time !== null && $time >= $lateFrom[$slot];
+        echo '<tr><td class="self-log-date">' . h((new DateTimeImmutable($row['date']))->format('D, M j')) . '</td>';
+        foreach ([['amIn', 'amOut'], ['pmIn', 'pmOut'], ['otIn', 'otOut']] as [$inSlot, $outSlot]) {
+            $in = $slots[$inSlot];
+            $out = $slots[$outSlot];
+            $late = isset($lateFrom[$inSlot]) && $in !== null && $in >= $lateFrom[$inSlot];
             if ($late) $status = 'Late';
-            $isOvertime = $slot === 'otIn' || $slot === 'otOut';
-            $label = $pastDay && $time === null && !$isOvertime
-                ? ($isCheckIn ? 'Did not clock in' : 'Did not clock out')
-                : self_clock12($time);
-            echo '<td class="tabular">';
-            echo $late ? '<time class="attendance-log-late" datetime="' . h($time) . '" aria-label="' . h($label . ', late') . '">' . h($label) . '</time>' : h($label);
-            echo '</td>';
+            echo '<td><div class="self-time-pair"><span><small>In</small>';
+            echo $in !== null
+                ? '<time class="tabular' . ($late ? ' attendance-log-late' : '') . '" datetime="' . h($in) . '">' . h(self_clock12($in)) . '</time>'
+                : '<span class="muted">—</span>';
+            echo '</span><span><small>Out</small>';
+            echo $out !== null
+                ? '<time class="tabular" datetime="' . h($out) . '">' . h(self_clock12($out)) . '</time>'
+                : '<span class="muted">—</span>';
+            echo '</span>';
+            if ($inSlot === 'otIn') echo '<small class="self-overtime-hours">Duration ' . h($overtimeLabel) . '</small>';
+            echo '</div></td>';
         }
         if (!empty($row['automatic'])) $status = 'Automatic';
         $style = ['On time' => 'ok', 'Late' => 'warn', 'Absent' => 'bad', 'On leave' => 'plain', 'Automatic' => 'ok'][$status] ?? 'plain';
-        $overtime = $slots['otIn'] !== null && $slots['otOut'] !== null
-            ? max(0, dtr_minutes($slots['otOut']) - dtr_minutes($slots['otIn']))
-            : null;
-        $overtimeLabel = $overtime === null ? '—' : sprintf('%dh %02dm', intdiv($overtime, 60), $overtime % 60);
-        echo '<td class="tabular">' . h($overtimeLabel) . '</td><td class="tabular">' . h($total) . '</td>'
+        echo '<td class="tabular self-total-hours">' . h($total) . '</td>'
             . '<td>' . ($status !== '' ? '<span class="badge ' . $style . '">' . h($status) . '</span>' : '<span class="muted">—</span>') . '</td></tr>';
     }
-    if (!$shown) echo '<tr><td colspan="10">No workdays yet in this week.</td></tr>';
+    if (!$shown) echo '<tr><td colspan="6">No workdays yet in this week.</td></tr>';
     echo '</tbody></table></div></section>';
 }
 
@@ -195,8 +186,8 @@ function self_week_tiles(array $state, int $id): void
 function self_correction_card(array $state, int $id, bool $openForm = false): void
 {
     $mine = array_values(array_filter($state['corrections'] ?? [], function ($c) use ($id) { return $c['empId'] === $id; }));
-    echo '<section class="card" id="correction"><div class="card-head"><h3>Something doesn’t look right?</h3></div><div class="card-body">';
-    echo '<p class="muted">Forgot to clock in or need to adjust a record? Send a correction with the date and reason. HR will review the change.</p>';
+    echo '<section class="card" id="correction"><div class="card-head"><h3>Attendance corrections</h3></div><div class="card-body">';
+    echo '<p class="muted">Report a missing or incorrect punch with the date and reason. HR will review your request.</p>';
     echo '<details class="form-disclosure" data-form-dialog="form"' . ($openForm ? ' open data-auto-open' : '') . '><summary class="btn self-wide">Request a correction ' . icon('arrowRight', 14) . '</summary>';
     post_form('correction.create', ['empId' => $id]);
     field('date', 'Date', $state['today'], 'date');

@@ -5,9 +5,9 @@ declare(strict_types=1);
 function dtr_card_form(int $employeeId, bool $ownRecord): void
 {
     $half = (int) date('j') <= 15 ? 'first' : 'second';
-    card('Daily Time Record (DTR)');
+    card('Daily Time Record (DTR)', 'dtr-open-card');
     echo '<p class="muted">' . ($ownRecord
-        ? 'Your time in and out from the biometric device, laid out like the printed time card. Open a period, check it, then print and sign.'
+        ? 'Select a month and period to review, print, and sign your Daily Time Record.'
         : 'Time in and out from the biometric device, laid out like the printed time card.') . '</p>';
     echo '<form method="get" action="' . h(page_url('dtr')) . '" class="toolbar dtr-open">';
     if (!$ownRecord) echo '<input type="hidden" name="emp" value="' . $employeeId . '">';

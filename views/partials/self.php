@@ -67,7 +67,7 @@ function self_leave_requests_card(array $state, int $id, int $limit = 4): void
     echo '</section>';
 }
 
-function self_today_attendance_card(array $state, int $id, bool $withClock = true): void
+function self_today_attendance_card(array $state, int $id, bool $withClock = true, bool $showViewLink = true): void
 {
     $today = $state['today'];
     $record = ((array) ($state['attendance']->{$today} ?? []))[$id] ?? [];
@@ -85,14 +85,15 @@ function self_today_attendance_card(array $state, int $id, bool $withClock = tru
     $end = $state['settings']['workEnd'] ?? '17:00';
     $where = ['office' => 'In office', 'remote' => 'Remote', 'away' => 'Away'][$record['status'] ?? ''] ?? 'Not set';
     echo '<section class="card self-today"><div class="card-head"><h3>Today’s attendance</h3><span class="badge ' . $style . '">' . $state1 . '</span></div><div class="card-body">';
-    echo '<div class="self-today-time">' . h($in ? $fmt($in) : '—') . '</div><p class="muted">' . h((new DateTimeImmutable($today))->format('l, M j, Y')) . ($in ? ' · time in' : '') . ($out ? ' · out at ' . h($fmt($out)) : '') . '</p>';
+    echo '<div class="self-today-primary"><div class="self-today-time">' . h($in ? $fmt($in) : '—') . '</div><p class="muted">' . h((new DateTimeImmutable($today))->format('l, M j, Y')) . ($in ? ' · time in' : '') . ($out ? ' · out at ' . h($fmt($out)) : '') . '</p></div>';
     echo '<dl class="self-today-facts"><dt>Schedule</dt><dd>' . h($fmt($start) . ' – ' . $fmt($end)) . '</dd><dt>Work location</dt><dd>' . h($onLeave ? 'On leave' : $where) . '</dd></dl>';
     if ($slots !== null) {
         $automatic = attendance_day_is_automatic($id, $today);
         if ($automatic) echo '<p class="muted">Regular attendance is recorded automatically for your assignment today.</p>';
         self_clock_actions($id, $slots, $automatic);
     }
-    echo '<a class="btn self-wide" href="' . h(page_url('my-attendance')) . '">View attendance ' . icon('arrowRight', 14) . '</a></div></section>';
+    if ($showViewLink) echo '<a class="btn self-wide" href="' . h(page_url('my-attendance')) . '">View attendance ' . icon('arrowRight', 14) . '</a>';
+    echo '</div></section>';
 }
 
 function self_schedule_card(array $state): void

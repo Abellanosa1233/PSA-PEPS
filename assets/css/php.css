@@ -2103,6 +2103,166 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
 .request-tip { background: var(--surface-2); }
 
 /* ---------- My attendance ---------- */
+.my-attendance-page { gap: 16px; }
+.my-attendance-page > .page-head {
+  min-height: 68px;
+  padding: 4px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.my-attendance-page > .page-head h1 { font-size: 26px; letter-spacing: -.025em; }
+.my-attendance-page > .page-head p { color: var(--fg-2); }
+.my-attendance-page > .page-head .btn { min-height: 38px; padding-inline: 14px; }
+.my-attendance-page > .self-today {
+  border-color: color-mix(in srgb, var(--primary) 24%, var(--line));
+  box-shadow: 0 3px 12px rgba(23, 32, 51, .045);
+}
+.my-attendance-page > .self-today .card-head {
+  min-height: 52px;
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.my-attendance-page > .self-today .card-head h3 { font-size: 14px; }
+.my-attendance-page > .self-today .card-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(180px, auto);
+  align-items: center;
+  gap: 12px 24px;
+  padding: 18px;
+}
+.my-attendance-page > .self-today .self-today-primary { min-width: 0; }
+.my-attendance-page > .self-today .self-today-primary .muted { margin: 4px 0 0; }
+.my-attendance-page > .self-today .self-today-facts {
+  max-width: 430px;
+  grid-template-columns: auto 1fr;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.my-attendance-page > .self-today .attendance-clock-actions {
+  justify-self: end;
+  margin: 0;
+}
+.my-attendance-page > .self-today .attendance-clock-actions:not(:has([data-available])) { display: none; }
+.my-attendance-page > .self-today .attendance-clock-button { min-height: 38px; padding-inline: 16px; }
+.my-attendance-page > .self-attendance-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.my-attendance-page > .self-attendance-kpis > .kpi {
+  min-height: 118px;
+  padding: 15px 17px;
+  border-top: 3px solid var(--primary);
+}
+.my-attendance-page > .self-attendance-kpis > .kpi:nth-child(2) { border-top-color: #d9a400; }
+.my-attendance-page > .self-attendance-kpis > .kpi:nth-child(3) { border-top-color: var(--line-strong); }
+.my-attendance-page > .self-attendance-kpis > .kpi .kpi-value { font-size: 26px; }
+.my-attendance-page .self-attendance-log { overflow: hidden; }
+.my-attendance-page .self-attendance-log .card-head {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  min-height: 58px;
+  padding: 14px 16px 10px;
+}
+.my-attendance-page .self-attendance-log .card-head h3 { font-size: 14px; }
+.my-attendance-page .self-log-hint { margin-top: 3px; font-size: 11.5px; }
+.my-attendance-page .self-filter { margin-left: auto; }
+.my-attendance-page .self-filter select { min-width: 175px; }
+.my-attendance-page .self-attendance-log .table-wrap {
+  margin: 0 16px 16px;
+  overflow: hidden;
+}
+.my-attendance-page .self-attendance-log table.data {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.my-attendance-page .self-attendance-log table.data th:nth-child(1) { width: 14%; }
+.my-attendance-page .self-attendance-log table.data th:nth-child(2),
+.my-attendance-page .self-attendance-log table.data th:nth-child(3) { width: 18%; }
+.my-attendance-page .self-attendance-log table.data th:nth-child(4) { width: 20%; }
+.my-attendance-page .self-attendance-log table.data th:nth-child(5) { width: 15%; }
+.my-attendance-page .self-attendance-log table.data th:nth-child(6) { width: 15%; }
+.my-attendance-page .self-attendance-log table.data th {
+  padding: 9px 10px;
+  background: var(--surface-2);
+  color: var(--fg-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.my-attendance-page .self-attendance-log table.data td {
+  padding: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.my-attendance-page .self-log-date,
+.my-attendance-page .self-total-hours { font-weight: 600; color: var(--fg); }
+.my-attendance-page .self-time-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+.my-attendance-page .self-time-pair > span { display: grid; gap: 3px; min-width: 0; }
+.my-attendance-page .self-time-pair small {
+  color: var(--fg-3);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.my-attendance-page .self-time-pair time { white-space: nowrap; font-size: 11.5px; }
+.my-attendance-page .self-time-pair .self-overtime-hours {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.my-attendance-page .self-attendance-log table.data td[colspan] {
+  padding: 24px 12px;
+  color: var(--fg-3);
+  text-align: center;
+}
+.my-attendance-page .my-attendance-support {
+  grid-template-columns: minmax(0, 1.65fr) minmax(280px, .85fr);
+  align-items: stretch;
+}
+.my-attendance-page .my-attendance-support > .card { height: 100%; }
+.my-attendance-page .self-week { gap: 8px; }
+.my-attendance-page .self-day {
+  min-height: 100px;
+  padding: 11px;
+  border: 1px solid transparent;
+}
+.my-attendance-page .self-day.today {
+  border-color: color-mix(in srgb, var(--primary) 36%, var(--line));
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+.my-attendance-page .self-day.today span,
+.my-attendance-page .self-day.today strong,
+.my-attendance-page .self-day.today small { color: var(--primary); }
+.my-attendance-page .self-correction { padding: 10px 0; }
+.my-attendance-page .self-correction .badge { flex: none; }
+.my-attendance-page .dtr-open-card {
+  gap: 12px;
+  padding: 18px;
+}
+.my-attendance-page .dtr-open-card h2 { font-size: 15px; }
+.my-attendance-page .dtr-open-card > .muted { max-width: 700px; line-height: 1.5; }
+.my-attendance-page .dtr-open-card .dtr-open {
+  align-items: end;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.my-attendance-page .dtr-open-card .dtr-open .field { flex: 0 1 190px; }
+.my-attendance-page .dtr-open-card .dtr-open .btn { min-height: 36px; }
 .self-week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .self-day { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); min-height: 108px; }
 .self-day span { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--fg-3); }
@@ -2115,6 +2275,68 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
 .self-correction > span:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .self-correction small { color: var(--fg-3); font-size: 11.5px; }
 @media (max-width: 700px) { .self-week { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 760px) {
+  .my-attendance-page > .page-head { align-items: flex-start; }
+  .my-attendance-page > .self-attendance-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .my-attendance-page > .self-today .card-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .my-attendance-page > .self-today .attendance-clock-actions { grid-column: 1 / -1; justify-self: start; }
+  .my-attendance-page .self-attendance-log .table-wrap { margin: 0 12px 12px; overflow: visible; }
+  .my-attendance-page .self-attendance-log table.data,
+  .my-attendance-page .self-attendance-log table.data tbody { display: block; width: 100%; }
+  .my-attendance-page .self-attendance-log table.data thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+  .my-attendance-page .self-attendance-log table.data tbody { display: grid; gap: 8px; }
+  .my-attendance-page .self-attendance-log table.data tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  .my-attendance-page .self-attendance-log table.data tbody td {
+    display: block;
+    min-width: 0;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .my-attendance-page .self-attendance-log table.data tbody td::before {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--fg-3);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .my-attendance-page .self-attendance-log table.data tbody td:nth-child(1),
+  .my-attendance-page .self-attendance-log table.data tbody td:nth-child(6) { grid-column: 1 / -1; }
+  .my-attendance-page .self-attendance-log table.data tbody td:nth-child(1)::before { content: "Date"; }
+  .my-attendance-page .self-attendance-log table.data tbody td:nth-child(2)::before { content: "Morning"; }
+  .my-attendance-page .self-attendance-log table.data tbody td:nth-child(3)::before { content: "Afternoon"; }
+  .my-attendance-page .self-attendance-log table.data tbody td:nth-child(4)::before { content: "Overtime"; }
+  .my-attendance-page .self-attendance-log table.data tbody td:nth-child(5)::before { content: "Total hours"; }
+  .my-attendance-page .self-attendance-log table.data tbody td:nth-child(6)::before { content: "Status"; }
+  .my-attendance-page .self-attendance-log table.data tbody tr td:last-child { border-bottom: 0; }
+  .my-attendance-page .self-attendance-log table.data tbody td[colspan] {
+    grid-column: 1 / -1;
+    min-height: 64px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .my-attendance-page .self-attendance-log table.data tbody td[colspan]::before { content: none; }
+  .my-attendance-page .my-attendance-support { grid-template-columns: minmax(0, 1fr); }
+  .my-attendance-page .my-attendance-support > .card { height: auto; }
+  .my-attendance-page .dtr-open-card .dtr-open { align-items: stretch; }
+}
 
 /* ---------- My profile ---------- */
 .self-id-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
