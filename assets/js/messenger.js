@@ -25,6 +25,7 @@
     polling: false,
     sending: false,
     typingSentAt: 0,
+    editing: 0, // id of my message being edited in the composer
   };
 
   /* ---------- helpers ---------- */
@@ -177,11 +178,19 @@
     const grouped = prev && !prev.system && prev.senderId === m.senderId && prev.date === m.date
       && (new Date(m.at) - new Date(prev.at)) < 5 * 60 * 1000;
     const isGroup = state.detail && state.detail.isGroup;
-    const bubble = el('div', { class: 'chat-bubble' });
+    const bubble = el('div', { class: 'chat-bubble' + (m.deleted ? ' is-deleted' : '') });
     if (isGroup && !m.mine && !grouped) {
       const name = el('span', { class: 'chat-sender', text: m.senderName });
       name.style.setProperty('--av-h', hue(m.senderName));
       bubble.append(name);
+    }
+    if (m.deleted) {
+      bubble.append(el('div', { class: 'chat-text', text: m.mine ? 'You deleted a message' : (m.senderName.split(' ')[0] + ' deleted a message') }));
+      bubble.append(el('span', { class: 'chat-time', text: m.time, title: new Date(m.at).toLocaleString() }));
+      return el('div', { class: 'chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : ''), dataset: { id: m.id, sender: m.senderId } }, [
+        !m.mine && isGroup ? (grouped ? el('span', { class: 'chat-avatar-space' }) : avatar(m.senderName, { size: 'sm' })) : null,
+        el('div', { class: 'chat-stack' }, [bubble, el('div', { class: 'chat-reacts', dataset: { for: m.id } })]),
+      ]);
     }
     if (m.file) {
       if (m.file.kind === 'image') {
@@ -202,13 +211,86 @@
       ]));
     }
     if (m.body) bubble.append(el('div', { class: 'chat-text' }, richText(m.body)));
-    bubble.append(el('span', { class: 'chat-time', text: m.time, title: new Date(m.at).toLocaleString() }));
+    bubble.append(el('span', { class: 'chat-time', text: (m.edited ? 'Edited · ' : '') + m.time, title: new Date(m.at).toLocaleString() + (m.edited ? ' (edited)' : '') }));
     const reactBtn = el('button', { type: 'button', class: 'chat-react-btn', title: 'React', 'aria-label': 'React to this message', onclick: (e) => openReactBar(m.id, e.currentTarget) }, '☺');
-    return el('div', { class: 'chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : ''), dataset: { id: m.id, sender: m.senderId } }, [
+    // My own messages: a "⋯" button with Edit and Delete.
+    const moreBtn = m.mine ? el('button', { type: 'button', class: 'chat-react-btn chat-more-btn', title: 'More', 'aria-label': 'Edit or delete this message', 'aria-haspopup': 'menu', onclick: (e) => openMsgMenu(m.id, e.currentTarget) }, '⋯') : null;
+    return el('div', { class: 'chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : '') + (state.editing === m.id ? ' is-editing' : ''), dataset: { id: m.id, sender: m.senderId } }, [
       !m.mine && isGroup ? (grouped ? el('span', { class: 'chat-avatar-space' }) : avatar(m.senderName, { size: 'sm' })) : null,
       el('div', { class: 'chat-stack' }, [bubble, el('div', { class: 'chat-reacts', dataset: { for: m.id } })]),
       reactBtn,
+      moreBtn,
     ]);
+  }
+
+  /* ---------- editing and deleting my messages ---------- */
+  const msgMenu = el('div', { class: 'chat-msg-menu', role: 'menu', hidden: true });
+  document.body.append(msgMenu);
+  function openMsgMenu(messageId, anchor) {
+    closePanels();
+    const m = rendered.find((r) => r.id === messageId);
+    if (!m || m.deleted) return;
+    msgMenu.replaceChildren(
+      el('button', { type: 'button', role: 'menuitem', text: 'Edit', onclick: () => { msgMenu.hidden = true; startEdit(m); } }),
+      el('button', { type: 'button', role: 'menuitem', class: 'danger', text: 'Delete', onclick: () => { msgMenu.hidden = true; deleteMessage(m); } }),
+    );
+    msgMenu.hidden = false;
+    const r = anchor.getBoundingClientRect();
+    const w = msgMenu.offsetWidth;
+    msgMenu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    msgMenu.style.top = Math.max(8, r.top - msgMenu.offsetHeight - 6) + 'px';
+    msgMenu.querySelector('button').focus();
+  }
+  function markEditing() {
+    document.querySelectorAll('.chat-msg.is-editing').forEach((n) => n.classList.remove('is-editing'));
+    if (state.editing) {
+      const node = document.querySelector('.chat-msg[data-id="' + state.editing + '"]');
+      if (node) node.classList.add('is-editing');
+    }
+  }
+  function startEdit(m) {
+    clearFile();
+    state.editing = m.id;
+    input.value = m.body;
+    $('chat-edit-chip').hidden = false;
+    $('chat-composer').classList.add('is-editing'); // no attaching while editing
+    markEditing();
+    growInput();
+    input.focus();
+    input.selectionStart = input.selectionEnd = input.value.length;
+  }
+  function stopEdit({ clear = true } = {}) {
+    if (!state.editing) return;
+    state.editing = 0;
+    $('chat-edit-chip').hidden = true;
+    $('chat-composer').classList.remove('is-editing');
+    if (clear) { input.value = ''; growInput(); }
+    markEditing();
+  }
+  async function deleteMessage(m) {
+    if (!window.confirm('Delete this message for everyone? This can’t be undone.')) return;
+    try {
+      await call('delete', { id: m.id });
+      if (state.editing === m.id) stopEdit();
+      await poll();
+    } catch (e) {
+      showError($('chat-error'), e.message);
+    }
+  }
+  // Edited or deleted messages from the poll: redraw just those bubbles.
+  function applyChanges(map) {
+    if (!map) return;
+    for (const [id, m] of Object.entries(map)) {
+      const i = rendered.findIndex((r) => r.id === +id);
+      if (i < 0) continue;
+      const old = rendered[i];
+      if (old.body === m.body && old.edited === m.edited && old.deleted === m.deleted) continue;
+      rendered[i] = m;
+      const node = document.querySelector('.chat-msg[data-id="' + id + '"]');
+      if (node) node.replaceWith(messageNode(m, rendered[i - 1]));
+      if (m.deleted && state.editing === m.id) stopEdit();
+      reactionsKey = ''; // the chips live inside the redrawn bubble
+    }
   }
 
   /* ---------- reactions ---------- */
@@ -324,6 +406,7 @@
     state.firstId = 0;
     state.detail = null;
     rendered = [];
+    stopEdit();
     $('chat-messages').replaceChildren();
     $('chat-typing').replaceChildren();
     $('chat-input').value = '';
@@ -386,6 +469,7 @@
         }
         if (firstLoad) $('chat-older').hidden = msgs.length < 80;
         renderHead();
+        applyChanges(json.active.changed);
         applyReactions(json.active.reactions);
         renderSeen();
         renderTyping();
@@ -455,6 +539,7 @@
     input.focus();
   });
   $('chat-file-clear').addEventListener('click', clearFile);
+  $('chat-edit-cancel').addEventListener('click', () => { stopEdit(); input.focus(); });
   input.addEventListener('input', () => {
     growInput();
     const now = Date.now();
@@ -469,16 +554,29 @@
       event.preventDefault();
       $('chat-composer').requestSubmit();
     }
+    if (event.key === 'Escape' && state.editing) stopEdit();
+    // Up arrow in an empty box edits my last message, as in most messengers.
+    if (event.key === 'ArrowUp' && !input.value && !state.editing) {
+      const last = [...rendered].reverse().find((m) => m.mine && !m.deleted);
+      if (last) { event.preventDefault(); startEdit(last); }
+    }
   });
   $('chat-composer').addEventListener('submit', async (event) => {
     event.preventDefault();
     const body = input.value.trim();
     const file = fileInput.files[0] || null;
-    if ((!body && !file) || state.sending || !state.active) return;
+    const editing = state.editing;
+    if ((!body && !file && !editing) || state.sending || !state.active) return;
     state.sending = true;
     $('chat-send').disabled = true;
     showError($('chat-error'), '');
     try {
+      if (editing) {
+        await call('edit', { id: editing, body });
+        stopEdit();
+        await poll();
+        return;
+      }
       await call('send', { c: state.active, body }, file);
       input.value = '';
       growInput();
@@ -608,6 +706,7 @@
       $(btn).setAttribute('aria-expanded', 'false');
     }
     reactBar.hidden = true;
+    msgMenu.hidden = true;
   }
   function togglePanel(panel, btn) {
     const opening = $(panel).hidden;
@@ -626,11 +725,11 @@
   $('chat-emoji-btn').addEventListener('click', () => togglePanel('chat-emoji-panel', 'chat-emoji-btn'));
   $('chat-gif-btn').addEventListener('click', () => togglePanel('chat-gif-panel', 'chat-gif-btn'));
   document.addEventListener('click', (event) => {
-    if (event.target.closest('.chat-panel, #chat-emoji-btn, #chat-gif-btn, .chat-react-bar, .chat-react-btn')) return;
+    if (event.target.closest('.chat-panel, #chat-emoji-btn, #chat-gif-btn, .chat-react-bar, .chat-react-btn, .chat-msg-menu')) return;
     closePanels();
   });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closePanels(); });
-  $('chat-scroll').addEventListener('scroll', () => { reactBar.hidden = true; });
+  $('chat-scroll').addEventListener('scroll', () => { reactBar.hidden = true; msgMenu.hidden = true; });
 
   /* ---------- dialogs: new chat, new group, members ---------- */
   function peopleList(ul, mode, exclude = []) {

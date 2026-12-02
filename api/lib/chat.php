@@ -54,6 +54,9 @@ function ensure_chat(): void
     // A GIF picked from GIPHY is kept as its link (only GIPHY's own media addresses are accepted).
     $hasGif = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'chat_messages' AND column_name = 'gif_url'", [DB_NAME])->fetchColumn();
     if (!$hasGif) q('ALTER TABLE chat_messages ADD COLUMN gif_url VARCHAR(300) NULL AFTER body');
+    // The sender can edit a message's text or delete the message (it stays as "deleted a message").
+    $hasEdit = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'chat_messages' AND column_name = 'edited_at'", [DB_NAME])->fetchColumn();
+    if (!$hasEdit) q('ALTER TABLE chat_messages ADD COLUMN edited_at DATETIME NULL AFTER created_at, ADD COLUMN deleted_at DATETIME NULL AFTER edited_at');
     if (!isset($have['chat_reactions'])) db()->exec("CREATE TABLE chat_reactions (
         message_id INT NOT NULL, user_id INT NOT NULL,
         emoji VARCHAR(16) NOT NULL,               -- one reaction per person per message, as in Messenger
@@ -302,13 +305,54 @@ function chat_send(int $me, int $conversationId, string $body, ?array $file, str
     return ['id' => $id];
 }
 
+/* One of my own messages, still in a chat I'm in and not deleted. */
+function chat_own_message(int $me, int $messageId): array
+{
+    $m = q('SELECT * FROM chat_messages WHERE id = ?', [$messageId])->fetch();
+    if (!$m || !chat_conversation_for($me, (int) $m['conversation_id'])) fail('This message was not found.', 404);
+    if ($m['sender_id'] === null || (int) $m['sender_id'] !== $me) fail('You can only change your own messages.', 403);
+    if ($m['deleted_at'] !== null) fail('This message was already deleted.', 422);
+    return $m;
+}
+
+/* Change the text of my message. A photo, file or GIF stays; the text can be emptied only if one is there. */
+function chat_edit(int $me, int $messageId, string $body): array
+{
+    $m = chat_own_message($me, $messageId);
+    $body = trim(str_replace("\r\n", "\n", $body));
+    if (mb_strlen($body) > 5000) fail('Messages can be up to 5,000 characters.', 422, 'body');
+    if ($body === '' && !$m['attachment_path'] && !$m['gif_url']) fail('A message can’t be empty. Delete it instead.', 422, 'body');
+    if ($body !== $m['body']) q('UPDATE chat_messages SET body = ?, edited_at = NOW() WHERE id = ?', [$body, $messageId]);
+    return ['ok' => true];
+}
+
+/* Delete my message for everyone: its text, file and reactions go; a "deleted a message" line stays. */
+function chat_delete(int $me, int $messageId): array
+{
+    $m = chat_own_message($me, $messageId);
+    q('UPDATE chat_messages SET body = "", gif_url = NULL, attachment_path = NULL, attachment_name = NULL, attachment_type = NULL, attachment_size = NULL, deleted_at = NOW() WHERE id = ?', [$messageId]);
+    q('DELETE FROM chat_reactions WHERE message_id = ?', [$messageId]);
+    if ($m['attachment_path']) @unlink(chat_storage_dir() . '/' . basename($m['attachment_path']));
+    return ['ok' => true];
+}
+
+/* Messages from $fromId on that were edited or deleted, as the page draws them, so changes appear live. */
+function chat_changed_messages(int $me, int $conversationId, int $fromId): array
+{
+    $rows = q('SELECT * FROM chat_messages WHERE conversation_id = ? AND id >= ? AND (edited_at IS NOT NULL OR deleted_at IS NOT NULL)', [$conversationId, $fromId])->fetchAll();
+    $out = [];
+    foreach ($rows as $m) $out[(int) $m['id']] = chat_message_view($m, $me);
+    return $out;
+}
+
 /* React to a message (one reaction per person). Choosing the same reaction again takes it back. */
 function chat_react(int $me, int $messageId, string $emoji): array
 {
     if (!in_array($emoji, CHAT_REACTIONS, true)) fail('Choose one of the reactions.', 422);
-    $m = q('SELECT conversation_id, sender_id FROM chat_messages WHERE id = ?', [$messageId])->fetch();
+    $m = q('SELECT conversation_id, sender_id, deleted_at FROM chat_messages WHERE id = ?', [$messageId])->fetch();
     if (!$m || !chat_conversation_for($me, (int) $m['conversation_id'])) fail('This message was not found.', 404);
     if ($m['sender_id'] === null) fail('Notices can’t be reacted to.', 422);
+    if ($m['deleted_at'] !== null) fail('This message was deleted.', 422);
     $current = q('SELECT emoji FROM chat_reactions WHERE message_id = ? AND user_id = ?', [$messageId, $me])->fetchColumn();
     if ($current === $emoji) {
         q('DELETE FROM chat_reactions WHERE message_id = ? AND user_id = ?', [$messageId, $me]);
@@ -362,6 +406,7 @@ function chat_message_view(array $m, int $me): array
         'body' => (string) $m['body'], 'at' => $at->format('c'), 'date' => $at->format('Y-m-d'), 'time' => $at->format('g:i A'),
         'gif' => $m['gif_url'] ?? null,
         'file' => null,
+        'edited' => !empty($m['edited_at']), 'deleted' => !empty($m['deleted_at']),
     ];
     if ($m['attachment_path']) {
         $view['file'] = [
@@ -393,7 +438,7 @@ function chat_list(int $me): array
     $unread = [];
     foreach (q("SELECT msg.conversation_id, COUNT(*) AS n FROM chat_messages msg
                 JOIN chat_members m ON m.conversation_id = msg.conversation_id AND m.user_id = ?
-                WHERE msg.conversation_id IN ($ids) AND msg.id > m.last_read_id AND msg.sender_id IS NOT NULL AND msg.sender_id <> ?
+                WHERE msg.conversation_id IN ($ids) AND msg.id > m.last_read_id AND msg.sender_id IS NOT NULL AND msg.sender_id <> ? AND msg.deleted_at IS NULL
                 GROUP BY msg.conversation_id", [$me, $me])->fetchAll() as $r) {
         $unread[(int) $r['conversation_id']] = (int) $r['n'];
     }
@@ -412,6 +457,7 @@ function chat_list(int $me): array
             if ($text === '' && $l['attachment_name']) $text = (message_file_kind((string) $l['attachment_type'], (string) $l['attachment_name']) === 'image' ? '📷 Photo' : '📎 ' . $l['attachment_name']);
             $who = $l['sender_id'] === null ? '' : ((int) $l['sender_id'] === $me ? 'You: ' : ($isGroup ? explode(' ', message_person((int) $l['sender_id'])['name'])[0] . ': ' : ''));
             $preview = $who . mb_strimwidth($text, 0, 90, '…');
+            if (!empty($l['deleted_at'])) $preview = ((int) $l['sender_id'] === $me ? 'You' : explode(' ', message_person((int) $l['sender_id'])['name'])[0]) . ' deleted a message';
         }
         $list[] = [
             'id' => $id, 'isGroup' => $isGroup,
@@ -431,7 +477,7 @@ function chat_unread_total(int $me): int
 {
     ensure_chat();
     return (int) q('SELECT COUNT(*) FROM chat_messages msg JOIN chat_members m ON m.conversation_id = msg.conversation_id AND m.user_id = ?
-                    WHERE msg.id > m.last_read_id AND msg.sender_id IS NOT NULL AND msg.sender_id <> ?', [$me, $me])->fetchColumn();
+                    WHERE msg.id > m.last_read_id AND msg.sender_id IS NOT NULL AND msg.sender_id <> ? AND msg.deleted_at IS NULL', [$me, $me])->fetchColumn();
 }
 
 /* The open conversation: members (with online status and how far they've read), typing, and messages. */
@@ -453,6 +499,8 @@ function chat_detail(int $me, int $conversationId, int $afterId, int $reactionsF
         'messages' => chat_messages($me, $conversationId, $afterId),
         // Reactions on the messages on screen (from the oldest one shown), so changes appear live.
         'reactions' => (object) chat_reactions($me, $conversationId, $reactionsFrom),
+        // Edited or deleted messages among those on screen, so other people see the change live.
+        'changed' => (object) chat_changed_messages($me, $conversationId, $reactionsFrom),
     ];
 }
 
@@ -471,7 +519,7 @@ function chat_attachment_for(array $user, int $messageId): ?array
 
 /* GET  ?op=poll&c=ID&after=LASTID[&seen=1]  → list, unread total, and the open chat's news
    GET  ?op=older&c=ID&before=ID            → earlier messages
-   POST op=send (c, body, attachment) | typing (c, on) | start (with) | group (name, members[]) |
+   POST op=send (c, body, attachment) | edit (id, body) | delete (id) | react (id, emoji) | typing (c, on) | start (with) | group (name, members[]) |
         add (c, members[]) | rename (c, name) | leave (c)                (header X-CSRF-Token) */
 function chat_api(array $user, string $op, array $in, bool $isPost): array
 {
@@ -504,6 +552,10 @@ function chat_api(array $user, string $op, array $in, bool $isPost): array
             return chat_send($me, int_in($in, 'c'), (string) ($in['body'] ?? ''), chat_upload($_FILES['attachment'] ?? []), (string) ($in['gif'] ?? ''));
         case 'react':
             return chat_react($me, int_in($in, 'id'), (string) ($in['emoji'] ?? ''));
+        case 'edit':
+            return chat_edit($me, int_in($in, 'id'), (string) ($in['body'] ?? ''));
+        case 'delete':
+            return chat_delete($me, int_in($in, 'id'));
         case 'typing':
             if (chat_conversation_for($me, int_in($in, 'c'))) chat_set_typing($me, int_in($in, 'c'), !empty($in['on']));
             return ['ok' => true];
