@@ -5,19 +5,21 @@
 .so-sheet, .so-sheet * { box-sizing: border-box; }
 .so-sheet { position: relative; background: #fff; color: #111; width: 595pt; height: 842pt; min-height: 842pt; overflow: auto; margin: 0 auto 16px; padding: 84pt 70pt 76pt;
   box-shadow: 0 2px 10px rgba(0,0,0,.12); font: 11pt/12.65pt Arial, Helvetica, sans-serif; text-align: left; }
+/* Faded PSA logo behind the text, the same as on the COE. */
+.so-sheet { isolation: isolate; }
+.so-sheet .so-watermark { position: absolute; z-index: -1; top: 28%; left: 50%; width: 77.6%; transform: translateX(-50%); opacity: .16; pointer-events: none; user-select: none; }
 .so-sheet p { margin: 0; }
 
 /* Letterhead: seal 69–130pt, text 134–419pt, Bagong Pilipinas 429–501pt */
 .so-sheet .letterhead { position: absolute; top: 0; left: 0; right: 0; height: 84pt; }
 .so-sheet .letterhead .seal { position: absolute; left: 68pt; top: 16pt; width: 63pt; height: 63pt; }
 .so-sheet .letterhead .bp { position: absolute; left: 429pt; top: 14pt; width: 72pt; height: 63pt; }
-.so-sheet .lh-text { position: absolute; left: 134pt; top: 23.65pt; width: 285pt; font-family: "Book Antiqua", "Palatino Linotype", Palatino, Georgia, serif; color: #1a1a1a; line-height: 1; }
-.so-sheet .lh-republic { display: block; font-size: 8.5pt; font-variant: small-caps; text-transform: lowercase; letter-spacing: .02em; }
-.so-sheet .lh-republic::first-letter { text-transform: none; }
+/* Same letterhead type as the COE: Arial, grey, 10 / 15 (underlined) / 13 pt. */
+.so-sheet .lh-text { position: absolute; left: 134pt; top: 22pt; width: 285pt; font-family: Arial, Helvetica, sans-serif; color: #444; line-height: 1.35; }
+.so-sheet .lh-republic { display: block; font-size: 10pt; }
 .so-sheet .lh-republic, .so-sheet .lh-name, .so-sheet .lh-office { width: max-content; }
-/* Tight stack as on the letterhead: name caps 34pt, rule 2pt under the name, region caps 52.5pt. */
-.so-sheet .lh-name { display: block; margin-top: 2.35pt; font-size: 19.8pt; line-height: 13.5pt; font-variant: small-caps; letter-spacing: .01em; padding-bottom: 2.06pt; border-bottom: 1pt solid #1a1a1a; white-space: nowrap; }
-.so-sheet .lh-office { display: block; margin-top: .19pt; font-size: 14pt; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+.so-sheet .lh-name { display: block; font-size: 15pt; text-decoration: underline; white-space: nowrap; }
+.so-sheet .lh-office { display: block; font-size: 13pt; white-space: nowrap; }
 
 /* Page 1. Every margin puts a line's text where it is on the template, in pt from the top:
    Reference No. 84, SO NO. 113.5, TO 156.5, SUBJECT 183.5, DATE 224.5, body from 250 on 12.7pt
