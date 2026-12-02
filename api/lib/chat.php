@@ -415,6 +415,7 @@ function chat_message_view(array $m, int $me): array
     $view = [
         'id' => (int) $m['id'], 'senderId' => $sender, 'system' => $sender === null, 'mine' => $sender === $me,
         'senderName' => $sender === null ? '' : message_person($sender)['name'],
+        'senderPhoto' => $sender === null ? null : message_person($sender)['photo'],
         'body' => (string) $m['body'], 'at' => $at->format('c'), 'date' => $at->format('Y-m-d'), 'time' => $at->format('g:i A'),
         'gif' => $m['gif_url'] ?? null,
         'file' => null,
@@ -491,7 +492,7 @@ function chat_list(int $me): array
             'id' => $id, 'isGroup' => $isGroup,
             'title' => $isGroup ? (string) $c['name'] : ($person['name'] ?? 'Former user'),
             'subtitle' => $isGroup ? (count($people) + 1) . ' members' : ($person['role'] ?? ''),
-            'otherId' => $other, 'memberIds' => $members[$id] ?? [],
+            'otherId' => $other, 'memberIds' => $members[$id] ?? [], 'photo' => $person['photo'] ?? null,
             'preview' => $preview,
             'at' => $l ? (new DateTimeImmutable($l['created_at']))->format('c') : (new DateTimeImmutable($c['created_at']))->format('c'),
             'when' => $l ? message_when($l['created_at']) : '',
@@ -519,7 +520,7 @@ function chat_detail(int $me, int $conversationId, int $afterId, int $reactionsF
     foreach ($members as $m) {
         $id = (int) $m['user_id'];
         $p = message_person($id);
-        $people[] = ['id' => $id, 'name' => $p['name'], 'role' => $p['role'], 'me' => $id === $me, 'lastRead' => (int) $m['last_read_id']] + $presence[$id];
+        $people[] = ['id' => $id, 'name' => $p['name'], 'role' => $p['role'], 'photo' => $p['photo'], 'me' => $id === $me, 'lastRead' => (int) $m['last_read_id']] + $presence[$id];
     }
     return [
         'id' => (int) $c['id'], 'isGroup' => (bool) $c['is_group'], 'name' => (string) $c['name'],

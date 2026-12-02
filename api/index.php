@@ -52,7 +52,18 @@ try {
 
         case 'profile.image':
             $user = require_user();
-            $image = q('SELECT profile_image, profile_image_type FROM users WHERE id=?', [$user['id']])->fetch();
+            // Your own photo, or (for Chat's pictures and read receipts) that of someone you share a chat with.
+            $photoOf = isset($_GET['user']) ? (int) $_GET['user'] : (int) $user['id'];
+            if ($photoOf !== (int) $user['id']) {
+                try {
+                    $shared = q('SELECT 1 FROM chat_members a JOIN chat_members b ON b.conversation_id = a.conversation_id WHERE a.user_id = ? AND b.user_id = ? LIMIT 1',
+                        [$user['id'], $photoOf])->fetchColumn();
+                } catch (Throwable $e) {
+                    $shared = false; // Chat not set up yet
+                }
+                if (!$shared) fail('No profile image is set.', 404);
+            }
+            $image = q('SELECT profile_image, profile_image_type FROM users WHERE id=?', [$photoOf])->fetch();
             if (!$image || !$image['profile_image'] || !in_array($image['profile_image_type'], ['image/jpeg', 'image/png', 'image/webp'], true)) fail('No profile image is set.', 404);
             header('Content-Type: ' . $image['profile_image_type']);
             header('Cache-Control: private, max-age=3600');

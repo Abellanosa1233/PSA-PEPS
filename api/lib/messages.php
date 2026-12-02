@@ -71,12 +71,15 @@ function message_person(int $userId): array
 {
     static $cache = [];
     if (isset($cache[$userId])) return $cache[$userId];
-    $r = q('SELECT u.account_role, u.display_name, u.role_title, e.first_name, e.last_name, e.title FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.id = ?', [$userId])->fetch();
-    if (!$r) return $cache[$userId] = ['name' => 'Former user', 'role' => ''];
+    ensure_profile_image_columns();
+    $r = q('SELECT u.account_role, u.display_name, u.role_title, u.profile_image_updated_at, e.first_name, e.last_name, e.title FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.id = ?', [$userId])->fetch();
+    if (!$r) return $cache[$userId] = ['name' => 'Former user', 'role' => '', 'photo' => null];
     $isAdmin = $r['account_role'] === 'admin';
     return $cache[$userId] = [
         'name' => $isAdmin || !$r['first_name'] ? $r['display_name'] : $r['first_name'] . ' ' . $r['last_name'],
         'role' => $isAdmin ? ($r['role_title'] ?: 'HR administrator') : ($r['title'] ?: 'Employee'),
+        // Profile picture (Chat shows it to people who share a chat with this person); null = initials.
+        'photo' => $r['profile_image_updated_at'] ? 'api/index.php?action=profile.image&user=' . $userId . '&v=' . strtotime((string) $r['profile_image_updated_at']) : null,
     ];
 }
 

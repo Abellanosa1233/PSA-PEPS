@@ -51,11 +51,17 @@
   function initials(name) {
     return String(name).trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '?';
   }
-  function avatar(name, { group = false, online = false, size = '' } = {}) {
+  function avatar(name, { group = false, online = false, size = '', photo = null } = {}) {
     const a = el('span', { class: 'chat-avatar' + (group ? ' is-group' : '') + (size ? ' ' + size : ''), 'aria-hidden': 'true' });
     a.style.setProperty('--av-h', hue(name));
     a.textContent = group ? '' : initials(name);
     if (group) a.append(iconUsers());
+    else if (photo) {
+      // Their profile picture over the initials (the initials stay if it can't load).
+      const img = el('img', { class: 'chat-avatar-img', src: photo, alt: '', loading: 'lazy' });
+      img.addEventListener('error', () => img.remove());
+      a.append(img);
+    }
     if (online) a.append(el('span', { class: 'chat-dot', title: 'Online' }));
     return a;
   }
@@ -138,7 +144,7 @@
         type: 'button', class: 'chat-item' + (c.id === state.active ? ' active' : '') + (c.unread ? ' is-unread' : ''),
         onclick: () => openChat(c.id), 'aria-current': c.id === state.active ? 'true' : null,
       }, [
-        avatar(c.title, { group: c.isGroup, online }),
+        avatar(c.title, { group: c.isGroup, online, photo: c.photo }),
         el('span', { class: 'chat-item-main' }, [
           el('span', { class: 'chat-item-top' }, [el('strong', { text: c.title }), el('time', { text: c.when, datetime: c.at })]),
           el('span', { class: 'chat-item-bottom' }, [
@@ -170,7 +176,7 @@
       status.textContent = (o.online ? 'Online' : (o.lastSeen ? 'Last seen ' + ago(o.lastSeen) : 'Offline')) + (o.role ? ' · ' + o.role : '');
       if (o.online) status.className = 'is-online';
     }
-    $('chat-room-avatar').replaceChildren(avatar(title, { group: d.isGroup, online: !d.isGroup && others[0] && others[0].online }));
+    $('chat-room-avatar').replaceChildren(avatar(title, { group: d.isGroup, online: !d.isGroup && others[0] && others[0].online, photo: !d.isGroup && others[0] ? others[0].photo : null }));
     $('chat-members-btn').hidden = !d.isGroup;
   }
 
@@ -189,7 +195,7 @@
       bubble.append(el('div', { class: 'chat-text', text: m.mine ? 'You deleted a message' : (m.senderName.split(' ')[0] + ' deleted a message') }));
       bubble.append(el('span', { class: 'chat-time', text: m.time, title: new Date(m.at).toLocaleString() }));
       return el('div', { class: 'chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : ''), dataset: { id: m.id, sender: m.senderId } }, [
-        !m.mine && isGroup ? (grouped ? el('span', { class: 'chat-avatar-space' }) : avatar(m.senderName, { size: 'sm' })) : null,
+        !m.mine && isGroup ? (grouped ? el('span', { class: 'chat-avatar-space' }) : avatar(m.senderName, { size: 'sm', photo: m.senderPhoto })) : null,
         el('div', { class: 'chat-stack' }, [bubble, el('div', { class: 'chat-reacts', dataset: { for: m.id } })]),
       ]);
     }
@@ -230,7 +236,7 @@
     const moreBtn = m.mine ? el('button', { type: 'button', class: 'chat-react-btn chat-more-btn', title: 'More', 'aria-label': 'Edit or delete this message', 'aria-haspopup': 'menu', onclick: (e) => openMsgMenu(m.id, e.currentTarget) }, '⋯') : null;
     if (moreBtn) reactBtn.append(moreBtn);
     return el('div', { class: 'chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : '') + (state.editing === m.id ? ' is-editing' : ''), dataset: { id: m.id, sender: m.senderId } }, [
-      !m.mine && isGroup ? (grouped ? el('span', { class: 'chat-avatar-space' }) : avatar(m.senderName, { size: 'sm' })) : null,
+      !m.mine && isGroup ? (grouped ? el('span', { class: 'chat-avatar-space' }) : avatar(m.senderName, { size: 'sm', photo: m.senderPhoto })) : null,
       el('div', { class: 'chat-stack' }, [bubble, el('div', { class: 'chat-reacts', dataset: { for: m.id } })]),
       reactBtn,
     ]);
@@ -402,19 +408,39 @@
     appendMessages(all);
     state.lastId = saved;
   }
+  /* Read receipts, as in Messenger: each other member's tiny profile picture sits under the last
+     message they've seen, and moves down as they read on. My newest message nobody has seen yet says "Sent". */
+  const SEEN_HEADS_MAX = 6;
   function renderSeen() {
     const d = state.detail;
     document.querySelectorAll('.chat-seen').forEach((n) => n.remove());
     if (!d) return;
-    const mine = rendered.filter((m) => m.mine);
+    const messages = rendered.filter((m) => !m.system);
+    const heads = new Map(); // message id -> members whose last seen message it is
+    for (const member of d.members) {
+      if (member.me) continue;
+      let at = null;
+      for (const m of messages) { if (m.id <= member.lastRead) at = m; else break; }
+      // Nothing seen, or the last thing they saw is their own message (sending it says they saw it).
+      if (!at || at.senderId === member.id) continue;
+      if (!heads.has(at.id)) heads.set(at.id, []);
+      heads.get(at.id).push(member);
+    }
+    for (const [id, people] of heads) {
+      const node = document.querySelector('.chat-msg[data-id="' + id + '"]');
+      if (!node) continue;
+      const names = people.map((p) => p.name).join(', ');
+      const row = el('div', { class: 'chat-seen chat-seen-heads', title: 'Seen by ' + names, 'aria-label': 'Seen by ' + names, role: 'img' },
+        people.slice(0, SEEN_HEADS_MAX).map((p) => avatar(p.name, { size: 'xs', photo: p.photo })));
+      if (people.length > SEEN_HEADS_MAX) row.append(el('span', { class: 'chat-seen-more', text: '+' + (people.length - SEEN_HEADS_MAX) }));
+      node.after(row);
+    }
+    const mine = messages.filter((m) => m.mine);
     const last = mine[mine.length - 1];
     if (!last) return;
-    const readers = d.members.filter((m) => !m.me && m.lastRead >= last.id);
+    const seen = d.members.some((m) => !m.me && m.lastRead >= last.id);
     const node = document.querySelector('.chat-msg[data-id="' + last.id + '"]');
-    if (!node) return;
-    let text = 'Sent';
-    if (readers.length) text = d.isGroup ? 'Seen by ' + (readers.length === d.members.length - 1 ? 'everyone' : readers.map((r) => r.name.split(' ')[0]).join(', ')) : 'Seen';
-    node.after(el('div', { class: 'chat-seen' + (readers.length ? ' is-seen' : ''), text }));
+    if (!seen && node) node.after(el('div', { class: 'chat-seen', text: 'Sent' }));
   }
   function renderTyping() {
     const names = (state.detail && state.detail.typing) || [];
@@ -460,7 +486,7 @@
     if (item) {
       $('chat-room-name').textContent = item.title;
       $('chat-room-status').textContent = item.subtitle;
-      $('chat-room-avatar').replaceChildren(avatar(item.title, { group: item.isGroup }));
+      $('chat-room-avatar').replaceChildren(avatar(item.title, { group: item.isGroup, photo: item.photo }));
     }
     if (push) history.replaceState(null, '', id ? '?c=' + id : window.location.pathname);
     stickToBottom = true;
@@ -850,7 +876,7 @@
     ul.replaceChildren();
     for (const m of d.members) {
       ul.append(el('li', {}, el('div', { class: 'chat-person' }, [
-        avatar(m.name, { online: m.online }),
+        avatar(m.name, { online: m.online, photo: m.photo }),
         el('span', { class: 'chat-person-text' }, [
           el('strong', { text: m.name + (m.me ? ' (you)' : '') }),
           el('small', { text: (m.online ? 'Online' : m.lastSeen ? 'Last seen ' + ago(m.lastSeen) : 'Offline') + (m.role ? ' · ' + m.role : '') }),
