@@ -683,7 +683,8 @@
 .employee-overview .data th:nth-child(2) { width: 34%; }
 .employee-overview .data th:nth-child(3) { width: 14%; }
 .employee-overview .data th:nth-child(4) { width: 21%; }
-.employee-dashboard .badge { background: var(--bg); color: var(--fg); }
+/* Neutral badges on the dashboard pages; status badges keep their colours (Approved green, Pending amber, Declined red). */
+.employee-dashboard .badge:not(.ok):not(.warn):not(.bad) { background: var(--bg); color: var(--fg); }
 .employee-dashboard .self-today { display: flex; flex-direction: column; }
 .employee-dashboard .self-today .card-body {
   display: flex;
