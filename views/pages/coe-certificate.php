@@ -34,70 +34,83 @@ $mandays = function (string $start, string $end): string {
             font: 12pt/1.6 Arial, sans-serif;
         }
 
+        /* Laid out like the SO editor: title, an actions bar, then a centred toolbar of grouped tools. */
         .controls {
-            position: sticky;
-            top: 0;
-            z-index: 2;
             width: min(1480px, calc(100% - 32px));
-            max-height: 50vh;
-            overflow-y: auto;
-            margin: 16px auto;
-            padding: 20px 24px;
-            background: #fff;
-            border: 1px solid #d7e0ec;
-            border-radius: 14px;
-            box-shadow: 0 3px 14px #17203312;
+            margin: 20px auto 0;
             font: 14px/1.4 Arial, sans-serif;
+            color: #172033;
         }
-
-        .editor-top, .editor-tools, .editor-group {
+        .editor-top, .editor-group {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
             gap: 10px 12px;
         }
-
         .editor-top { justify-content: space-between; }
         .editor-top strong { font-size: 18px; }
-        .editor-tools + .editor-tools { margin-top: 14px; }
-        .editor-tools { padding-top: 14px; border-top: 1px solid #e2e9f2; }
         .editor-group label { display: inline-flex; align-items: center; gap: 6px; }
-        .controls :is(button, select, input[type="number"]), .preview-bar button {
-            min-height: 38px;
-            padding: 7px 11px;
+        .controls .editor-title h1 { margin: 0; font: 700 26px/1.2 Arial, sans-serif; letter-spacing: -.01em; text-align: left; text-decoration: none; }
+        .controls .editor-help { margin: 4px 0 0; color: #4b5b70; font-size: 13px; line-height: 1.5; }
+        .controls .editor-warning { width: fit-content; margin: 10px 0 0; padding: 8px 10px; border: 1px solid #f2d39b; border-radius: 8px; background: #fff7e6; color: #7a4b00; font-size: 12px; }
+        .editor-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin-top: 14px;
+            padding: 10px 12px;
+            border: 1px solid #d7e0ec;
+            border-radius: 10px;
+            background: #fff;
+        }
+        .editor-actions :is(button, .editor-btn), .preview-bar button {
+            display: inline-flex;
+            align-items: center;
+            min-height: 36px;
+            padding: 7px 13px;
             border: 1px solid #cbd8e8;
             border-radius: 7px;
             background: #fff;
             color: #172033;
-            font: inherit;
-        }
-        .controls button, .preview-bar button { cursor: pointer; }
-        .controls button:hover, .controls button[aria-pressed="true"] { background: #eaf1ff; }
-        .controls #print-certificate { background: #0038a8; color: white; border-color: #0038a8; font-weight: 600; }
-        .controls input[type="number"] { width: 80px; }
-        .controls [hidden] { display: none; }
-        .controls button:disabled { opacity: .5; cursor: default; }
-        .editor-back {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 38px;
-            min-width: 38px;
-            height: 38px;
-            padding: 0;
-            border: 1px solid #cbd8e8;
-            border-radius: 50%;
-            background: #fff;
-            color: #0038a8;
-            font-weight: 600;
+            font: 600 13px Arial, sans-serif;
             text-decoration: none;
-            transition: background .15s ease, border-color .15s ease, transform .15s ease;
+            cursor: pointer;
         }
-        .editor-back svg { display: block; width: 18px; height: 18px; }
-        .editor-back:hover { background: #eaf1ff; border-color: #9bb8e8; }
-        .editor-back:focus-visible { outline: 2px solid #7da4e8; outline-offset: 2px; }
-        .editor-back:active { transform: translateX(-1px); }
-        .controls .editor-help { margin-bottom: 12px; color: #4b5b70; }
+        .editor-actions :is(button, .editor-btn):hover, .preview-bar button:hover { background: #eaf1ff; border-color: #9bb8e8; }
+        .controls #print-certificate { background: #0038a8; color: #fff; border-color: #0038a8; }
+        .controls #print-certificate:hover { background: #002f8f; }
+        .editor-toolbar {
+            position: sticky;
+            top: 8px;
+            z-index: 2;
+            width: min(1080px, 100%);
+            margin: 12px auto 8px;
+            padding: 10px 12px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 7px;
+            border: 1px solid #d5deea;
+            border-radius: 10px;
+            background: #fff;
+            box-shadow: 0 5px 16px rgba(27, 42, 61, .07);
+            color: #405065;
+            font: 12px/1.2 Arial, sans-serif;
+        }
+        .tool-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; padding: 4px; border: 1px solid #e1e7ef; border-radius: 7px; background: #f7f9fc; }
+        .editor-toolbar button { min-width: 32px; height: 30px; padding: 0 7px; border: 1px solid #cbd5e1; border-radius: 5px; background: #fff; color: #1b2a3d; font: 14px Arial, sans-serif; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+        .editor-toolbar button:hover, .editor-toolbar button:focus-visible, .editor-toolbar button[aria-pressed="true"] { background: #eef4fc; border-color: #1f4e8c; }
+        .editor-toolbar #certificate-clear-text, .editor-toolbar #certificate-save-logo-sizes { font-size: 12px; }
+        .editor-toolbar select { height: 28px; max-width: 170px; padding: 0 5px; border: 1px solid #b9c5d4; border-radius: 4px; background: #fff; color: #1b2a3d; font: 11px Arial, sans-serif; }
+        .editor-toolbar .tool-field { display: inline-flex; align-items: center; gap: 4px; color: #405065; font: 11px Arial, sans-serif; }
+        .editor-toolbar input[type="number"] { width: 54px; height: 28px; padding: 0 5px; border: 1px solid #b9c5d4; border-radius: 4px; background: #fff; color: #1b2a3d; font: 11px Arial, sans-serif; }
+        .editor-toolbar :is(button, select, input):focus-visible { outline: 2px solid rgba(31, 78, 140, .35); outline-offset: 1px; }
+        .controls [hidden] { display: none; }
+        .controls :is(button, input):disabled { opacity: .5; cursor: default; }
+        .controls #certificate-branding-message:empty { display: none; }
+        .controls #certificate-branding-message { width: fit-content; margin: 0 auto 8px; color: #4b5b70; font-size: 12px; }
         .certificate [hidden] { display: none; }
         #certificate-preview {
             width: min(940px, calc(100vw - 24px));
@@ -357,58 +370,67 @@ $mandays = function (string $start, string $end): string {
 <body>
     <div class="controls" id="certificate-editor">
         <div class="editor-top">
-            <div class="editor-group"><a class="editor-back" href="<?= h(page_url('coe-requests')) ?>" aria-label="Back to COE requests" title="Back to COE requests"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></a><strong>Certificate editor</strong></div>
+            <div class="editor-title">
+                <h1>Certificate of Employment</h1>
+                <?php if ($complete): ?><p class="editor-help">Click a text area to edit it, or choose a section in the toolbar. Changes apply to this print copy.</p><?php endif; ?>
+            </div>
+        </div>
+        <?php if ($complete && $chiefName === ''): ?>
+            <p class="editor-warning" role="status"><?= $chiefSpecialists ? 'Multiple active employees hold the Chief Statistical Specialist position. Confirm the assignment in Employees.' : 'Assign the Chief Statistical Specialist position to an active employee to fill the signatory name.' ?></p>
+        <?php endif; ?>
+        <!-- Same layout as the SO editor: an actions bar, then a toolbar of grouped tools. -->
+        <div class="editor-actions">
+            <a class="editor-btn" href="<?= h(page_url('coe-requests')) ?>">Back to COE requests</a>
             <?php if ($complete): ?>
-                <div class="editor-group">
-                    <button type="button" id="certificate-undo" disabled>Undo</button>
-                    <button type="button" id="certificate-redo" disabled>Redo</button>
-                    <button type="button" id="certificate-restore-defaults">Restore defaults</button>
-                    <button type="button" id="certificate-preview-open">Print preview</button>
-                    <button type="button" id="print-certificate">Print certificate</button>
-                </div>
+                <button type="button" id="certificate-restore-defaults">Restore defaults</button>
+                <button type="button" id="certificate-preview-open">Print preview</button>
+                <button type="button" id="print-certificate">Print certificate</button>
             <?php endif; ?>
         </div>
         <?php if ($complete): ?>
-        <?php if ($chiefName === ''): ?>
-            <p role="status"><?= $chiefSpecialists ? 'Multiple active employees hold the Chief Statistical Specialist position. Confirm the assignment in Employees.' : 'Assign the Chief Statistical Specialist position to an active employee to fill the signatory name.' ?></p>
-        <?php endif; ?>
-            <p class="editor-help">Click a text area to edit it, or choose a section below. Changes apply to this print copy.</p>
-            <div class="editor-tools" role="group" aria-label="Text formatting">
-                <label for="certificate-section">Section</label>
-                <select id="certificate-section">
-                    <option value="certificate-country">Header country</option>
-                    <option value="certificate-agency" selected>Header agency</option>
-                    <option value="certificate-office">Header office</option>
-                    <option value="certificate-footer-text">Footer text</option>
-                </select>
-                <button type="button" data-format="bold" aria-pressed="false"><strong>Bold</strong></button>
-                <button type="button" data-format="underline" aria-pressed="false"><u>Underline</u></button>
-                <label>Size (px) <input id="certificate-font-size" type="number" min="6" max="48" step="1" aria-label="Section font size in pixels"></label>
-                <button type="button" id="certificate-reset-font">Reset size</button>
-                <label for="certificate-align">Align</label>
-                <select id="certificate-align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select>
-                <label>Horizontal <input id="certificate-x" type="number" min="-96" max="96" value="0" aria-label="Horizontal text offset in pixels"></label>
-                <label>Vertical <input id="certificate-y" type="number" min="-96" max="96" value="0" aria-label="Vertical text offset in pixels"></label>
-                <button type="button" id="certificate-reset-position">Reset position</button>
-                <button type="button" id="certificate-clear-text">Clear section</button>
-            </div>
-            <div class="editor-tools" role="group" aria-label="Images">
-                <label for="certificate-image-target">Image placement</label>
-                <select id="certificate-image-target">
-                    <option value="inline">Inside selected text area</option>
-                    <option value="free">Anywhere on the certificate</option>
-                    <option value="certificate-logo">PSA logo</option>
-                    <option value="certificate-right-logo">Bagong Pilipinas logo</option>
-                    <option value="certificate-footer-image">Footer certification and QR</option>
-                </select>
-                <input id="certificate-image-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-                <button type="button" id="certificate-add-image">Insert image</button>
-                <button type="button" id="certificate-remove-image">Remove image</button>
-                <label>Image X <input id="certificate-image-x" type="number" min="-160" max="160" value="0" aria-label="Horizontal image offset in pixels" disabled></label>
-                <label>Image Y <input id="certificate-image-y" type="number" min="-160" max="160" value="0" aria-label="Vertical image offset in pixels" disabled></label>
-                <button type="button" id="certificate-reset-image" disabled>Reset image position</button>
-                <label>Logo size (%) <input id="certificate-logo-size" type="number" min="25" max="175" value="100" aria-label="Selected logo size as a percentage" disabled></label>
-                <button type="button" id="certificate-save-logo-sizes">Save logo sizes</button>
+            <div class="editor-toolbar" role="toolbar" aria-label="Certificate formatting">
+                <span class="tool-group" role="group" aria-label="History">
+                    <button type="button" id="certificate-undo" aria-label="Undo" title="Undo" disabled>↶</button>
+                    <button type="button" id="certificate-redo" aria-label="Redo" title="Redo" disabled>↷</button>
+                </span>
+                <span class="tool-group" role="group" aria-label="Section">
+                    <select id="certificate-section" aria-label="Section to format" title="Section to format">
+                        <option value="certificate-country">Header country</option>
+                        <option value="certificate-agency" selected>Header agency</option>
+                        <option value="certificate-office">Header office</option>
+                        <option value="certificate-footer-text">Footer text</option>
+                    </select>
+                    <button type="button" id="certificate-clear-text" title="Clear section">Clear</button>
+                </span>
+                <span class="tool-group" role="group" aria-label="Text style">
+                    <button type="button" data-format="bold" aria-pressed="false" aria-label="Bold" title="Bold"><b>B</b></button>
+                    <button type="button" data-format="underline" aria-pressed="false" aria-label="Underline" title="Underline"><u>U</u></button>
+                    <label class="tool-field" title="Font size (px)">Size <input id="certificate-font-size" type="number" min="6" max="48" step="1" aria-label="Section font size in pixels"></label>
+                    <button type="button" id="certificate-reset-font" aria-label="Reset size" title="Reset size">↺</button>
+                </span>
+                <span class="tool-group" role="group" aria-label="Alignment and position">
+                    <select id="certificate-align" aria-label="Text alignment" title="Text alignment"><option value="left">Align left</option><option value="center">Center</option><option value="right">Align right</option></select>
+                    <label class="tool-field" title="Move left or right (px)">↔ <input id="certificate-x" type="number" min="-96" max="96" value="0" aria-label="Horizontal text offset in pixels"></label>
+                    <label class="tool-field" title="Move up or down (px)">↕ <input id="certificate-y" type="number" min="-96" max="96" value="0" aria-label="Vertical text offset in pixels"></label>
+                    <button type="button" id="certificate-reset-position" aria-label="Reset position" title="Reset position">↺</button>
+                </span>
+                <span class="tool-group" role="group" aria-label="Images">
+                    <select id="certificate-image-target" aria-label="Image placement" title="Image placement">
+                        <option value="inline">Inside selected text area</option>
+                        <option value="free">Anywhere on the certificate</option>
+                        <option value="certificate-logo">PSA logo</option>
+                        <option value="certificate-right-logo">Bagong Pilipinas logo</option>
+                        <option value="certificate-footer-image">Footer certification and QR</option>
+                    </select>
+                    <input id="certificate-image-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                    <button type="button" id="certificate-add-image" aria-label="Insert image" title="Insert image">▧</button>
+                    <button type="button" id="certificate-remove-image" aria-label="Remove image" title="Remove image">✕</button>
+                    <label class="tool-field" title="Image left or right (px)">X <input id="certificate-image-x" type="number" min="-160" max="160" value="0" aria-label="Horizontal image offset in pixels" disabled></label>
+                    <label class="tool-field" title="Image up or down (px)">Y <input id="certificate-image-y" type="number" min="-160" max="160" value="0" aria-label="Vertical image offset in pixels" disabled></label>
+                    <button type="button" id="certificate-reset-image" aria-label="Reset image position" title="Reset image position" disabled>↺</button>
+                    <label class="tool-field" title="Logo size (%)">Logo % <input id="certificate-logo-size" type="number" min="25" max="175" value="100" aria-label="Selected logo size as a percentage" disabled></label>
+                    <button type="button" id="certificate-save-logo-sizes" title="Save logo sizes for future certificates">Save sizes</button>
+                </span>
             </div>
             <p id="certificate-branding-message" role="status"></p>
         <?php else: ?>
