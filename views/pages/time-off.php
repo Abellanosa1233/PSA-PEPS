@@ -9,7 +9,7 @@ $employees = employee_options($state['employees']);
 $active = employee_options(array_filter($state['employees'], function ($e) { return $e['status'] === 'Active'; }));
 $requests = array_filter($state['leaves'], function ($l) use ($status, $type, $search, $employees) { return ($status === '' || $l['status'] === $status) && ($type === '' || $l['type'] === $type)
     && ($search === '' || mb_stripos($employees[$l['empId']] ?? '', $search) !== false); });
-$pageRows = paginate($requests);
+$pageRows = paginate($requests, 'p', 10);
 $monday = (new DateTimeImmutable($state['today']))->modify('monday this week');
 $friday = $monday->modify('+4 days')->format('Y-m-d');
 $approved = array_filter($state['leaves'], function ($l) { return $l['status'] === 'approved'; });
@@ -23,11 +23,16 @@ $upcoming = array_slice(array_filter($approved, function ($l) use ($friday) { re
     <?php leave_form($active, true); ?>
 </div>
 <?php
-$orderRequests = paginate($state['employeeRequests'], 'orderRequestPage');
+$orderRequests = paginate($state['employeeRequests'], 'orderRequestPage', 10);
+$employeeRecords = array_column($state['employees'], null, 'id');
 card('Employee requests', 'employee-requests-card');
-web_table(['Employee', 'Request', 'Project name', 'Dates', 'Status', 'Actions'], array_map(function ($request) use ($employees) {
+web_table(['Employee', 'Request', 'Project name', 'Dates', 'Status'], array_map(function ($request) use ($employees, $employeeRecords) {
+    $employee = $employeeRecords[$request['empId']] ?? null;
     return [
-        $employees[$request['empId']] ?? 'Former employee',
+        function () use ($employee, $employees, $request) {
+            if ($employee) employee_detail_trigger($employee);
+            else echo h($employees[$request['empId']] ?? 'Former employee');
+        },
         employee_request_label($request['type']),
         trim((string) $request['purpose']) !== '' ? $request['purpose'] : 'Not provided',
         $request['start'] . ($request['end'] ? ' – ' . $request['end'] : ''),
@@ -39,21 +44,12 @@ web_table(['Employee', 'Request', 'Project name', 'Dates', 'Status', 'Actions'],
             status_badge($request['status']);
             if ($request['decisionRole']) echo '<span class="sub">Reviewed by ' . h($request['decisionRole'] === 'hr_admin' ? 'HR administrator' : 'supervisor') . ($request['decidedBy'] ? ' · ' . h($request['decidedBy']) : '') . '</span>';
         },
-        function () use ($request) {
-            if ($request['type'] === 'coe') {
-                link_to('coe-requests', 'View COE', ['id' => $request['id']], 'btn sm');
-            } elseif ($request['status'] === 'pending') {
-                action_button('employee.request.decide', 'Approve', ['id' => $request['id'], 'status' => 'approved']);
-                action_button('employee.request.decide', 'Decline', ['id' => $request['id'], 'status' => 'rejected']);
-            }
-        },
     ];
 }, $orderRequests['rows']));
 pagination($orderRequests, 'time-off', [], 'requests', 'orderRequestPage');
 echo '</section>';
 ?>
-<div class="grid cols-main">
-    <section class="card web-directory">
+<section class="card web-directory">
         <div class="card-head"><h3>Leave requests</h3></div>
         <div class="card-body timeoff-filter-toolbar">
             <div class="timeoff-status-tabs" role="navigation" aria-label="Leave request status">
@@ -76,13 +72,13 @@ echo '</section>';
             </div>
         </div>
         <?php if ($requests): ?>
-            <?php leave_table($state, $pageRows['rows']); ?>
+            <?php leave_table($state, $pageRows['rows'], true, false, false, false, true); ?>
             <?php pagination($pageRows, 'time-off', ['status' => $status, 'type' => $type, 'q' => $search], 'requests'); ?>
         <?php else: ?>
             <div class="empty"><strong>No matching requests</strong><?php link_to('time-off', 'Clear filters', ['status' => ''], 'btn sm'); ?></div>
         <?php endif; ?>
     </section>
-    <div class="web-stack">
+<div class="web-stack">
         <?php foreach (['Out this week' => $out, 'Coming up' => $upcoming] as $heading => $list): ?>
             <section class="card<?= $heading === 'Out this week' ? ' timeoff-out-card' : '' ?>">
                 <div class="card-head"><h3><?= h($heading) ?></h3></div>
@@ -103,6 +99,28 @@ echo '</section>';
                 <?php foreach ($state['settings']['allowances'] as $label => $days): ?><dt><?= h($label) ?></dt><dd><span class="leave-policy-days"><?= h($days) ?> days</span></dd><?php endforeach; ?>
             </dl>
         </section>
-    </div>
 </div>
+<dialog class="modal wide timeoff-employee-dialog" id="timeoff-employee-dialog" aria-labelledby="timeoff-employee-name">
+    <div class="modal-head">
+        <div><h2 id="timeoff-employee-name">Employee details</h2><p id="timeoff-employee-subtitle">Employee information</p></div>
+        <button class="sq" type="button" data-close-employee-details aria-label="Close"><?= icon('x', 14) ?></button>
+    </div>
+    <div class="modal-body">
+        <dl class="timeoff-employee-details">
+            <?php foreach ([
+                'Position' => 'position',
+                'Department' => 'department',
+                'Employment type' => 'employmentType',
+                'Status' => 'status',
+                'Email' => 'email',
+                'Phone' => 'phone',
+                'Location' => 'location',
+                'Start date' => 'startDate',
+            ] as $label => $field): ?>
+                <div><dt><?= h($label) ?></dt><dd data-employee-field="<?= h($field) ?>">—</dd></div>
+            <?php endforeach; ?>
+        </dl>
+    </div>
+</dialog>
+<script src="<?= h(versioned_asset('assets/js/time-off-employee-modal.js')) ?>" defer></script>
 </div>

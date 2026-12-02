@@ -38,9 +38,10 @@ function leave_form(array $employees, bool $allowApproval = false, bool $openNow
     <?php
 }
 
-function leave_table(array $state, array $leaves, bool $canDecide = true, bool $compact = false, bool $employeeOnly = false): void
+function leave_table(array $state, array $leaves, bool $canDecide = true, bool $compact = false, bool $employeeOnly = false, bool $showActions = true, bool $employeeDetails = false): void
 {
     $names = employee_options($state['employees']);
+    $employeeRecords = array_column($state['employees'], null, 'id');
     if ($employeeOnly) {
         web_table(['Type', 'Dates', 'Days', 'Reason', 'Status', 'Actions'], array_map(function ($l) use ($state, $canDecide) {
             return [
@@ -78,23 +79,35 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
         }, $leaves));
         return;
     }
-    web_table(['Employee', 'Type', 'Dates', 'Days', 'Reason', 'Status', 'Actions'], array_map(function ($l) use ($names, $state, $canDecide) {
-        return [
-            $names[$l['empId']] ?? 'Former employee', $l['type'], $l['start'] . ' – ' . $l['end'], days_label($l['days']), function () use ($l) { echo h($l['reason']); if (!empty($l['hasAttachment'])) echo '<span class="sub"><a href="' . h(page_url('leave-file', ['id' => $l['id']])) . '" target="_blank" rel="noopener">View document</a></span>'; }, function () use ($l) { return status_badge($l['status']); },
-            function () use ($l, $state, $canDecide) {
+    $canCancelLeave = function (array $l) use ($state) {
+        return is_admin($state['user'])
+            ? ($l['status'] === 'pending' || ($l['status'] === 'approved' && $l['end'] >= $state['today']))
+            : ($l['status'] === 'pending' && $l['empId'] === $state['user']['employeeId']);
+    };
+    $hasActions = $showActions;
+    $headers = ['Employee', 'Type', 'Dates', 'Days', 'Reason', 'Status'];
+    if ($hasActions) $headers[] = 'Actions';
+    web_table($headers, array_map(function ($l) use ($names, $employeeRecords, $employeeDetails, $canDecide, $hasActions, $canCancelLeave) {
+        $employeeCell = $names[$l['empId']] ?? 'Former employee';
+        $employee = $employeeRecords[$l['empId']] ?? null;
+        if ($employeeDetails && $employee) {
+            $employeeCell = function () use ($employee) { employee_detail_trigger($employee); };
+        }
+        $row = [
+            $employeeCell, $l['type'], $l['start'] . ' – ' . $l['end'], days_label($l['days']), function () use ($l) { echo h(trim((string) $l['reason']) !== '' ? $l['reason'] : '—'); if (!empty($l['hasAttachment'])) echo '<span class="sub"><a href="' . h(page_url('leave-file', ['id' => $l['id']])) . '" target="_blank" rel="noopener">View document</a></span>'; }, function () use ($l) { return status_badge($l['status']); },
+        ];
+        if ($hasActions) {
+            $row[] = function () use ($l, $canDecide, $canCancelLeave) {
                 if ($l['status'] === 'pending' && $canDecide) {
                     action_button('leave.decide', 'Approve', ['id' => $l['id'], 'status' => 'approved']);
                     action_button('leave.decide', 'Decline', ['id' => $l['id'], 'status' => 'rejected']);
                 }
-                // Employees may withdraw only their own pending requests; HR can also cancel upcoming approved leave.
-                $canCancel = is_admin($state['user'])
-                    ? ($l['status'] === 'pending' || ($l['status'] === 'approved' && $l['end'] >= $state['today']))
-                    : ($l['status'] === 'pending' && $l['empId'] === $state['user']['employeeId']);
-                if ($canCancel) {
+                if ($canCancelLeave($l)) {
                     confirm_action('leave.cancel', 'Cancel request', 'Remove this leave request?', ['id' => $l['id']]);
                 }
-            },
-        ];
+            };
+        }
+        return $row;
     }, $leaves));
 }
 

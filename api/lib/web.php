@@ -191,7 +191,9 @@ function web_table(array $headers, array $rows): void
     foreach ($rows as $row) {
         echo '<tr>';
         foreach ($row as $index => $cell) {
-            echo ($headers[$index] ?? '') === 'Actions' ? '<td class="actions">' : '<td>';
+            $header = $headers[$index] ?? '';
+            echo '<td' . ($header === 'Actions' ? ' class="actions"' : '')
+                . ($header !== '' ? ' data-label="' . h($header) . '"' : '') . '>';
             if ($cell instanceof Closure) $cell();
             else echo h($cell);
             echo '</td>';
@@ -306,6 +308,22 @@ function status_badge(string $status): void
 function employee_name(array $employee): string
 {
     return $employee['firstName'] . ' ' . $employee['lastName'];
+}
+
+function employee_detail_trigger(array $employee): void
+{
+    $details = [
+        'name' => employee_name($employee),
+        'position' => (string) ($employee['title'] ?? ''),
+        'department' => (string) ($employee['department'] ?? ''),
+        'employmentType' => (string) ($employee['type'] ?? ''),
+        'status' => (string) ($employee['status'] ?? ''),
+        'email' => (string) ($employee['email'] ?? ''),
+        'phone' => (string) ($employee['phone'] ?? ''),
+        'location' => (string) ($employee['location'] ?? ''),
+        'startDate' => (string) ($employee['startDate'] ?? ''),
+    ];
+    echo '<button type="button" class="timeoff-employee-trigger" aria-haspopup="dialog" aria-controls="timeoff-employee-dialog" data-employee-details="' . html_json($details) . '">' . h($details['name']) . '</button>';
 }
 
 function employee_options(array $employees): array

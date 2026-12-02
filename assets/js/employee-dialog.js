@@ -29,6 +29,22 @@ if (employeeDialog && typeof employeeDialog.showModal === 'function') {
   let submitting = false;
   let readyToSubmit = false;
 
+  function generateTemporaryPassword() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const limit = Math.floor(256 / alphabet.length) * alphabet.length;
+    let password = '';
+    while (password.length < 16) {
+      const bytes = new Uint8Array(20);
+      window.crypto.getRandomValues(bytes);
+      for (const byte of bytes) {
+        if (byte >= limit) continue;
+        password += alphabet[byte % alphabet.length];
+        if (password.length === 16) break;
+      }
+    }
+    return password;
+  }
+
   function syncEmployeeButtons() {
     const unchanged = original !== null && !locationPicker?.changing && !form.elements.removeAccess?.checked && editableFields.every((name) => {
       const value = form.elements[name].value.trim();
@@ -155,6 +171,40 @@ if (employeeDialog && typeof employeeDialog.showModal === 'function') {
       validateEmployeeField(event.target);
     }
   });
+  const loginUsername = form.elements.namedItem('loginUsername');
+  const loginPassword = form.elements.namedItem('loginPassword');
+  if (loginUsername && loginPassword) {
+    let usernameEdited = false;
+    loginUsername.addEventListener('input', () => { usernameEdited = true; });
+    loginUsername.addEventListener('blur', () => {
+      const username = loginUsername.value.trim();
+      if (!usernameEdited || !username || loginPassword.value || !/^[A-Za-z0-9._-]{3,60}$/.test(username)) return;
+      if (!window.crypto || typeof window.crypto.getRandomValues !== 'function') {
+        setEmployeeError(loginPassword, 'Secure password generation is unavailable. Enter a temporary password manually.');
+        return;
+      }
+      try {
+        loginPassword.value = generateTemporaryPassword();
+      } catch (error) {
+        setEmployeeError(loginPassword, 'Could not generate a secure password. Enter a temporary password manually.');
+        return;
+      }
+      usernameEdited = false;
+      loginPassword.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const passwordToggle = form.querySelector('[data-password-toggle]');
+    if (passwordToggle) {
+      passwordToggle.addEventListener('click', () => {
+        const visible = loginPassword.type === 'text';
+        loginPassword.type = visible ? 'password' : 'text';
+        const action = visible ? 'Show' : 'Hide';
+        passwordToggle.setAttribute('aria-pressed', String(!visible));
+        passwordToggle.setAttribute('aria-label', `${action} temporary password`);
+        passwordToggle.title = `${action} temporary password`;
+      });
+    }
+  }
   form.addEventListener('change', (event) => {
     if (fieldErrors.has(event.target)) validateEmployeeField(event.target);
     syncEmployeeButtons();

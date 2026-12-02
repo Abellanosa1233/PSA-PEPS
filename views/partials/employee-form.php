@@ -68,10 +68,12 @@ function employee_login_fields(array $state, array $employee, array $errors = []
     $username = $employee['loginUsername'] ?? ($account['username'] ?? '');
     echo '<fieldset class="form-grid employee-login full"><legend>Sign-in access <span class="muted">(optional)</span></legend>';
     echo '<p class="full muted employee-login-help">Give this person a login to their own workspace: attendance, time off, and Special and Travel Orders. '
-        . 'Leave both boxes empty if they don’t need one. To reset a forgotten password, enter a new temporary password.</p>';
+        . 'Leave both boxes empty if they don’t need one. After entering a username, leave that field to generate a temporary password automatically. '
+        . 'Use the eye button to reveal it, or enter your own password.</p>';
     field('loginUsername', 'Username', $username, 'text', false, $errors['loginUsername'] ?? '', ['maxlength' => '60', 'pattern' => '[A-Za-z0-9._-]+', 'autocomplete' => 'off']);
-    field('loginPassword', $account ? 'New temporary password' : 'Temporary password', '', 'password', false, $errors['loginPassword'] ?? '', ['minlength' => '8', 'maxlength' => '72', 'autocomplete' => 'new-password']);
+    field('loginPassword', $account ? 'New temporary password' : 'Temporary password', '', 'password', false, $errors['loginPassword'] ?? '', ['minlength' => '8', 'maxlength' => '72', 'autocomplete' => 'new-password', 'passwordToggle' => true]);
     echo '<p class="full hint">At least 8 characters. Share it privately; they’ll be asked to choose their own after signing in.'
+        . ' The automatically generated password is masked until you reveal it.'
         . ($account && !empty($account['mustChangePassword']) ? ' They haven’t changed their current temporary password yet.' : '') . '</p>';
     if ($knownAccount !== false) {
         echo '<label class="check-line full"><input type="checkbox" name="removeAccess" value="1"> Remove sign-in access' . ($knownAccount === null ? ' (if they have one)' : '') . '</label>';

@@ -83,21 +83,6 @@
     linear-gradient(132deg, rgba(24, 84, 166, .12), transparent 30%, transparent 70%, rgba(244, 194, 79, .08)),
     radial-gradient(ellipse 32rem 24rem at 12% 4%, rgba(43, 125, 232, .20), transparent 72%),
     radial-gradient(ellipse 26rem 22rem at 92% 92%, rgba(243, 191, 62, .13), transparent 75%),
-    radial-gradient(circle 180px at 100% 0%, transparent 69%, rgba(113, 181, 255, .18) 69.5%, transparent 70.5%),
-    radial-gradient(circle 260px at 100% 0%, transparent 76%, rgba(113, 181, 255, .12) 76.5%, transparent 77.5%),
-    radial-gradient(circle 190px at 0% 100%, transparent 69%, rgba(255, 220, 140, .18) 69.5%, transparent 70.5%),
-    radial-gradient(circle 275px at 0% 100%, transparent 76%, rgba(255, 220, 140, .12) 76.5%, transparent 77.5%),
-    radial-gradient(circle at 88% 18%, rgba(255, 220, 140, .8) 0 2px, transparent 3px),
-    radial-gradient(circle at 12% 82%, rgba(113, 181, 255, .8) 0 2px, transparent 3px),
-    linear-gradient(90deg, rgba(113, 181, 255, .48), rgba(113, 181, 255, .08)) 5% 20% / 52px 1px no-repeat,
-    linear-gradient(rgba(113, 181, 255, .48), rgba(113, 181, 255, .08)) 5% 20% / 1px 52px no-repeat,
-    linear-gradient(90deg, rgba(255, 220, 140, .08), rgba(255, 220, 140, .5)) 95% 80% / 52px 1px no-repeat,
-    linear-gradient(rgba(255, 220, 140, .08), rgba(255, 220, 140, .5)) 95% 80% / 1px 52px no-repeat,
-    radial-gradient(circle, rgba(224, 238, 255, .045) .65px, transparent 1px) 0 0 / 40px 40px,
-    radial-gradient(ellipse 42rem 30rem at 2% -2%, transparent 69%, rgba(113, 181, 255, .15) 69.12%, transparent 69.35%),
-    radial-gradient(ellipse 44rem 28rem at 102% 102%, transparent 68%, rgba(255, 220, 140, .15) 68.12%, transparent 68.35%),
-    radial-gradient(ellipse 76rem 48rem at 3% 112%, transparent 66%, rgba(214, 233, 255, .20) 66.15%, transparent 66.4%),
-    radial-gradient(ellipse 60rem 40rem at 106% -8%, transparent 68%, rgba(113, 181, 255, .22) 68.15%, transparent 68.4%),
     radial-gradient(ellipse at center, transparent 48%, rgba(4, 17, 36, .22) 100%),
     linear-gradient(180deg, rgba(6, 21, 43, .04), transparent 36%, transparent 72%, rgba(4, 17, 36, .22));
   content: "";
@@ -1314,9 +1299,33 @@
   gap: 20px;
   min-width: 0;
 }
+.time-off-page .web-directory { container-type: inline-size; container-name: timeoff-leave; }
+.time-off-page .employee-requests-card { container-type: inline-size; container-name: timeoff-other; }
 .time-off-page .page-head { padding-bottom: 0; }
 .time-off-page .page-head h1 { font-size: 25px; }
-.time-off-page .page-head p { margin-top: 5px; }
+.time-off-page .page-head p { margin-top: 5px; line-height: 1.5; letter-spacing: normal; }
+.timeoff-employee-trigger {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.timeoff-employee-trigger:hover { text-decoration: underline; }
+.timeoff-employee-trigger:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.timeoff-employee-dialog::backdrop { background: var(--scrim); }
+.timeoff-employee-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+  margin: 0;
+}
+.timeoff-employee-details > div { min-width: 0; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.timeoff-employee-details dt { color: var(--fg-3); font-size: 12px; }
+.timeoff-employee-details dd { margin: 4px 0 0; overflow-wrap: anywhere; font-size: 13px; }
 .time-off-page .employee-requests-card {
   gap: 0;
   padding: 0;
@@ -1329,9 +1338,11 @@
   line-height: 1.2;
 }
 .time-off-page .employee-requests-card .table-wrap { padding: 0; }
-.time-off-page .employee-requests-card table.data { min-width: 1095px; table-layout: fixed; }
+.time-off-page .employee-requests-card table.data { min-width: 985px; table-layout: fixed; }
 .time-off-page .employee-requests-card table.data th,
 .time-off-page .employee-requests-card table.data td { padding: 13px 14px; vertical-align: middle; }
+.time-off-page table.data th { line-height: 1.4; letter-spacing: normal; }
+.time-off-page table.data td { line-height: 1.45; overflow-wrap: anywhere; }
 .time-off-page .employee-requests-card table.data th:nth-child(1) { width: 150px; }
 .time-off-page .employee-requests-card table.data th:nth-child(2) { width: 205px; }
 .time-off-page .employee-requests-card table.data th:nth-child(3) { width: 200px; }
@@ -1367,13 +1378,132 @@
 .timeoff-search { flex: 1 1 180px; min-width: 160px; }
 .timeoff-type { flex: 0 1 150px; }
 .timeoff-match-count { margin-left: auto; white-space: nowrap; }
-.time-off-page .cols-main { gap: 20px; }
+.time-off-page .web-stack { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .time-off-page .card-head { padding: 16px 16px 12px; }
 .time-off-page .card-head h3 { font-size: 14px; }
 .time-off-page .web-people { padding: 12px 16px 16px; }
 .time-off-page .leave-policy-list { padding: 6px 16px 12px; }
+@container timeoff-leave (max-width: 560px) {
+  .time-off-page .web-directory .table-wrap {
+    margin: 0 12px 12px;
+    overflow: visible;
+    border: 0;
+  }
+  .time-off-page .web-directory table.data,
+  .time-off-page .web-directory table.data tbody { display: block; width: 100%; min-width: 0; }
+  .time-off-page .web-directory table.data { table-layout: auto; }
+  .time-off-page .web-directory table.data thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+  .time-off-page .web-directory table.data tbody { display: grid; gap: 9px; }
+  .time-off-page .web-directory table.data tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  .time-off-page .web-directory table.data tbody td {
+    display: block;
+    min-width: 0;
+    padding: 10px 11px;
+    border-bottom: 1px solid var(--line);
+  }
+  .time-off-page .web-directory table.data tbody td::before {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--fg-3);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.3;
+    content: attr(data-label);
+  }
+  .time-off-page .web-directory table.data tbody td[colspan] {
+    grid-column: 1 / -1;
+    border: 0;
+  }
+  .time-off-page .web-directory table.data tbody td[colspan]::before { content: none; }
+  .time-off-page .web-directory table.data tbody td.actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+    text-align: left;
+  }
+  .time-off-page .web-directory table.data tbody td.actions > * { margin: 0; }
+  .time-off-page .web-directory table.data tbody td:last-child { border-bottom: 0; }
+}
+@container timeoff-other (max-width: 985px) {
+  .time-off-page .employee-requests-card .table-wrap { overflow: visible; }
+  .time-off-page .employee-requests-card table.data thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+  .time-off-page .employee-requests-card table.data {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    table-layout: auto;
+  }
+  .time-off-page .employee-requests-card table.data tbody { display: grid; gap: 9px; }
+  .time-off-page .employee-requests-card table.data tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  .time-off-page .employee-requests-card table.data tbody td {
+    display: block;
+    min-width: 0;
+    padding: 10px 11px;
+    border-bottom: 1px solid var(--line);
+  }
+  .time-off-page .employee-requests-card table.data tbody td::before {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--fg-3);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.3;
+    content: attr(data-label);
+  }
+  .time-off-page .employee-requests-card table.data tbody td[colspan] {
+    grid-column: 1 / -1;
+    border: 0;
+  }
+  .time-off-page .employee-requests-card table.data tbody td[colspan]::before { content: none; }
+  .time-off-page .employee-requests-card table.data tbody td.actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+    text-align: left;
+  }
+  .time-off-page .employee-requests-card table.data tbody td.actions > * { margin: 0; }
+  .time-off-page .employee-requests-card table.data tbody td:last-child { border-bottom: 0; }
+  .time-off-page .employee-requests-card table.data th:nth-child(n) { width: auto; }
+  .time-off-page .employee-requests-card table.data td:nth-child(4) { white-space: normal; }
+  .time-off-page .employee-requests-card table.data td.actions { text-align: left; }
+}
 @media (max-width: 1180px) {
-  .time-off-page .cols-main { grid-template-columns: minmax(0, 1fr); }
   .time-off-page .web-stack {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1395,6 +1525,7 @@
   .timeoff-match-count { margin-left: auto; }
   .time-off-page .web-stack { grid-template-columns: minmax(0, 1fr); }
   .time-off-page .web-stack > :last-child { grid-column: auto; }
+  .timeoff-employee-details { grid-template-columns: minmax(0, 1fr); }
 }
 #action-notifications {
   position: fixed;
