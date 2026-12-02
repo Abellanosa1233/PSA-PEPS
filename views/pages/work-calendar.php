@@ -14,7 +14,7 @@ $from = $first->format('Y-m-d');
 $through = $last->format('Y-m-d');
 $previousMonth = $first->modify('-1 month')->format('Y-m');
 $nextMonth = $first->modify('+1 month')->format('Y-m');
-$weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+$weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; // weeks start on Sunday, as in the office's calendars
 $holidayYears = require __DIR__ . '/../../api/lib/philippine-holidays.php';
 $holidays = $holidayYears[$first->format('Y')] ?? [];
 $holidayTypes = [
@@ -149,7 +149,7 @@ $visibleCount = 2;
                     <?php foreach ($weekdays as $weekday): ?>
                         <span class="work-date-weekday"><?= h($weekday) ?></span>
                     <?php endforeach; ?>
-                    <?php for ($i = 1; $i < (int) $first->format('N'); $i++): ?>
+                    <?php for ($i = 0; $i < (int) $first->format('w'); $i++): // blanks before the 1st (Sunday-first) ?>
                         <span aria-hidden="true"></span>
                     <?php endfor; ?>
                     <?php for ($date = $first; $date <= $last; $date = $date->modify('+1 day')):
@@ -178,7 +178,7 @@ $visibleCount = 2;
                 <?php endforeach; ?>
             </tr></thead>
             <tbody>
-                <?php for ($week = $first->modify('monday this week'); $week <= $last; $week = $week->modify('+1 week')): ?>
+                <?php for ($week = $first->modify('-' . $first->format('w') . ' days'); $week <= $last; $week = $week->modify('+1 week')): // each row starts on a Sunday ?>
                     <tr>
                         <?php for ($offset = 0; $offset < 7; $offset++):
                             $date = $week->modify('+' . $offset . ' days');

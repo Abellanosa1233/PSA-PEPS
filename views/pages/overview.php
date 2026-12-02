@@ -159,7 +159,7 @@ $eventGeneralError = $eventFormError && !in_array($eventErrorField, ['date', 'ti
                 <strong id="schedule-calendar-month"><?= h($calendarMonth->format('F Y')) ?></strong>
                 <button class="icon-btn" type="button" data-calendar-next aria-label="Next month"><?= icon('chevRight', 16) ?></button>
             </div>
-            <div class="schedule-calendar-weekdays"><?php foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $weekday): ?><span><?= h($weekday) ?></span><?php endforeach; ?></div>
+            <div class="schedule-calendar-weekdays"><?php foreach (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $weekday): ?><span><?= h($weekday) ?></span><?php endforeach; ?></div>
             <div class="schedule-calendar-grid" id="schedule-calendar-grid"></div>
         </div>
         <div class="modal-foot"><button class="btn" type="button" data-close-calendar>Close</button></div>
@@ -271,7 +271,7 @@ $eventGeneralError = $eventFormError && !in_array($eventErrorField, ['date', 'ti
                 var month = selectedMonth.getMonth();
                 var first = new Date(year, month, 1);
                 var lastDay = new Date(year, month + 1, 0).getDate();
-                var leading = (first.getDay() + 6) % 7;
+                var leading = first.getDay(); // Sunday-first: blanks before the 1st
                 var rows = Math.ceil((leading + lastDay) / 7) * 7;
                 monthLabel.textContent = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
                 var html = '';
