@@ -1013,6 +1013,8 @@
 }
 
 .web-app .sidebar {
+  /* Above the sticky top bar (z-index 20), so the open/close button on the sidebar's edge isn't cut in half. */
+  z-index: 30;
   gap: 0;
   overflow: visible;
   width: 232px;
