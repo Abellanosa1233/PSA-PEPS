@@ -61,9 +61,12 @@ function ensure_staff_roles(): void
             if ((int) ($e->errorInfo[1] ?? 0) !== 1060) throw $e; // added by a request running at the same time
         }
     }
-    // The Super Admin is the system's first administrator account (the default "admin").
-    if (!q('SELECT 1 FROM users WHERE is_super = 1')->fetchColumn()) {
-        q("UPDATE users SET is_super = 1 WHERE id = (SELECT id FROM (SELECT MIN(id) AS id FROM users WHERE account_role = 'admin') AS first_admin)");
+    // The Super Admin is the default "admin" account; without one, the oldest administrator account.
+    // Exactly one account holds it, so it moves back to "admin" if another account had it.
+    $superId = (int) (q("SELECT id FROM users WHERE username = ? AND account_role = 'admin'", [DEFAULT_ADMIN_USERNAME])->fetchColumn()
+        ?: q("SELECT MIN(id) FROM users WHERE account_role = 'admin'")->fetchColumn());
+    if ($superId && q('SELECT COUNT(*) FROM users WHERE is_super <> (id = ?)', [$superId])->fetchColumn()) {
+        q('UPDATE users SET is_super = (id = ?)', [$superId]);
     }
     q("CREATE TABLE IF NOT EXISTS role_changes (
         id INT AUTO_INCREMENT PRIMARY KEY,
