@@ -22,6 +22,16 @@ $searchIndex = $future ? [] : array_values(array_map(function ($item) {
     return ['name' => employee_name($item[0]), 'department' => $item[0]['department']];
 }, $records));
 $now = new DateTimeImmutable();
+// Full-day leave that date: empId => leave type. Like the DTR, these people (and those on an SO/TO)
+// show the leave type or order number instead of clock times, and aren't counted as working.
+$leaveTypes = [];
+foreach ($state['leaves'] as $l) {
+    if ($l['status'] === 'approved' && $l['start'] <= $date && $l['end'] >= $date && ($l['dayLength'] ?? 'full') !== 'half') $leaveTypes[$l['empId']] = $l['type'];
+}
+$orderLabel = function (int $empId) use ($date): string {
+    $orders = dtr_official_orders($empId, $date, $date);
+    return $orders ? $orders[0]['label'] : '';
+};
 ?>
 <div class="page-head">
     <div>
@@ -130,6 +140,9 @@ $now = new DateTimeImmutable();
                     $slots = attendance_day_slots((int) $person['id'], $date, $record);
                     [$regular, $overtime] = dtr_worked($slots);
                     $minutes = $regular + $overtime;
+                    $away = '';
+                    if (isset($leaveTypes[$person['id']])) $away = $leaveTypes[$person['id']];
+                    elseif (isset($assigned[$person['id']])) $away = $orderLabel((int) $person['id']) ?: $labels[$assigned[$person['id']]];
                 ?>
                     <tr>
                         <td><div class="who"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['department']) ?></small></span></div></td>
@@ -137,6 +150,10 @@ $now = new DateTimeImmutable();
                             <?php if ($onLeave): ?><?php status_badge('leave'); ?>
                             <?php else: ?><?= h($labels[$assigned[$person['id']] ?? $record['status']] ?? $labels['']) ?><?php endif; ?>
                         </td>
+                        <?php if ($away !== ''): ?>
+                            <td colspan="4" class="attendance-away"><span class="attendance-away-label"><?= h($away) ?></span></td>
+                            <td><span class="muted">—</span></td>
+                        <?php else: ?>
                         <?php foreach (['amIn' => ATTENDANCE_AM_LATE, 'amOut' => null, 'pmIn' => ATTENDANCE_PM_LATE, 'pmOut' => null] as $key => $lateFrom): ?>
                             <td>
                                 <?php if ($slots[$key]): ?>
@@ -151,6 +168,7 @@ $now = new DateTimeImmutable();
                             </td>
                         <?php endforeach; ?>
                         <td><?= $minutes > 0 ? h(sprintf('%dh %02dm', intdiv((int) $minutes, 60), $minutes % 60)) : '—' ?></td>
+                        <?php endif; ?>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
