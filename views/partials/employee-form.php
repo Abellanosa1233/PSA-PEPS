@@ -8,7 +8,7 @@ function employee_form(array $state, array $employee = [], ?array $candidate = n
         $hidden['fromCandidate'] = $candidate['id'];
         [$first, $last] = array_pad(preg_split('/\s+/', $candidate['name'], 2), 2, '');
         $employee += ['firstName' => $first, 'lastName' => $last, 'email' => $candidate['email'],
-            'title' => $candidate['position']['title'], 'department' => $candidate['position']['department'],
+            'title' => $candidate['position']['title'],
             'type' => $candidate['position']['type'], 'location' => $candidate['position']['location']];
     }
     card('Add employee');
@@ -93,7 +93,7 @@ function add_employee_modal(array $state, string $page, array $formError): void
     $employees = array_column($state['employees'], null, 'id');
     $editing = $page === 'employees' ? ($employees[(int) ($formError['values']['id'] ?? $_GET['edit'] ?? 0)] ?? null) : null;
     $open = $failed || $editing || isset($_GET['add']) || ($_GET['id'] ?? '') === 'new';
-    $query = array_intersect_key($_GET, array_flip(['q', 'department', 'status', 'type', 'todayStatus', 'p', 'date', 'week']));
+    $query = array_intersect_key($_GET, array_flip(['q', 'status', 'type', 'todayStatus', 'p', 'date', 'week']));
     if (!empty($_GET['id']) && $editing) $query['id'] = $editing['id'];
     $values = $failed ? $formError['values'] : ($editing ?? []);
     $errorField = $formError['field'] ?? '';

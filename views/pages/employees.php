@@ -9,7 +9,7 @@ function employees_view(array $state): void
     if ($employee) {
         echo '<div class="employee-profile">';
         link_to('employees', 'Back to employees');
-        echo '<div class="employee-profile-heading"><div class="employee-profile-person">' . person_avatar(employee_name($employee), 'lg') . '<div><h1>' . h(employee_name($employee)) . '</h1><p>' . h($employee['title'] . ' · ' . $employee['department']) . '</p></div></div>';
+        echo '<div class="employee-profile-heading"><div class="employee-profile-person">' . person_avatar(employee_name($employee), 'lg') . '<div><h1>' . h(employee_name($employee)) . '</h1><p>' . h($employee['title']) . '</p></div></div>';
         echo '<div class="employee-profile-heading-actions"><button class="btn primary" type="button" data-open-leave-history>View leave history</button>';
         if ($employee['status'] === 'Active') leave_form([$id => employee_name($employee)], true);
         echo '</div></div>';
@@ -122,28 +122,27 @@ function employees_view(array $state): void
             'name' => employee_name($person),
             'email' => $person['email'],
             'title' => $person['title'],
-            'department' => $person['department'],
             'type' => $person['type'],
             'status' => $person['status'],
             'todayStatus' => $todayStatuses[$person['id']] ?? 'none',
             'profile' => page_url('employees', ['id' => $person['id']]),
         ];
     }, $state['employees']));
-    $filters = array_intersect_key($_GET, array_flip(['q', 'department', 'status', 'type', 'todayStatus', 'role']));
+    $filters = array_intersect_key($_GET, array_flip(['q', 'status', 'type', 'todayStatus', 'role']));
     $pagination = paginate($list, 'p', 10);
     $accounts = (array) ($state['accounts'] ?? []);
     $attendanceOptions = ['present' => 'Present today', 'office' => 'In office', 'remote' => 'Remote', 'special_order' => 'On Special Order', 'travel_order' => 'On Travel Order', 'away' => 'Away', 'leave' => 'On leave', 'none' => 'No record', 'offboarded' => 'Offboarded'];
     $active = count(array_filter($state['employees'], function ($e) { return $e['status'] === 'Active'; }));
     ?>
     <div class="page-head">
-        <div><h1>Employees</h1><p><?= $active ?> active employee<?= $active === 1 ? '' : 's' ?> across <?= count(DEPARTMENTS) ?> departments.</p></div>
+        <div><h1>Employees</h1><p><?= $active ?> active employee<?= $active === 1 ? '' : 's' ?>.</p></div>
         <div class="actions">
             <a class="btn" id="employee-export" href="<?= h(page_url('employees', ['export' => 'xlsx'] + $filters)) ?>"><?= icon('download') ?> Export Excel</a>
             <details class="employee-import">
                 <summary class="btn"><?= icon('file') ?> Import CSV</summary>
                 <div class="employee-import-panel">
                     <strong>Import employee records</strong>
-                    <p>Required: First name, Last name, Email, Job title, Department, Type, Start date, and Annual salary.</p>
+                    <p>Required: First name, Last name, Email, Job title, Type, Start date, and Annual salary.</p>
                     <a href="<?= h(page_url('employees', ['template' => 1])) ?>">Download CSV template</a>
                     <?php post_form('employee.import', [], false, 'multipart/form-data'); ?>
                     <div class="field"><label for="employeeCsv">CSV file</label><input class="input" id="employeeCsv" name="employeeCsv" type="file" accept=".csv,text/csv" required></div>
@@ -162,7 +161,6 @@ function employees_view(array $state): void
                     data-employees="<?= html_json($searchIndex) ?>" hidden></div>
             </div>
             <?php foreach ([
-                ['department', 'Department', ['' => 'All departments'] + options(DEPARTMENTS), ''],
                 ['type', 'Employment type', ['' => 'All types'] + options(array_merge(EMPLOYEE_TYPES, EMP_TYPES)), ''],
                 ['status', 'Employment status', ['' => 'Everyone'] + options(['Active', 'Offboarded']), 'Active'],
                 ['todayStatus', 'Today’s attendance', ['' => 'Any status today'] + $attendanceOptions, ''],
@@ -180,7 +178,7 @@ function employees_view(array $state): void
         <div id="employee-results">
         <div class="table-wrap">
             <table class="data">
-                <thead><tr><th>Name</th><th>Job title</th><th>Department</th><th>Type</th><th>Role</th><th>Start date</th><th>Today</th><th class="num">Actions</th></tr></thead>
+                <thead><tr><th>Name</th><th>Job title</th><th>Type</th><th>Role</th><th>Start date</th><th>Today</th><th class="num">Actions</th></tr></thead>
                 <tbody>
                     <?php if (!$list): ?><tr><td colspan="8"><div class="empty"><strong>No one matches these filters</strong><?php link_to('employees', 'Clear filters', [], 'btn sm'); ?></div></td></tr><?php endif; ?>
                     <?php foreach ($pagination['rows'] as $person):
@@ -190,7 +188,6 @@ function employees_view(array $state): void
                         <tr>
                             <td><a class="who" href="<?= h($profile) ?>"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['email']) ?></small></span></a></td>
                             <td><?= h($person['title']) ?></td>
-                            <td><?= h($person['department']) ?></td>
                             <td><?= h($person['type']) ?></td>
                             <td class="employee-role"><?php $role = employee_role_of((int) $person['id']); echo $role === 'nologin' ? '<span class="muted">No login</span>' : staff_role_badge($role); ?></td>
                             <td class="tabular"><?= h((new DateTimeImmutable($person['startDate']))->format('M j, Y')) ?></td>

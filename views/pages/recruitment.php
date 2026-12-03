@@ -20,7 +20,7 @@ function recruitment_view(array $state): void
                     <?php $roleCandidates = $roleCandidateCounts[$role['id']] ?? 0; ?>
                     <a class="pos-item<?= $role['id'] === $id ? ' on' : '' ?>" href="<?= h(page_url('recruitment', ['id' => $role['id'], 'rolesPage' => $roles['current']])) ?>">
                         <span class="pos-item-heading"><strong><?= h($role['title']) ?></strong><span class="recruitment-status <?= $role['status'] === 'open' ? 'is-open' : 'is-closed' ?>"><?= h(ucfirst($role['status'])) ?></span></span>
-                        <small class="pos-item-meta"><?= h(implode(' · ', array_filter([$role['department'], $role['location']]))) ?></small>
+                        <small class="pos-item-meta"><?= h(implode(' · ', array_filter([$role['type'], $role['location']]))) ?></small>
                         <span class="pos-item-count"><strong><?= $roleCandidates ?></strong> <?= $roleCandidates === 1 ? 'candidate' : 'candidates' ?></span>
                     </a>
                 <?php endforeach; ?>
@@ -52,14 +52,13 @@ function recruitment_pipeline(array $state, array $position, int $id): void
             <div class="recruitment-role-title">
                 <span class="recruitment-eyebrow"><?= $position ? 'Selected position' : 'New position' ?></span>
                 <h2><?= h($position['title'] ?? 'Create a recruitment role') ?></h2>
-                <?php if ($position): ?><p><?= h(implode(' · ', array_filter([$position['department'], $position['type'], $position['location']]))) ?></p><?php endif; ?>
+                <?php if ($position): ?><p><?= h(implode(' · ', array_filter([$position['type'], $position['location']]))) ?></p><?php endif; ?>
             </div>
             <div class="recruitment-role-actions">
                 <details class="form-disclosure" data-form-dialog="form"<?= $position ? '' : ' open data-auto-open' ?>>
                     <summary class="btn"><?= $position ? icon('edit', 14) . ' Edit role' : 'Add role' ?></summary>
                     <?php post_form('position.save', $position ? ['id' => $id] : []);
                     field('title', 'Role title', $position['title'] ?? '');
-                    choice('department', 'Department', options(DEPARTMENTS), $position['department'] ?? '');
                     choice('type', 'Employment type', options(EMP_TYPES), $position['type'] ?? '');
                     field('location', 'Location', $position['location'] ?? '', 'text', false);
                     end_form('Save role'); ?>

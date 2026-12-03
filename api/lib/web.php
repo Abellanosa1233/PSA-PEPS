@@ -317,7 +317,6 @@ function employee_detail_trigger(array $employee): void
     $details = [
         'name' => employee_name($employee),
         'position' => (string) ($employee['title'] ?? ''),
-        'department' => (string) ($employee['department'] ?? ''),
         'employmentType' => (string) ($employee['type'] ?? ''),
         'status' => (string) ($employee['status'] ?? ''),
         'email' => (string) ($employee['email'] ?? ''),
@@ -366,14 +365,12 @@ function employee_today_statuses(array $state): array
 function employee_list(array $state, ?array $todayStatuses = null): array
 {
     $search = trim((string) ($_GET['q'] ?? ''));
-    $department = (string) ($_GET['department'] ?? '');
     $status = (string) ($_GET['status'] ?? 'Active');
     $type = (string) ($_GET['type'] ?? '');
     $todayStatus = (string) ($_GET['todayStatus'] ?? '');
     $role = (string) ($_GET['role'] ?? '');
     if ($todayStatus !== '' && $todayStatuses === null) $todayStatuses = employee_today_statuses($state);
-    return array_values(array_filter($state['employees'], function ($e) use ($search, $department, $status, $type, $todayStatus, $todayStatuses, $role) { return ($search === '' || mb_stripos(employee_name($e) . ' ' . $e['email'] . ' ' . $e['title'], $search) !== false)
-        && ($department === '' || $e['department'] === $department)
+    return array_values(array_filter($state['employees'], function ($e) use ($search, $status, $type, $todayStatus, $todayStatuses, $role) { return ($search === '' || mb_stripos(employee_name($e) . ' ' . $e['email'] . ' ' . $e['title'], $search) !== false)
         && ($status === '' || $e['status'] === $status)
         && ($type === '' || $e['type'] === $type)
         && employee_role_matches((int) $e['id'], $role)
@@ -439,7 +436,7 @@ function report_month(array $state): string
 function report_types(): array
 {
     return [
-        'headcount' => 'Headcount by department',
+        'headcount' => 'Headcount by employment type',
         'hiring' => 'Hiring and departures',
         'attendance' => 'Attendance summary',
         'leave' => 'Approved time off',
@@ -484,33 +481,33 @@ function descriptive_report_data(array $state, string $type, string $from, strin
 {
     $money = function ($amount) use ($state) { return money($amount, $state); };
     if ($type === 'headcount') {
-        $groups = array_fill_keys(DEPARTMENTS, []);
+        $groups = array_fill_keys(EMPLOYEE_TYPES, []);
         foreach ($state['employees'] as $employee) {
             if ($employee['startDate'] <= $to && (!$employee['endDate'] || $employee['endDate'] >= $to)) {
-                $groups[$employee['department']][] = $employee['salary'];
+                $groups[$employee['type'] ?: 'Not set'][] = $employee['salary'];
             }
         }
         $rows = [];
         $totalSalary = 0;
         $total = 0;
         $chart = [];
-        foreach ($groups as $department => $salaries) {
+        foreach ($groups as $group => $salaries) {
             $count = count($salaries);
             $average = $count ? round(array_sum($salaries) / $count, 2) : 0;
-            $rows[] = [$department, $count, $average];
-            $chart[] = [$department, $count];
+            $rows[] = [$group, $count, $average];
+            $chart[] = [$group, $count];
             $total += $count;
             $totalSalary += array_sum($salaries);
         }
-        $departments = count(array_filter($groups, function ($salaries) { return count($salaries) > 0; }));
+        $represented = count(array_filter($groups, function ($salaries) { return count($salaries) > 0; }));
         return [
-            'title' => 'Headcount by department',
-            'description' => 'Employees with an active employment period on ' . $to . ', grouped by department. Salary figures show average annual base salary.',
-            'headers' => ['Department', 'Employees', 'Average annual base salary'],
-            'rows' => $rows, 'chartTitle' => 'Employees by department', 'chart' => $chart, 'chartType' => 'bar', 'chartFormat' => 'count',
+            'title' => 'Headcount by employment type',
+            'description' => 'Employees with an active employment period on ' . $to . ', grouped by employment type. Salary figures show average annual base salary.',
+            'headers' => ['Employment type', 'Employees', 'Average annual base salary'],
+            'rows' => $rows, 'chartTitle' => 'Employees by employment type', 'chart' => $chart, 'chartType' => 'bar', 'chartFormat' => 'count',
             'metrics' => [
                 ['Employees at period end', $total, 'As of ' . $to],
-                ['Departments represented', $departments, 'With at least one active employee'],
+                ['Employment types represented', $represented, 'With at least one active employee'],
                 ['Average annual base salary', $money($total ? $totalSalary / $total : 0), 'Across active employees'],
             ],
         ];
@@ -518,29 +515,31 @@ function descriptive_report_data(array $state, string $type, string $from, strin
 
     if ($type === 'hiring') {
         $groups = [];
-        foreach (DEPARTMENTS as $department) $groups[$department] = ['hires' => 0, 'leavers' => 0];
+        foreach (EMPLOYEE_TYPES as $group) $groups[$group] = ['hires' => 0, 'leavers' => 0];
         foreach ($state['employees'] as $employee) {
-            if ($employee['startDate'] >= $from && $employee['startDate'] <= $to && isset($groups[$employee['department']])) {
-                $groups[$employee['department']]['hires']++;
+            $group = $employee['type'] ?: 'Not set';
+            if (!isset($groups[$group])) $groups[$group] = ['hires' => 0, 'leavers' => 0];
+            if ($employee['startDate'] >= $from && $employee['startDate'] <= $to) {
+                $groups[$group]['hires']++;
             }
-            if ($employee['endDate'] && $employee['endDate'] >= $from && $employee['endDate'] <= $to && isset($groups[$employee['department']])) {
-                $groups[$employee['department']]['leavers']++;
+            if ($employee['endDate'] && $employee['endDate'] >= $from && $employee['endDate'] <= $to) {
+                $groups[$group]['leavers']++;
             }
         }
         $rows = [];
         $chart = [];
         $hires = $leavers = 0;
-        foreach ($groups as $department => $counts) {
-            $rows[] = [$department, $counts['hires'], $counts['leavers'], $counts['hires'] - $counts['leavers']];
-            $chart[] = [$department, $counts['hires'], $counts['leavers']];
+        foreach ($groups as $group => $counts) {
+            $rows[] = [$group, $counts['hires'], $counts['leavers'], $counts['hires'] - $counts['leavers']];
+            $chart[] = [$group, $counts['hires'], $counts['leavers']];
             $hires += $counts['hires'];
             $leavers += $counts['leavers'];
         }
         return [
             'title' => 'Hiring and departures',
-            'description' => 'Employee start dates and last working dates within the selected period, grouped by department.',
-            'headers' => ['Department', 'Hires', 'Departures', 'Net change'],
-            'rows' => $rows, 'chartTitle' => 'Hires and departures by department', 'chart' => $chart, 'chartType' => 'grouped', 'chartFormat' => 'count',
+            'description' => 'Employee start dates and last working dates within the selected period, grouped by employment type.',
+            'headers' => ['Employment type', 'Hires', 'Departures', 'Net change'],
+            'rows' => $rows, 'chartTitle' => 'Hires and departures by employment type', 'chart' => $chart, 'chartType' => 'grouped', 'chartFormat' => 'count',
             'metrics' => [
                 ['Hires', $hires, 'Started between ' . $from . ' and ' . $to],
                 ['Departures', $leavers, 'Last working day in the selected period'],
@@ -551,27 +550,29 @@ function descriptive_report_data(array $state, string $type, string $from, strin
 
     if ($type === 'attendance') {
         $groups = [];
-        foreach (DEPARTMENTS as $department) $groups[$department] = ['office' => 0, 'remote' => 0, 'away' => 0];
+        foreach (EMPLOYEE_TYPES as $group) $groups[$group] = ['office' => 0, 'remote' => 0, 'away' => 0];
         $records = q(
-            'SELECT e.department, a.status, COUNT(*) AS total
+            'SELECT e.emp_type AS grp, a.status, COUNT(*) AS total
              FROM attendance a INNER JOIN employees e ON e.id = a.emp_id
              WHERE a.work_date BETWEEN ? AND ?
-             GROUP BY e.department, a.status',
+             GROUP BY e.emp_type, a.status',
             [$from, $to]
         )->fetchAll();
         foreach ($records as $record) {
-            if (isset($groups[$record['department']][$record['status']])) {
-                $groups[$record['department']][$record['status']] = (int) $record['total'];
+            $group = $record['grp'] ?: 'Not set';
+            if (!isset($groups[$group])) $groups[$group] = ['office' => 0, 'remote' => 0, 'away' => 0];
+            if (isset($groups[$group][$record['status']])) {
+                $groups[$group][$record['status']] = (int) $record['total'];
             }
         }
         $rows = [];
         $chart = [];
         $office = $remote = $away = 0;
-        foreach ($groups as $department => $counts) {
+        foreach ($groups as $group => $counts) {
             $recorded = $counts['office'] + $counts['remote'] + $counts['away'];
             $rate = $recorded ? round(($counts['office'] + $counts['remote']) / $recorded * 100, 1) : 0;
-            $rows[] = [$department, $counts['office'], $counts['remote'], $counts['away'], $recorded, $rate];
-            $chart[] = [$department, $counts['office'], $counts['remote'], $counts['away'], $rate];
+            $rows[] = [$group, $counts['office'], $counts['remote'], $counts['away'], $recorded, $rate];
+            $chart[] = [$group, $counts['office'], $counts['remote'], $counts['away'], $rate];
             $office += $counts['office'];
             $remote += $counts['remote'];
             $away += $counts['away'];
@@ -581,11 +582,11 @@ function descriptive_report_data(array $state, string $type, string $from, strin
         return [
             'title' => 'Attendance summary',
             'description' => 'Recorded office, remote, and away workdays between ' . $from . ' and ' . $to . '. Attendance rate is present workdays divided by recorded workdays.',
-            'headers' => ['Department', 'Office days', 'Remote days', 'Away days', 'Recorded days', 'Attendance rate'],
-            'rows' => $rows, 'chartTitle' => 'Attendance mix by department', 'chart' => $chart, 'chartType' => 'stacked', 'chartFormat' => 'percent',
+            'headers' => ['Employment type', 'Office days', 'Remote days', 'Away days', 'Recorded days', 'Attendance rate'],
+            'rows' => $rows, 'chartTitle' => 'Attendance mix by employment type', 'chart' => $chart, 'chartType' => 'stacked', 'chartFormat' => 'percent',
             'metrics' => [
                 ['Attendance rate', number_format($rate, 1) . '%', 'Office and remote ÷ recorded days'],
-                ['Recorded workdays', $recorded, 'Across all departments'],
+                ['Recorded workdays', $recorded, 'Across all employees'],
                 ['Office / remote days', $office + $remote, $office . ' office · ' . $remote . ' remote'],
             ],
         ];
@@ -640,9 +641,9 @@ function export_page(string $page, array $state): void
             break;
         case 'employees':
             $names = employee_options($state['employees']);
-            $rows = [['ID', 'First name', 'Last name', 'Email', 'Phone', 'Job title', 'Department', 'Type', 'Location', 'Start date', 'End date', 'Annual salary', 'Manager', 'Status']];
+            $rows = [['ID', 'First name', 'Last name', 'Email', 'Phone', 'Job title', 'Type', 'Location', 'Start date', 'End date', 'Annual salary', 'Manager', 'Status']];
             foreach (employee_list($state) as $e) {
-                $rows[] = [$e['id'], $e['firstName'], $e['lastName'], $e['email'], $e['phone'], $e['title'], $e['department'], $e['type'], $e['location'], $e['startDate'], $e['endDate'], $e['salary'], $names[$e['managerId']] ?? '', $e['status']];
+                $rows[] = [$e['id'], $e['firstName'], $e['lastName'], $e['email'], $e['phone'], $e['title'], $e['type'], $e['location'], $e['startDate'], $e['endDate'], $e['salary'], $names[$e['managerId']] ?? '', $e['status']];
             }
             if (($_GET['export'] ?? '') === 'xlsx') {
                 require_once __DIR__ . '/employee-workbook.php';
@@ -650,10 +651,10 @@ function export_page(string $page, array $state): void
             }
             break;
         case 'attendance':
-            $rows = [['Date', 'Employee', 'Employee email', 'Department', 'Status', 'Clock in', 'Clock out']];
+            $rows = [['Date', 'Employee', 'Employee email', 'Status', 'Clock in', 'Clock out']];
             $date = selected_date($state['today']);
             foreach (attendance_records($state, $date) as [$e, $record, $onLeave]) {
-                $rows[] = [$date, employee_name($e), $e['email'], $e['department'], $onLeave ? 'Leave' : $record['status'], $record['in'], $record['out']];
+                $rows[] = [$date, employee_name($e), $e['email'], $onLeave ? 'Leave' : $record['status'], $record['in'], $record['out']];
             }
             if (($_GET['export'] ?? '') === 'xlsx') {
                 require_once __DIR__ . '/attendance-workbook.php';
@@ -675,6 +676,16 @@ function export_page(string $page, array $state): void
         $safe = array_map(function ($v) { return is_string($v) && preg_match('/^(?:\s*[=+@-]|[\t\r\n])/', $v) ? "'" . $v : $v; }, $row);
         fputcsv($output, $safe, ',', '"', '\\');
     }
+    fclose($output);
+    exit;
+}
+
+function employee_import_template(): void
+{
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="employee-import-template.csv"');
+    $output = fopen('php://output', 'w');
+    fputcsv($output, ['First name', 'Last name', 'Email', 'Phone', 'Job title', 'Type', 'Location', 'Start date', 'Annual salary']);
     fclose($output);
     exit;
 }

@@ -42,8 +42,10 @@ function save_employee(array $in, bool $importing = false): array
         fail('Choose a position listed for this employment type.', 422, 'title');
     }
     if ($onboard && $title === '') $title = 'Employee';
-    $department = $onboard ? 'Unassigned' : ($existing['department'] ?? '');
-    if (!$onboard && ($importing || array_key_exists('department', $in))) {
+    // Department isn't used for now: the saved value is kept as it is (new people get 'Unassigned'),
+    // and an import may still fill it in if the CSV has a Department column.
+    $department = $onboard ? 'Unassigned' : ($existing['department'] ?? 'Unassigned');
+    if (trim((string) ($in['department'] ?? '')) !== '' && ($importing || !$onboard)) {
         $department = one_of(str_in($in, 'department', 60, true, 'Department'), array_merge(DEPARTMENTS, ['Unassigned']), 'Department');
     }
     $manager = array_key_exists('managerId', $in)
@@ -185,10 +187,10 @@ function act_employee_import(array $file): array
     ];
     $columns = [];
     foreach ($headers as $index => $header) {
-        $key = strtolower(preg_replace('/[^a-z0-9]/', '', trim((string) $header, " \t\n\r\0\x0B\xEF\xBB\xBF")));
+        $key = preg_replace('/[^a-z0-9]/', '', strtolower(trim((string) $header, " \t\n\r\0\x0B\xEF\xBB\xBF")));
         if (isset($aliases[$key])) $columns[$aliases[$key]] = $index;
     }
-    foreach (['firstName', 'lastName', 'email', 'title', 'department', 'type', 'startDate', 'salary'] as $required) {
+    foreach (['firstName', 'lastName', 'email', 'title', 'type', 'startDate', 'salary'] as $required) {
         if (!isset($columns[$required])) { fclose($handle); fail('The CSV is missing required column "' . $required . '".', 422, 'employeeCsv'); }
     }
     $row = 1;
@@ -533,7 +535,7 @@ function act_attendance_import(array $file): array
         'department'=>'department', 'status'=>'status', 'clockin'=>'in', 'timein'=>'in', 'clockout'=>'out', 'timeout'=>'out'];
     $columns = [];
     foreach ($headers as $index => $header) {
-        $key = strtolower(preg_replace('/[^a-z0-9]/', '', trim((string) $header, " \t\n\r\0\x0B\xEF\xBB\xBF")));
+        $key = preg_replace('/[^a-z0-9]/', '', strtolower(trim((string) $header, " \t\n\r\0\x0B\xEF\xBB\xBF")));
         if (isset($aliases[$key])) $columns[$aliases[$key]] = $index;
     }
     foreach (['date', 'status', 'in', 'out'] as $required) {
@@ -668,13 +670,13 @@ function act_position_save(array $in): array
     $id = int_in($in, 'id', false);
     $vals = [
         str_in($in, 'title', 160, true, 'Role title'),
-        one_of(str_in($in, 'department', 60, true, 'Department'), DEPARTMENTS, 'Department'),
         one_of(str_in($in, 'type', 20, true, 'Employment type'), EMP_TYPES, 'Employment type'),
         str_in($in, 'location', 80, false),
     ];
-    if ($id) q('UPDATE positions SET title=?, department=?, emp_type=?, location=? WHERE id = ?', array_merge($vals, [$id]));
+    // Department isn't asked for now; an existing role keeps the one it has.
+    if ($id) q('UPDATE positions SET title=?, emp_type=?, location=? WHERE id = ?', array_merge($vals, [$id]));
     else {
-        q("INSERT INTO positions (title,department,emp_type,location,status,created_at) VALUES (?,?,?,?,'open',?)", array_merge($vals, [today()]));
+        q("INSERT INTO positions (title,emp_type,location,department,status,created_at) VALUES (?,?,?,'Unassigned','open',?)", array_merge($vals, [today()]));
         $id = (int) db()->lastInsertId();
     }
     return ['id' => $id];

@@ -6,7 +6,6 @@ $future = $date > $state['today'];
 $past = $date < $state['today'];
 $counts = ['office' => 0, 'remote' => 0, 'special_order' => 0, 'travel_order' => 0, 'away' => 0, 'leave' => 0, '' => 0];
 $labels = ['office' => 'In office', 'remote' => 'Remote', 'special_order' => 'On Special Order', 'travel_order' => 'On Travel Order', 'away' => 'Away', 'leave' => 'On leave', '' => 'Not recorded'];
-$department = (string) ($_GET['department'] ?? '');
 $search = trim((string) ($_GET['q'] ?? ''));
 // People on an approved SO/TO are out on official business, even though their attendance is filled in automatically.
 $assigned = attendance_assignments($state, $date);
@@ -14,12 +13,11 @@ foreach ($records as [$person, $record, $onLeave]) {
     $key = $onLeave ? 'leave' : ($assigned[$person['id']] ?? $record['status']);
     if (isset($counts[$key])) $counts[$key]++;
 }
-$people = array_filter($records, function ($item) use ($department, $search) { return ($department === '' || $item[0]['department'] === $department)
-    && ($search === '' || mb_stripos(employee_name($item[0]), $search) !== false); });
-$filters = ['department' => $department, 'q' => $search];
+$people = array_filter($records, function ($item) use ($search) { return $search === '' || mb_stripos(employee_name($item[0]), $search) !== false; });
+$filters = ['q' => $search];
 $pageRows = paginate($people, 'p', 10);
 $searchIndex = $future ? [] : array_values(array_map(function ($item) {
-    return ['name' => employee_name($item[0]), 'department' => $item[0]['department']];
+    return ['name' => employee_name($item[0]), 'title' => $item[0]['title']];
 }, $records));
 $now = new DateTimeImmutable();
 // Full-day leave that date: empId => leave type. Like the DTR, these people (and those on an SO/TO)
@@ -48,7 +46,7 @@ $orderLabel = function (int $empId) use ($date): string {
     <div class="actions">
         <a class="btn" href="<?= h(page_url('attendance', ['date' => $day->modify('-1 day')->format('Y-m-d')] + $filters)) ?>" aria-label="Previous day"><?= icon('chevLeft') ?></a>
         <?php get_form('attendance'); ?>
-        <input type="hidden" name="department" value="<?= h($department) ?>"><input type="hidden" name="q" value="<?= h($search) ?>">
+        <input type="hidden" name="q" value="<?= h($search) ?>">
         <input class="input" type="date" name="date" value="<?= h($date) ?>" aria-label="Day" required>
         <button class="btn">Show</button></form>
         <a class="btn" href="<?= h(page_url('attendance', ['date' => $day->modify('+1 day')->format('Y-m-d')] + $filters)) ?>" aria-label="Next day"><?= icon('chevRight') ?></a>
@@ -114,18 +112,13 @@ $orderLabel = function (int $empId) use ($date): string {
             <input class="input" type="search" name="q" placeholder="Find a person" aria-label="Find a person" value="<?= h($search) ?>">
             <div id="attendance-suggestions" role="listbox" aria-label="Attendance search suggestions" data-employees="<?= html_json($searchIndex) ?>" hidden></div>
         </div>
-        <select class="input" name="department" aria-label="Department">
-            <?php foreach (['' => 'All departments'] + options(DEPARTMENTS) as $value => $label): ?>
-                <option value="<?= h($value) ?>"<?= $value === $department ? ' selected' : '' ?>><?= h($label) ?></option>
-            <?php endforeach; ?>
-        </select>
         <button class="btn">Filter</button>
         <?php link_to('attendance', 'Clear filters', ['date' => $date], 'btn ghost'); ?>
         <?php if (!$future): ?><span class="muted web-push"><?= count($people) ?> matches</span><?php endif; ?>
     </form>
     <?php if ($future || !$people): ?>
         <div class="empty"><strong><?= $future ? "This day hasn't happened yet" : 'Nobody matches' ?></strong>
-            <?php if (!$future && ($department !== '' || $search !== '')) link_to('attendance', 'Clear filters', ['date' => $date], 'btn sm'); ?>
+            <?php if (!$future && $search !== '') link_to('attendance', 'Clear filters', ['date' => $date], 'btn sm'); ?>
         </div>
     <?php else: ?>
         <div class="table-wrap">
@@ -145,7 +138,7 @@ $orderLabel = function (int $empId) use ($date): string {
                     elseif (isset($assigned[$person['id']])) $away = $orderLabel((int) $person['id']) ?: $labels[$assigned[$person['id']]];
                 ?>
                     <tr>
-                        <td><div class="who"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['department']) ?></small></span></div></td>
+                        <td><div class="who"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['title']) ?></small></span></div></td>
                         <td>
                             <?php if ($onLeave): ?><?php status_badge('leave'); ?>
                             <?php else: ?><?= h($labels[$assigned[$person['id']] ?? $record['status']] ?? $labels['']) ?><?php endif; ?>

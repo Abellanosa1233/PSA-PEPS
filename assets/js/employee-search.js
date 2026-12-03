@@ -142,7 +142,7 @@ if (employeeDirectory) {
       const name = document.createElement('strong');
       name.textContent = employee.name;
       const details = document.createElement('small');
-      details.textContent = attendance ? employee.department : `${employee.title} · ${employee.email}`;
+      details.textContent = attendance ? employee.title : `${employee.title} · ${employee.email}`;
       option.append(name, details);
       return option;
     });

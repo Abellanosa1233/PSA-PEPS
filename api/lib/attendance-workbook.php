@@ -25,7 +25,7 @@ function download_attendance_workbook(string $date, array $rows): void
     foreach ($headings as $index => [$heading, $style, $height]) {
         $row = $index + 1;
         $sheetRows .= '<row r="' . $row . '" ht="' . $height . '" customHeight="1">' . attendance_workbook_cell('B' . $row, $heading, $style) . '</row>';
-        $merges .= '<mergeCell ref="B' . $row . ':G' . $row . '"/>';
+        $merges .= '<mergeCell ref="B' . $row . ':F' . $row . '"/>';
     }
     $dateSerial = (int) (25569 + $day->getTimestamp() / 86400);
     foreach ($rows as $index => $values) {
@@ -36,7 +36,7 @@ function download_attendance_workbook(string $date, array $rows): void
             if ($index > 0 && $column === 0) {
                 $value = $dateSerial;
                 $style = 4;
-            } elseif ($index > 0 && $column >= 5 && $value !== '' && $value !== null) {
+            } elseif ($index > 0 && $column >= 4 && $value !== '' && $value !== null) {
                 [$hour, $minute] = explode(':', $value);
                 $value = ((int) $hour * 60 + (int) $minute) / 1440;
                 $style = 5;
@@ -47,7 +47,7 @@ function download_attendance_workbook(string $date, array $rows): void
     }
 
     $columns = '';
-    foreach ([15, 28, 39, 20, 17, 14, 14] as $index => $width) {
+    foreach ([15, 28, 39, 17, 14, 14] as $index => $width) {
         $column = $index + 1;
         $columns .= '<col min="' . $column . '" max="' . $column . '" width="' . $width . '" customWidth="1"/>';
     }
@@ -80,7 +80,7 @@ XML
         'xl/_rels/workbook.xml.rels' => $relationship([['worksheet', 'worksheets/sheet1.xml'], ['styles', 'styles.xml']]),
         'xl/worksheets/sheet1.xml' => '<worksheet xmlns="' . $main . '" xmlns:r="' . $office . '">'
             . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="6" topLeftCell="A7" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
-            . '<cols>' . $columns . '</cols><sheetData>' . $sheetRows . '</sheetData><autoFilter ref="A6:G' . $lastRow . '"/>'
+            . '<cols>' . $columns . '</cols><sheetData>' . $sheetRows . '</sheetData><autoFilter ref="A6:F' . $lastRow . '"/>'
             . '<mergeCells count="4">' . $merges . '</mergeCells><drawing r:id="rId1"/></worksheet>',
         'xl/worksheets/_rels/sheet1.xml.rels' => $relationship([['drawing', '../drawings/drawing1.xml']]),
         'xl/drawings/_rels/drawing1.xml.rels' => $relationship([['image', '../media/psa-logo.png']]),

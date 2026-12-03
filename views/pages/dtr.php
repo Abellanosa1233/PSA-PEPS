@@ -9,14 +9,13 @@ declare(strict_types=1);
 $isAdmin = is_admin($user);
 $people = array_column($state['employees'], null, 'id');
 [$month, $half, $from, $to] = dtr_period((string) ($_GET['month'] ?? date('Y-m')), (string) ($_GET['half'] ?? ((int) date('j') <= 15 ? 'first' : 'second')));
-$department = $isAdmin ? (string) ($_GET['department'] ?? '') : '';
 $choice = $isAdmin ? (string) ($_GET['emp'] ?? '') : (string) $user['employeeId'];
 
 $selected = [];
 if ($choice === 'all') {
     foreach ($people as $p) {
         $employed = $p['startDate'] <= $to->format('Y-m-d') && (!$p['endDate'] || $p['endDate'] >= $from->format('Y-m-d'));
-        if ($employed && ($p['status'] === 'Active' || $p['endDate']) && ($department === '' || $p['department'] === $department)) $selected[] = $p;
+        if ($employed && ($p['status'] === 'Active' || $p['endDate'])) $selected[] = $p;
     }
 } elseif (isset($people[(int) $choice])) {
     $selected[] = $people[(int) $choice];
@@ -136,14 +135,8 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
                 <option value="">Choose…</option>
                 <option value="all"<?= $choice === 'all' ? ' selected' : '' ?>>All employees</option>
                 <?php foreach ($people as $p): if ($p['status'] !== 'Active') continue; ?>
-                    <option value="<?= (int) $p['id'] ?>"<?= (string) $p['id'] === $choice ? ' selected' : '' ?>><?= h(employee_name($p) . ' · ' . $p['department']) ?></option>
+                    <option value="<?= (int) $p['id'] ?>"<?= (string) $p['id'] === $choice ? ' selected' : '' ?>><?= h(employee_name($p)) ?></option>
                 <?php endforeach; ?>
-            </select>
-        </label>
-        <label>Department (for All employees)
-            <select name="department">
-                <option value="">All departments</option>
-                <?php foreach (DEPARTMENTS as $dep): ?><option<?= $dep === $department ? ' selected' : '' ?>><?= h($dep) ?></option><?php endforeach; ?>
             </select>
         </label>
     <?php endif; ?>

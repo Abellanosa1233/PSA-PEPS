@@ -12,7 +12,7 @@
 
     const details = JSON.parse(trigger.dataset.employeeDetails);
     title.textContent = details.name;
-    subtitle.textContent = [details.position, details.department].filter(Boolean).join(' · ') || 'Employee information';
+    subtitle.textContent = [details.position, details.employmentType].filter(Boolean).join(' · ') || 'Employee information';
     dialog.querySelectorAll('[data-employee-field]').forEach((field) => {
       const value = details[field.dataset.employeeField];
       field.textContent = value || '—';

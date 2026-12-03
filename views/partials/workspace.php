@@ -80,7 +80,7 @@ function workspace_view(array $state, bool $supervisor): void
         if ($me) {
             echo '<p class="muted workspace-intro">' . h($supervisor
                 ? 'Your direct reports today, and the requests waiting for your decision.'
-                : employee_name($me) . ' · ' . $me['title'] . ' · ' . $me['department']) . '</p>';
+                : employee_name($me) . ' · ' . $me['title']) . '</p>';
         }
     } else {
         if ($supervisor) {

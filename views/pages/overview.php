@@ -427,7 +427,7 @@ $eventGeneralError = $eventFormError && !in_array($eventErrorField, ['date', 'ti
         ?>
             <div class="role-row">
                 <div class="line"><strong><?= h($position['title']) ?></strong></div>
-                <div class="line"><span class="muted"><?= h($position['department'] . ' · ' . $position['type']) ?></span><span class="muted"><?= count($candidates) ?> candidates</span></div>
+                <div class="line"><span class="muted"><?= h($position['type']) ?></span><span class="muted"><?= count($candidates) ?> candidates</span></div>
                 <div class="meter"><span style="width:<?= $progress ?>%"></span></div>
             </div>
         <?php endforeach; ?>

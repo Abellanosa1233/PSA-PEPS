@@ -109,7 +109,6 @@ echo '</section>';
         <dl class="timeoff-employee-details">
             <?php foreach ([
                 'Position' => 'position',
-                'Department' => 'department',
                 'Employment type' => 'employmentType',
                 'Status' => 'status',
                 'Email' => 'email',

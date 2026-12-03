@@ -27,7 +27,7 @@ function self_profile_header_card(array $me, ?string $photo): void
                     <?= person_avatar($name, 'self-profile-avatar', $photo, $name . '’s profile photo') ?>
                     <div>
                         <h2><?= h($name) ?></h2>
-                        <p class="muted"><?= h($me['title'] . ' · ' . $me['department']) ?></p>
+                        <p class="muted"><?= h($me['title']) ?></p>
                         <span class="badge <?= $active ? 'ok' : 'plain' ?>"><?= $active ? 'Active employee' : 'Offboarded' ?></span>
                     </div>
                 </div>
@@ -64,12 +64,10 @@ function profile_photo_upload_form(): void
 
 function self_employment_card(array $me, array $people): void
 {
-    $manager = $me['managerId'] !== null ? ($people[$me['managerId']] ?? null) : null;
     $arrangement = strcasecmp(trim((string) $me['location']), 'Remote') === 0 ? 'Remote' : 'On-site';
     echo '<section class="card"><div class="card-head"><h3>Employment summary</h3></div><div class="card-body"><dl class="self-today-facts self-facts">'
         . '<dt>Employment type</dt><dd>' . h($me['type']) . '</dd>'
         . '<dt>Start date</dt><dd>' . h((new DateTimeImmutable($me['startDate']))->format('M j, Y')) . '</dd>'
-        . '<dt>Manager</dt><dd>' . h($manager ? employee_name($manager) : '—') . '</dd>'
         . '<dt>Work arrangement</dt><dd>' . h($arrangement) . '</dd>'
         . '<dt>Biometric ID</dt><dd>' . self_value($me['biometricId'] ?? null, 'Not set — ask HR') . '</dd>'
         . '</dl></div></section>';
@@ -91,7 +89,7 @@ function self_personal_card(array $me, bool $editable, bool $openForm = false): 
         field('personalEmail', 'Personal email', $me['personalEmail'] ?? '', 'email', false, '', ['maxlength' => '160', 'autocomplete' => 'email']);
         field('phone', 'Phone number', $me['phone'] ?? '', 'tel', false, '', ['maxlength' => '40', 'autocomplete' => 'tel']);
         field('homeAddress', 'Home address', $me['homeAddress'] ?? '', 'text', false, '', ['maxlength' => '255', 'autocomplete' => 'street-address']);
-        echo '<p class="hint">Your legal name, job title and department come from HR. Philippine phone numbers are saved as +63 917 123 4567.</p>';
+        echo '<p class="hint">Your legal name and job title come from HR. Philippine phone numbers are saved as +63 917 123 4567.</p>';
         end_form('Save personal details');
         echo '</details>';
     }
@@ -201,7 +199,7 @@ function self_protected_card(): void
 {
     echo '<section class="card"><div class="card-head"><h3>Your information, protected</h3></div><div class="card-body">'
         . '<p class="muted">Personal information is visible only to you and authorized HR team members.</p>'
-        . '<p class="self-protect-q"><strong>Need to change your work details?</strong><br><span class="muted">Contact HR to update your role, department or manager.</span></p>'
+        . '<p class="self-protect-q"><strong>Need to change your work details?</strong><br><span class="muted">Contact HR to update your job title or employment details.</span></p>'
         . '<a class="link-btn" href="' . h(page_url('help')) . '">Contact HR ' . icon('arrowRight', 14) . '</a></div></section>';
 }
 

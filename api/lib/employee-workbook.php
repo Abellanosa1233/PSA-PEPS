@@ -15,8 +15,8 @@ function employee_workbook_cell(string $address, $value, int $style): string
 function download_employee_workbook(array $rows): void
 {
     $headers = array_shift($rows);
-    if (!is_array($headers) || count($headers) !== 14) {
-        throw new InvalidArgumentException('Employee workbook data must contain 14 columns.');
+    if (!is_array($headers) || count($headers) !== 13) {
+        throw new InvalidArgumentException('Employee workbook data must contain 13 columns.');
     }
     foreach ($rows as $row) {
         if (!is_array($row) || count($row) !== count($headers)) {
@@ -45,17 +45,17 @@ function download_employee_workbook(array $rows): void
         $sheetRows .= '<row r="' . $rowNumber . '" ht="26" customHeight="1">';
         foreach ($values as $column => $value) {
             $cellAddress = chr(65 + $column) . $rowNumber;
-            if (($column === 9 || $column === 10) && $value !== '' && $value !== null) {
+            if (($column === 8 || $column === 9) && $value !== '' && $value !== null) {
                 $day = new DateTimeImmutable((string) $value, new DateTimeZone('UTC'));
                 $value = (int) (25569 + $day->getTimestamp() / 86400);
                 $style = $banded ? 10 : 9;
-            } elseif ($column === 11 && $value !== '' && $value !== null) {
+            } elseif ($column === 10 && $value !== '' && $value !== null) {
                 $value = (float) $value;
                 $style = $banded ? 8 : 7;
             } elseif ($column === 0 && $value !== '' && $value !== null) {
                 $value = (int) $value;
                 $style = $banded ? 12 : 11;
-            } elseif ($column === 13) {
+            } elseif ($column === 12) {
                 $style = $value === 'Active' ? 13 : 14;
             } else {
                 $style = $banded ? 6 : 5;
@@ -65,7 +65,7 @@ function download_employee_workbook(array $rows): void
         $sheetRows .= '</row>';
     }
 
-    $widths = [9, 20, 20, 34, 21, 28, 20, 16, 22, 17, 17, 21, 25, 16];
+    $widths = [9, 20, 20, 34, 21, 28, 16, 22, 17, 17, 21, 25, 16];
     $columns = '';
     foreach ($widths as $index => $width) {
         $column = $index + 1;
