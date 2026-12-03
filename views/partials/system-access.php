@@ -4,12 +4,11 @@ declare(strict_types=1);
 /* Roles in the HR screens (api/lib/roles.php): the "System access" card on an employee's
    profile, and the "Roles & access" card in Settings. */
 
-/* The roles $viewer may give: each level only those below it (Super Admin: all). */
+/* The roles $viewer may give: each level only those below it. Office Head isn't here: it comes with the CSS position. */
 function assignable_roles(array $viewer): array
 {
     $level = staff_level($viewer);
     $roles = ['' => 'Employee only (no HR access)'];
-    if ($level === 'super') $roles['office_head'] = STAFF_ROLE_LABELS['office_head'];
     if (in_array($level, ['super', 'office_head'], true)) $roles['hr_head'] = STAFF_ROLE_LABELS['hr_head'];
     foreach (['admin', 'secretary', 'temporary'] as $role) $roles[$role] = STAFF_ROLE_LABELS[$role];
     return $roles;
@@ -44,6 +43,8 @@ function system_access_card(array $state, array $employee): void
     $isSelf = $empId === (int) ($viewer['selfEmployeeId'] ?? 0);
     if ($employee['status'] !== 'Active') {
         echo '<p class="muted">Offboarded employees can’t sign in, so they have no access.</p>';
+    } elseif ($role === 'office_head') {
+        echo '<p class="muted">This role comes with the ' . h(OFFICE_HEAD_POSITION) . ' position and moves with it.</p>';
     } elseif ($isSelf) {
         echo '<p class="muted">You can’t change your own role.</p>';
     } elseif (!can_manage_roles($viewer)) {
@@ -80,7 +81,7 @@ function system_access_card(array $state, array $employee): void
             $to = STAFF_ROLE_LABELS[$change['to_role'] ?? ''];
             $from = STAFF_ROLE_LABELS[$change['from_role'] ?? ''];
             echo '<li><span>' . h($from . ' → ' . $to) . ($change['until_date'] ? ' (until ' . h((new DateTimeImmutable($change['until_date']))->format('M j, Y')) . ')' : '')
-                . '</span><small>' . h((new DateTimeImmutable($change['changed_at']))->format('M j, Y g:i A') . ($change['by_name'] ? ' · by ' . $change['by_name'] : '')) . '</small></li>';
+                . '</span><small>' . h((new DateTimeImmutable($change['changed_at']))->format('M j, Y g:i A') . ($change['by_name'] ? ' · by ' . $change['by_name'] : (in_array('office_head', [$change['from_role'], $change['to_role']], true) ? ' · automatic, from the position' : ''))) . '</small></li>';
         }
         echo '</ul></details>';
     }

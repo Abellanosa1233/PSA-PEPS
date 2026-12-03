@@ -37,6 +37,7 @@ function save_employee(array $in, bool $importing = false): array
     $salary = $onboard ? 0 : filter_var($in['salary'] ?? $existing['salary'] ?? '', FILTER_VALIDATE_FLOAT);
     $title = str_in($in + ['title' => $existing['title'] ?? ''], 'title', 120, $importing, 'Position');
     $samePosition = $title === ($existing['title'] ?? '') && $type === ($existing['emp_type'] ?? '');
+    if (($existing['status'] ?? 'Active') === 'Active') assert_office_head_position_free($title, $id);
     if (!$importing && $title !== '' && !$samePosition && !isset(employee_position_options()[$type][$title])) {
         fail('Choose a position listed for this employment type.', 422, 'title');
     }
@@ -236,6 +237,7 @@ function act_employee_status(array $in): array
         q("UPDATE employees SET manager_id = NULL WHERE manager_id = ?", [$id]);
         q("DELETE FROM leave_requests WHERE emp_id = ? AND status = 'pending'", [$id]);
     } else {
+        assert_office_head_position_free((string) q('SELECT title FROM employees WHERE id = ?', [$id])->fetchColumn(), $id);
         q("UPDATE employees SET status = 'Active', end_date = NULL WHERE id = ?", [$id]);
     }
     return [];

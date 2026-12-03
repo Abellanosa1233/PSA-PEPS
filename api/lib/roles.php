@@ -21,13 +21,16 @@ declare(strict_types=1);
    screens, limited to their role). Nobody can approve, decide or issue their own requests,
    and nobody can change their own role. */
 
+/* The Office Head role isn't given by hand: it belongs to whoever holds this position (one person). */
+const OFFICE_HEAD_POSITION = 'Chief Statistical Specialist';
+
 const STAFF_ROLES = ['office_head', 'hr_head', 'admin', 'secretary', 'temporary'];
 const STAFF_ROLE_LABELS = [
     'super' => 'Super Admin', 'office_head' => 'Office Head', 'hr_head' => 'HR Head', 'admin' => 'Admin / HR',
     'secretary' => 'Secretary', 'temporary' => 'Temporary access', '' => 'Employee',
 ];
 const STAFF_ROLE_HINTS = [
-    'office_head' => 'Head of office (the CSS). Full HR access, and gives or removes every role below, including HR Head. Only one person; assigned by the Super Admin.',
+    'office_head' => 'Comes with the Chief Statistical Specialist (CSS) position, which only one person can hold. Full HR access, approves HR Head transfers, and gives or removes every role below, including HR Head.',
     'hr_head' => 'Full HR access, and gives or removes the Admin, Secretary and Temporary roles. Only one person at a time.',
     'admin' => 'Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Can’t change roles.',
     'secretary' => 'Prepares COEs and Special Orders: generate, print, upload the signed copy and send. No approvals.',
@@ -92,6 +95,7 @@ function ensure_staff_roles(): void
         INDEX idx_role_transfer_status (status)
     )");
     $checked = true;
+    sync_office_head();
 }
 
 /* The role an account holds right now: '' when none, or when Temporary access has ended. */
@@ -145,6 +149,7 @@ function authorize_staff_action(string $action, array &$in, array $user): void
     if ($action === 'profile.save' && !empty($user['staffRole'])) {
         fail('Your name and position come from your employee record. Ask HR to update them there.', 403);
     }
+    if ($action === 'employee.save' && array_key_exists('title', $in)) office_head_position_guard($in, $level);
     if ($action === 'role.transfer.decide') {
         if ($level !== 'office_head') fail('Only the Office Head or the Super Admin can approve an HR Head transfer.', 403);
         return;
@@ -264,8 +269,8 @@ function act_role_set(array $in, array $user): array
     $account = role_account_for_employee($empId);
     $current = effective_staff_role($account['staff_role'], $account['staff_role_until']);
     // Each level manages only the levels below it.
-    if ($current === 'office_head' && $level !== 'super') fail('Only the Super Admin can change the Office Head’s role.', 403);
-    if ($role === 'office_head' && $level !== 'super') fail('Only the Super Admin can make someone Office Head.', 403, 'role');
+    if ($current === 'office_head') fail('The Office Head role comes with the ' . OFFICE_HEAD_POSITION . ' position. Change their position to change it.', 403);
+    if ($role === 'office_head') fail('The Office Head role comes with the ' . OFFICE_HEAD_POSITION . ' position. Give them that position instead.', 403, 'role');
     if ($level === 'hr_head') {
         if ($role === 'hr_head') fail('To make someone HR Head, use Transfer HR Head. You become an Admin.', 403, 'role');
         if ($current === 'hr_head') fail('Only the Office Head or the Super Admin can change the HR Head’s role.', 403);
@@ -279,8 +284,8 @@ function act_role_set(array $in, array $user): array
     // A role change for either person (or a new HR Head) makes a waiting HR Head transfer moot.
     q("UPDATE role_transfer_requests SET status = 'cancelled', decided_by = ?, decided_at = NOW()
         WHERE status = 'pending' AND (? OR from_user_id = ? OR to_user_id = ?)", [$user['id'], (int) ($role === 'hr_head'), $account['id'], $account['id']]);
-    if (in_array($role, ['office_head', 'hr_head'], true)) {
-        // Only one Office Head and one HR Head: the one before becomes an Admin.
+    if ($role === 'hr_head') {
+        // Only one HR Head: the one before becomes an Admin.
         foreach (q('SELECT id FROM users WHERE staff_role = ? AND id <> ?', [$role, $account['id']])->fetchAll(PDO::FETCH_COLUMN) as $previous) {
             q("UPDATE users SET staff_role = 'admin', staff_role_until = NULL WHERE id = ?", [$previous]);
             record_role_change((int) $previous, $role, 'admin', null, (int) $user['id']);
@@ -438,4 +443,48 @@ function decision_allowed(int $empId): bool
     if (is_document_role($user)) return false;
     $self = (int) ($user['selfEmployeeId'] ?? 0);
     return !$self || $self !== $empId;
+}
+
+/* Giving someone the CSS position makes them Office Head, so only the role managers may; taking it
+   away from the Office Head is the Super Admin's (the person ranked above them). */
+function office_head_position_guard(array $in, string $level): void
+{
+    $id = (int) ($in['id'] ?? 0);
+    $old = $id ? (string) q('SELECT title FROM employees WHERE id = ?', [$id])->fetchColumn() : '';
+    $new = trim((string) $in['title']);
+    if ($old === OFFICE_HEAD_POSITION && $new !== OFFICE_HEAD_POSITION) {
+        fail('This person is the ' . OFFICE_HEAD_POSITION . ', which makes them the Office Head. Only the Super Admin can move them to another position.', 403, 'title');
+    }
+    if ($new === OFFICE_HEAD_POSITION && $old !== OFFICE_HEAD_POSITION && !in_array($level, ['office_head', 'hr_head'], true)) {
+        fail('The ' . OFFICE_HEAD_POSITION . ' position makes the person Office Head. Only the Office Head, the HR Head or the Super Admin can give it.', 403, 'title');
+    }
+}
+
+/* Only one active employee may hold the CSS position (save_employee / act_employee_status). */
+function assert_office_head_position_free(string $title, ?int $empId): void
+{
+    if ($title !== OFFICE_HEAD_POSITION) return;
+    $other = q("SELECT CONCAT(first_name, ' ', last_name) FROM employees WHERE title = ? AND status = 'Active' AND id <> ? LIMIT 1", [$title, (int) $empId])->fetchColumn();
+    if ($other) {
+        fail($other . ' is already the ' . OFFICE_HEAD_POSITION . '. Only one person can hold this position: move or offboard them first.', 422, 'title');
+    }
+}
+
+/* The Office Head role follows the CSS position: whoever holds it (active, with a login) has the role;
+   anyone else who had it goes back to employee access. Runs once per request. */
+function sync_office_head(): void
+{
+    $holders = q("SELECT u.id, u.staff_role FROM users u JOIN employees e ON e.id = u.employee_id
+                  WHERE u.account_role = 'employee' AND e.status = 'Active' AND e.title = ?", [OFFICE_HEAD_POSITION])->fetchAll();
+    $keep = count($holders) === 1 ? $holders[0] : null; // never two Office Heads, even with old duplicate data
+    $keepId = $keep ? (int) $keep['id'] : 0;
+    foreach (q("SELECT id FROM users WHERE staff_role = 'office_head' AND id <> ?", [$keepId])->fetchAll(PDO::FETCH_COLUMN) as $old) {
+        q('UPDATE users SET staff_role = NULL, staff_role_until = NULL WHERE id = ?', [$old]);
+        record_role_change((int) $old, 'office_head', null, null, 0);
+    }
+    if ($keep && $keep['staff_role'] !== 'office_head') {
+        q("UPDATE users SET staff_role = 'office_head', staff_role_until = NULL WHERE id = ?", [$keepId]);
+        q("UPDATE role_transfer_requests SET status = 'cancelled', decided_at = NOW() WHERE status = 'pending' AND (from_user_id = ? OR to_user_id = ?)", [$keepId, $keepId]);
+        record_role_change($keepId, $keep['staff_role'], 'office_head', null, 0);
+    }
 }
