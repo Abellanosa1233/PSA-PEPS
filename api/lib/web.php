@@ -206,7 +206,7 @@ function web_table(array $headers, array $rows): void
     echo '</tbody></table></div>';
 }
 
-function paginate(array $rows, string $parameter = 'p', int $size = 9): array
+function paginate(array $rows, string $parameter = 'p', int $size = 10): array
 {
     $total = count($rows);
     $pages = max(1, (int) ceil($total / $size));

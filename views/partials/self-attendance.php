@@ -231,6 +231,7 @@ function hr_corrections_card(array $state): void
     if (!$pending) return;
     $people = array_column($state['employees'], null, 'id');
     card('Attendance corrections to review');
+    $correctionPage = paginate($pending, 'correctionPage', 10);
     web_table(['Employee', 'Date', 'Requested change', 'Reason', 'Actions'], array_map(function ($c) use ($people) {
         $person = $people[$c['empId']] ?? null;
         return [
@@ -244,6 +245,7 @@ function hr_corrections_card(array $state): void
                 action_button('correction.decide', 'Decline', ['id' => $c['id'], 'status' => 'rejected']);
             },
         ];
-    }, $pending));
+    }, $correctionPage['rows']));
+    pagination($correctionPage, 'attendance', array_diff_key($_GET, ['correctionPage' => true, 'page' => true]), 'corrections', 'correctionPage');
     echo '</section>';
 }

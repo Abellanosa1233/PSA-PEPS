@@ -5,7 +5,7 @@ declare(strict_types=1);
 function system_log_view(array $state): void
 {
     $filters = system_log_filters();
-    $size = 25;
+    $size = 15;
     $total = system_log_count($filters);
     $pages = max(1, (int) ceil($total / $size));
     $current = max(1, min($pages, (int) ($_GET['p'] ?? 1)));

@@ -99,6 +99,8 @@ function roles_access_card(): void
     $viewer = current_user();
     $rows = staff_role_holders();
     if (!$viewer || staff_level($viewer) !== 'super') $rows = array_values(array_filter($rows, function ($r) { return $r['role'] !== 'super'; }));
+    $rolePage = paginate($rows, 'rolesPage', 10);
+    $rows = $rolePage['rows'];
     echo '<div class="table-wrap"><table class="data"><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Until</th></tr></thead><tbody>';
     foreach ($rows as $r) {
         $name = $r['empId'] ? '<a href="' . h(page_url('employees', ['id' => $r['empId']])) . '">' . h($r['name']) . '</a>' : h($r['name']) . ' <span class="muted">(@' . h($r['username']) . ')</span>';
@@ -106,6 +108,7 @@ function roles_access_card(): void
             . ($r['until'] ? h((new DateTimeImmutable($r['until']))->format('M j, Y')) : '<span class="muted">—</span>') . '</td></tr>';
     }
     echo '</tbody></table></div>';
+    pagination($rolePage, 'preferences', array_diff_key($_GET, ['rolesPage' => true, 'page' => true]), 'people', 'rolesPage');
     echo '<p class="settings-card-description">Every approval, decline, edit and role change is recorded in the '
         . '<a href="' . h(page_url('system-log', ['category' => 'Roles'])) . '">System log</a>.</p>';
     echo '</section>';

@@ -13,7 +13,7 @@ if ($search !== '') {
     }));
 }
 $unread = message_unread_count($meId);
-$list = paginate($threads, 'p', 15);
+$list = paginate($threads, 'p', 10);
 $to = (int) ($_GET['to'] ?? 0); // "Message" links elsewhere can preselect the recipient
 ?>
 <div class="employee-dashboard" id="messages-dashboard" data-msg-sig="<?= h(message_live_state($meId)['sig']) ?>">
