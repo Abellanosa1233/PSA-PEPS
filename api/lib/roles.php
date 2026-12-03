@@ -460,3 +460,37 @@ function sync_office_head(): void
         record_role_change($keepId, $keep['staff_role'], 'office_head', null, 0);
     }
 }
+/* Each employee's system access for the employee list: employee id => role ('' = employee only),
+   or 'nologin' when they have no sign-in yet. Ended Temporary access counts as employee only. */
+function employee_role_map(): array
+{
+    static $map = null;
+    if ($map !== null) return $map;
+    ensure_staff_roles();
+    $map = [];
+    foreach (q("SELECT employee_id, staff_role, staff_role_until FROM users WHERE account_role = 'employee' AND employee_id IS NOT NULL")->fetchAll() as $r) {
+        $map[(int) $r['employee_id']] = effective_staff_role($r['staff_role'], $r['staff_role_until']);
+    }
+    return $map;
+}
+
+function employee_role_of(int $empId): string
+{
+    return employee_role_map()[$empId] ?? 'nologin';
+}
+
+/* The Role filter on the employee list. */
+const EMPLOYEE_ROLE_FILTERS = [
+    '' => 'All roles', 'hr' => 'Anyone with HR access', 'office_head' => 'Office Head', 'hr_head' => 'HR Head',
+    'admin' => 'Admin / HR', 'secretary' => 'Secretary', 'temporary' => 'Temporary access',
+    'employee' => 'Employee only', 'nologin' => 'No login yet',
+];
+
+function employee_role_matches(int $empId, string $filter): bool
+{
+    if ($filter === '' || !isset(EMPLOYEE_ROLE_FILTERS[$filter])) return true;
+    $role = employee_role_of($empId);
+    if ($filter === 'hr') return in_array($role, STAFF_ROLES, true);
+    if ($filter === 'employee') return $role === '';
+    return $role === $filter;
+}

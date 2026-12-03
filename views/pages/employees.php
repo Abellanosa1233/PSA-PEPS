@@ -129,7 +129,7 @@ function employees_view(array $state): void
             'profile' => page_url('employees', ['id' => $person['id']]),
         ];
     }, $state['employees']));
-    $filters = array_intersect_key($_GET, array_flip(['q', 'department', 'status', 'type', 'todayStatus']));
+    $filters = array_intersect_key($_GET, array_flip(['q', 'department', 'status', 'type', 'todayStatus', 'role']));
     $pagination = paginate($list, 'p', 10);
     $accounts = (array) ($state['accounts'] ?? []);
     $attendanceOptions = ['present' => 'Present today', 'office' => 'In office', 'remote' => 'Remote', 'special_order' => 'On Special Order', 'travel_order' => 'On Travel Order', 'away' => 'Away', 'leave' => 'On leave', 'none' => 'No record', 'offboarded' => 'Offboarded'];
@@ -166,6 +166,7 @@ function employees_view(array $state): void
                 ['type', 'Employment type', ['' => 'All types'] + options(array_merge(EMPLOYEE_TYPES, EMP_TYPES)), ''],
                 ['status', 'Employment status', ['' => 'Everyone'] + options(['Active', 'Offboarded']), 'Active'],
                 ['todayStatus', 'Today’s attendance', ['' => 'Any status today'] + $attendanceOptions, ''],
+                ['role', 'System role', EMPLOYEE_ROLE_FILTERS, ''],
             ] as [$name, $label, $items, $default]): ?>
                 <select class="input" name="<?= h($name) ?>" aria-label="<?= h($label) ?>">
                     <?php foreach ($items as $value => $text): ?>
@@ -179,9 +180,9 @@ function employees_view(array $state): void
         <div id="employee-results">
         <div class="table-wrap">
             <table class="data">
-                <thead><tr><th>Name</th><th>Job title</th><th>Department</th><th>Type</th><th>Start date</th><th>Today</th><th class="num">Actions</th></tr></thead>
+                <thead><tr><th>Name</th><th>Job title</th><th>Department</th><th>Type</th><th>Role</th><th>Start date</th><th>Today</th><th class="num">Actions</th></tr></thead>
                 <tbody>
-                    <?php if (!$list): ?><tr><td colspan="7"><div class="empty"><strong>No one matches these filters</strong><?php link_to('employees', 'Clear filters', [], 'btn sm'); ?></div></td></tr><?php endif; ?>
+                    <?php if (!$list): ?><tr><td colspan="8"><div class="empty"><strong>No one matches these filters</strong><?php link_to('employees', 'Clear filters', [], 'btn sm'); ?></div></td></tr><?php endif; ?>
                     <?php foreach ($pagination['rows'] as $person):
                         $name = employee_name($person);
                         $profile = page_url('employees', ['id' => $person['id']]);
@@ -191,6 +192,7 @@ function employees_view(array $state): void
                             <td><?= h($person['title']) ?></td>
                             <td><?= h($person['department']) ?></td>
                             <td><?= h($person['type']) ?></td>
+                            <td class="employee-role"><?php $role = employee_role_of((int) $person['id']); echo $role === 'nologin' ? '<span class="muted">No login</span>' : staff_role_badge($role); ?></td>
                             <td class="tabular"><?= h((new DateTimeImmutable($person['startDate']))->format('M j, Y')) ?></td>
                             <td><?php status_badge($todayStatuses[$person['id']] ?? 'none'); ?></td>
                             <td class="actions"><a class="sq" href="<?= h(page_url('employees', ['edit' => $person['id']] + array_intersect_key($_GET, ['p' => true]) + $filters)) ?>" data-edit-employee="<?= html_json($person + ['loginUsername' => $accounts[$person['id']]['username'] ?? '']) ?>" aria-label="<?= h("Edit $name") ?>" title="<?= h("Edit $name") ?>"><?= icon('edit', 14) ?></a></td>

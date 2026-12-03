@@ -370,11 +370,13 @@ function employee_list(array $state, ?array $todayStatuses = null): array
     $status = (string) ($_GET['status'] ?? 'Active');
     $type = (string) ($_GET['type'] ?? '');
     $todayStatus = (string) ($_GET['todayStatus'] ?? '');
+    $role = (string) ($_GET['role'] ?? '');
     if ($todayStatus !== '' && $todayStatuses === null) $todayStatuses = employee_today_statuses($state);
-    return array_values(array_filter($state['employees'], function ($e) use ($search, $department, $status, $type, $todayStatus, $todayStatuses) { return ($search === '' || mb_stripos(employee_name($e) . ' ' . $e['email'] . ' ' . $e['title'], $search) !== false)
+    return array_values(array_filter($state['employees'], function ($e) use ($search, $department, $status, $type, $todayStatus, $todayStatuses, $role) { return ($search === '' || mb_stripos(employee_name($e) . ' ' . $e['email'] . ' ' . $e['title'], $search) !== false)
         && ($department === '' || $e['department'] === $department)
         && ($status === '' || $e['status'] === $status)
         && ($type === '' || $e['type'] === $type)
+        && employee_role_matches((int) $e['id'], $role)
         && ($todayStatus === '' || ($todayStatus === 'present'
             ? in_array($todayStatuses[$e['id']] ?? 'none', ['office', 'remote', 'special_order', 'travel_order'], true)
             : ($todayStatuses[$e['id']] ?? 'none') === $todayStatus)); }
