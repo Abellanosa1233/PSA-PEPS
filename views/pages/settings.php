@@ -113,29 +113,7 @@ function settings_view(array $state): void
             <?php end_form('Add admin'); ?>
         </details>
         <?php endif; ?>
-        <details data-form-dialog="form"<?= !empty($state['user']['mustChangePassword']) ? ' data-auto-open' : '' ?>>
-            <summary class="btn">Change password</summary>
-            <?php post_form('password.change'); ?>
-            <?php foreach ([
-                ['currentPassword', 'Current password', 'current-password'],
-                ['newPassword', 'New password', 'new-password'],
-                ['confirmPassword', 'Confirm new password', 'new-password'],
-            ] as [$name, $label, $autocomplete]): ?>
-                <div class="field full">
-                    <label for="account-<?= h($name) ?>"><?= h($label) ?></label>
-                    <div class="account-password-input">
-                        <input class="input" id="account-<?= h($name) ?>" name="<?= h($name) ?>" type="password"
-                            autocomplete="<?= h($autocomplete) ?>" required<?= $name === 'newPassword' ? ' minlength="8"' : '' ?>>
-                        <button class="account-password-toggle" type="button" data-password-toggle hidden>
-                            <span data-password-eye><?= icon('eye', 18) ?></span>
-                            <span data-password-eye-off hidden><?= icon('eyeOff', 18) ?></span>
-                        </button>
-                    </div>
-                    <?php if ($name === 'newPassword'): ?><small class="hint">Use at least 8 characters.</small><?php endif; ?>
-                </div>
-            <?php endforeach; ?>
-            <?php end_form('Change password'); ?>
-        </details>
+        <?php account_password_dialog(!empty($state['user']['mustChangePassword'])); ?>
     </div>
     </section>
     <?php

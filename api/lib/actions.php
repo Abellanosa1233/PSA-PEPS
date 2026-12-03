@@ -929,9 +929,14 @@ function account_password_hashes(array $in, int $userId, bool $requireConfirmati
     if ($requireConfirmation && ($in['confirmPassword'] ?? '') !== $new) {
         fail('The new passwords must match.', 422, 'confirmPassword');
     }
+    return [verified_account_password_hash($current, $userId), password_hash($new, PASSWORD_DEFAULT)];
+}
+
+function verified_account_password_hash(string $current, int $userId): string
+{
     $oldHash = q('SELECT password_hash FROM users WHERE id = ?', [$userId])->fetchColumn();
     if (!$oldHash || !password_verify($current, $oldHash)) fail('Your current password is not correct.', 422, 'currentPassword');
-    return [$oldHash, password_hash($new, PASSWORD_DEFAULT)];
+    return $oldHash;
 }
 
 require_once __DIR__ . '/dtr.php';

@@ -105,6 +105,7 @@ function action_success_message(string $action, array $input): string
         'correction.cancel' => 'Correction request cancelled.',
         'correction.decide' => ($input['status'] ?? '') === 'approved' ? 'Correction approved and attendance updated.' : 'Correction declined.',
         'profile.personal.save' => 'Personal details saved.',
+        'profile.email.save' => 'Work email updated.',
         'profile.emergency.save' => 'Emergency contact saved.',
         'document.upload' => 'Document shared.',
         'document.delete' => 'Document removed.',

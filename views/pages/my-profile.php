@@ -18,5 +18,6 @@ $me = $people[$meId];
     <?php self_documents_card($state, $meId); ?>
     <?php self_emergency_card($me, true); ?>
 </div>
+<?php self_account_card($me, $state['user']); ?>
 <?php self_protected_card(); ?>
 </div>

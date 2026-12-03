@@ -26,6 +26,7 @@ function action_handler(string $action): string
         'announcement.save' => 'act_announcement_save', 'announcement.delete' => 'act_announcement_delete',
         'correction.create' => 'act_correction_create', 'correction.cancel' => 'act_correction_cancel', 'correction.decide' => 'act_correction_decide',
         'profile.personal.save' => 'act_profile_personal_save', 'profile.emergency.save' => 'act_profile_emergency_save',
+        'profile.email.save' => 'act_profile_email_save',
         'document.delete' => 'act_document_delete', 'document.acknowledge' => 'act_document_acknowledge',
     ];
     if (!isset($writeActions[$action])) fail('Unknown action.', 404);
@@ -44,6 +45,7 @@ function authorize_action(string $action, array &$in, array $user): void
     $me = (int) $user['employeeId'];
     switch ($action) {
         case 'password.change':
+        case 'profile.email.save':
         case 'profile.photo':
         case 'profile.photo.remove':
             return;

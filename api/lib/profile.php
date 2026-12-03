@@ -11,15 +11,43 @@ function act_profile_personal_save(array $in): array
 {
     ensure_profile_details();
     $emp = employee_exists(int_in($in, 'empId'));
+    foreach (['preferredName', 'personalEmail', 'phone', 'homeAddress'] as $field) {
+        if (!is_string($in[$field] ?? '')) fail('Enter a text value for this field.', 422, $field);
+    }
     $email = strtolower(str_in($in, 'personalEmail', 160, false, 'Personal email'));
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid personal email, like name@gmail.com, or leave it blank.', 422, 'personalEmail');
     q('UPDATE employees SET preferred_name = ?, personal_email = ?, phone = ?, home_address = ? WHERE id = ?', [
         str_in($in, 'preferredName', 80, false, 'Preferred name') ?: null,
         $email ?: null,
-        ph_phone(str_in($in, 'phone', 40, false, 'Phone number')),
+        ph_phone(str_in($in, 'phone', 40, false, 'Phone number'), 'phone'),
         str_in($in, 'homeAddress', 255, false, 'Home address') ?: null,
         $emp['id'],
     ]);
+    return [];
+}
+
+function act_profile_email_save(array $in, array $user): array
+{
+    if (($user['accountRole'] ?? null) !== 'employee' || empty($user['employeeId'])) fail('This action is for employee accounts.', 403);
+    if (!is_string($in['workEmail'] ?? null)) fail('Enter a valid work email address.', 422, 'workEmail');
+    $email = strtolower(str_in($in, 'workEmail', 160, true, 'Work email'));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid work email address.', 422, 'workEmail');
+    $password = $in['currentPassword'] ?? '';
+    if (!is_string($password) || $password === '') fail('Enter your current password.', 422, 'currentPassword');
+    $oldHash = verified_account_password_hash($password, $user['id']);
+    $employee = employee_exists($user['employeeId']);
+    if ($email === $employee['email']) return [];
+
+    try {
+        $updated = q("UPDATE employees e JOIN users u ON u.employee_id=e.id
+                      SET e.email=? WHERE u.id=? AND e.id=? AND u.account_role='employee'
+                          AND e.status='Active' AND BINARY u.password_hash=BINARY ?",
+            [$email, $user['id'], $user['employeeId'], $oldHash]);
+    } catch (PDOException $e) {
+        if ((int) ($e->errorInfo[1] ?? 0) !== 1062) throw $e;
+        fail('That work email address is already in use.', 422, 'workEmail');
+    }
+    if (!$updated->rowCount()) fail('Your account details changed. Check your current password and try again.', 422, 'currentPassword');
     return [];
 }
 

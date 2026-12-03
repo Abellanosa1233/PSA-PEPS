@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-/* My profile sections. Work details come from HR's record (read-only here); personal details and
-   the emergency contact are the employee's own to keep up to date; documents are shared by HR. */
+/* My profile sections. Employees maintain their contact and sign-in details; HR maintains
+   employment records and shares documents. */
 
 function self_employee_code(int $id): string
 {
@@ -78,6 +78,59 @@ function self_emergency_card(array $me, bool $editable): void
         echo '</details>';
     }
     echo '</div></section>';
+}
+
+function account_password_dialog(bool $open = false): void
+{
+    ?>
+    <details data-form-dialog="form"<?= $open ? ' data-auto-open' : '' ?>>
+        <summary class="btn">Change password</summary>
+        <?php post_form('password.change'); ?>
+        <?php foreach ([
+            ['currentPassword', 'Current password', 'current-password'],
+            ['newPassword', 'New password', 'new-password'],
+            ['confirmPassword', 'Confirm new password', 'new-password'],
+        ] as [$name, $label, $autocomplete]): ?>
+            <div class="field full">
+                <label for="account-<?= h($name) ?>"><?= h($label) ?></label>
+                <div class="account-password-input">
+                    <input class="input" id="account-<?= h($name) ?>" name="<?= h($name) ?>" type="password"
+                        autocomplete="<?= h($autocomplete) ?>" required<?= $name === 'newPassword' ? ' minlength="8"' : '' ?>>
+                    <button class="account-password-toggle" type="button" data-password-toggle hidden>
+                        <span data-password-eye><?= icon('eye', 18) ?></span>
+                        <span data-password-eye-off hidden><?= icon('eyeOff', 18) ?></span>
+                    </button>
+                </div>
+                <?php if ($name === 'newPassword'): ?><small class="hint">Use at least 8 characters.</small><?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+        <?php end_form('Change password'); ?>
+    </details>
+    <?php
+}
+
+function self_account_card(array $me, array $user): void
+{
+    ?>
+    <section class="card">
+        <div class="card-head"><h3>Account</h3></div>
+        <div class="card-body">
+            <dl class="self-rows">
+                <dt>Sign-in username</dt><dd><?= h($user['username']) ?></dd>
+            </dl>
+            <div class="actions">
+                <details class="form-disclosure" data-form-dialog="form">
+                    <summary class="btn">Change work email</summary>
+                    <?php post_form('profile.email.save'); ?>
+                    <?php field('workEmail', 'Work email', $me['email'], 'email', true, '', ['maxlength' => '160', 'autocomplete' => 'email']); ?>
+                    <?php field('currentPassword', 'Current password', '', 'password', true, '', ['autocomplete' => 'current-password']); ?>
+                    <?php end_form('Save work email'); ?>
+                </details>
+                <?php account_password_dialog(); ?>
+            </div>
+        </div>
+    </section>
+    <?php
 }
 
 /* Documents HR shared with this employee (or everyone), with View and Acknowledge. */

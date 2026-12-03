@@ -83,20 +83,19 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
     };
   }
 
-  function emergencyContactValidation(form) {
+  function contactValidation(form, emergency) {
     const fields = Array.from(form.querySelectorAll('.field input'));
-    const phone = form.elements.namedItem('emergencyPhone');
     const phonePattern = /^(?:(?:\+?63|0)?9[0-9]{9}|(?:\+?63|0)[2-8][0-9]{8})$/;
 
     function validate(field) {
       const value = field.value.trim();
       const label = field.labels[0].textContent.trim();
       let message = '';
-      if (!value && fields.some((input) => input.value.trim())) {
+      if (emergency && !value && fields.some((input) => input.value.trim())) {
         message = `Enter the ${label.toLowerCase()}.`;
       } else if (field.maxLength > 0 && Array.from(value).length > field.maxLength) {
         message = `${label} must be ${field.maxLength} characters or fewer.`;
-      } else if (field === phone && value && !phonePattern.test(value.replace(/[\s().-]/g, ''))) {
+      } else if (field.type === 'tel' && value && !phonePattern.test(value.replace(/[\s().-]/g, ''))) {
         message = 'Enter a Philippine number, like 0917 123 4567 or (02) 8123 4567.';
       }
       return showFieldError(field, message);
@@ -269,13 +268,16 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
     form.append(header, body, footer);
     let validate;
     if (action === 'event.save') validate = eventValidation(form);
-    if (action === 'profile.emergency.save') validate = emergencyContactValidation(form);
+    if (['profile.personal.save', 'profile.emergency.save'].includes(action)) {
+      validate = contactValidation(form, action === 'profile.emergency.save');
+    }
     if (['profile.save', 'password.change', 'admin.create'].includes(action)) validate = accountValidation(form);
     form.addEventListener('submit', (submitEvent) => {
       submitEvent.preventDefault();
       if (validate && !validate()) return;
       finishDialog(() => {
-        if (['admin.create', 'password.change', 'coe.request'].includes(action)) {
+        if (['admin.create', 'password.change', 'coe.request', 'profile.personal.save',
+          'profile.emergency.save', 'profile.email.save'].includes(action)) {
           window.dispatchEvent(new Event('page-loading'));
         }
         form.submit();
