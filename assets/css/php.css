@@ -3646,3 +3646,7 @@ html.sidebar-collapsed .workspace-toggle button span { display: none; }
 /* Attendance register: on leave or on an SO/TO instead of clock times (as on the DTR) */
 .attendance-away { text-align: center; }
 .attendance-away-label { display: inline-block; padding: 4px 14px; border: 1px dashed var(--line); border-radius: 999px; background: var(--surface-2); color: var(--fg-2); font-weight: 600; letter-spacing: .02em; }
+
+/* A closed <dialog> stays hidden: ".modal { display: flex }" (app.css) would otherwise show it on the
+   page, as happened with the Time off "Employee details" dialog. */
+dialog.modal:not([open]) { display: none; }
