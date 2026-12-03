@@ -353,7 +353,7 @@ function act_coe_request(array $in): array
 
 function act_coe_update(array $in, array $user): array
 {
-    if (!can_manage_coe_requests($user)) fail('Only HR or focal persons can correct COE requests.', 403);
+    if (!is_admin($user)) fail('Only administrators can correct COE requests.', 403);
     $id = int_in($in, 'requestId');
     $request = q("SELECT emp_id FROM employee_requests WHERE id = ? AND request_type = 'coe'", [$id])->fetch();
     if (!$request) fail('That COE request no longer exists.', 404);

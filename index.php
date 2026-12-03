@@ -90,7 +90,8 @@ function quiet_signed_in_user_id(): int
     session_write_close();
     if (!$ok) return 0;
     $account = q('SELECT u.account_role, e.status FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.id = ?', [$uid])->fetch();
-    return $account && ($account['account_role'] !== 'employee' || $account['status'] === 'Active') ? $uid : 0;
+    return $account && ($account['account_role'] === 'admin'
+        || ($account['account_role'] === 'employee' && $account['status'] === 'Active')) ? $uid : 0;
 }
 if (!$entry && $route === 'coe-scan') {
     require __DIR__ . '/api/coe-scan-web.php';
@@ -171,7 +172,6 @@ try {
         // Employee accounts only see their own pages (and their team, if they supervise anyone).
         $pages['supervisor'] = 'Supervisor workspace';
         $allowedPages = array_merge(['overview', 'preferences', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file'], $employeeOnlyPages);
-        if (can_manage_coe_requests($user)) $allowedPages = array_merge($allowedPages, ['coe-requests', 'coe-certificate']);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
             if (!$isPost) {
@@ -300,7 +300,7 @@ try {
         header('Location: ' . page_url($destination, $query), true, 303);
         exit;
     }
-    if ($method === 'GET' && $page === 'coe-requests' && $user && can_manage_coe_requests($user)
+    if ($method === 'GET' && $page === 'coe-requests' && $user && is_admin($user)
         && ($_SERVER['HTTP_X_HORIZON_VIEW'] ?? '') === 'coe-search') {
         $coeSearchFragment = true;
         $state = ['user' => $user];
@@ -426,7 +426,7 @@ if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'm
     echo $file['bytes'];
     exit;
 }
-if ($user && $state && $page === 'coe-certificate' && can_manage_coe_requests($user)) {
+if ($user && $state && $page === 'coe-certificate' && is_admin($user)) {
     $certificate = coe_requests_for_staff($user, (int) ($_GET['id'] ?? 0))[0] ?? null;
     $chiefSpecialists = $certificate ? current_chief_statistical_specialists() : [];
     require __DIR__ . '/views/pages/coe-certificate.php';

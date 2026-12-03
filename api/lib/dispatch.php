@@ -115,10 +115,6 @@ function authorize_action(string $action, array &$in, array $user): void
         case 'employee.request.decide':
             $in['reviewerId'] = $me; // act_employee_request_decide checks the reviewer is the direct supervisor
             return;
-        case 'coe.update':
-        case 'coe.send':
-            if (!empty($user['canViewCoeRequests'])) return;
-            break;
     }
     fail('Your account doesn’t have access to that. Ask your HR administrator.', 403);
 }
@@ -162,7 +158,7 @@ function account_action(string $action, array $in): array
                 usleep(400000);
                 fail('The username or password is incorrect.', 401);
             }
-            if ($u['account_role'] === 'employee' && $u['employee_status'] !== 'Active') {
+            if ($u['account_role'] !== 'admin' && ($u['account_role'] !== 'employee' || $u['employee_status'] !== 'Active')) {
                 fail('This account is no longer active. Contact your HR administrator.', 403);
             }
             sign_in_account((int) $u['id']);

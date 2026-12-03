@@ -61,7 +61,7 @@ function act_document_upload(array $in, array $user, ?array $file): array
 
 function act_coe_send(array $in, array $user, ?array $file): array
 {
-    if (!can_manage_coe_requests($user)) fail('Only HR or focal persons can send COE copies.', 403);
+    if (!is_admin($user)) fail('Only administrators can send COE copies.', 403);
     $revision = str_in($in, 'draftRevision', 32, false);
     if ($revision === '' && (!$file || $file['type'] !== 'application/pdf')) {
         fail('Choose the finished certificate as a PDF.', 422, 'certificatePdf');

@@ -49,7 +49,7 @@ function build_state(array $user): array
             'groupId' => $r['so_group_id'] === null ? null : (int) $r['so_group_id'],
             'accommodation' => $r['so_accommodation'] ?: 'LIVE-OUT', 'travelTime' => $r['so_travel_time'] ?: 'INCLUSIVE',
         ];
-    }, q('SELECT r.id, r.emp_id, r.request_type, r.purpose, r.destination, r.start_date, r.end_date, r.details, r.status,
+    }, q('SELECT r.id, r.emp_id, r.request_type, r.purpose, r.destination, r.start_date, r.end_date, r.details, r.status, r.coe_document_id,
                  r.decision_role, r.decided_at, r.created_at, r.so_number, r.so_title, r.so_office, r.so_body, r.so_meta, r.signatory_name, r.signatory_title,
                  r.generated_at, r.signed_at, r.signed_file IS NOT NULL AS has_signed_file, r.emailed_at, r.email_error, r.calendar_added,
                  r.so_group_id, r.so_accommodation, r.so_travel_time,
@@ -134,7 +134,7 @@ function current_chief_statistical_specialists(): array
 
 function coe_requests_for_staff(array $user, ?int $id = null): array
 {
-    if (!can_manage_coe_requests($user)) fail('You do not have access to the COE requests dashboard.', 403);
+    if (!is_admin($user)) fail('You do not have access to the COE requests dashboard.', 403);
     ensure_employee_requests_table();
     ensure_profile_details();
     $filter = $id === null ? '' : ' AND r.id = ?';

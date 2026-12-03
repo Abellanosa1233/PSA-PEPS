@@ -53,18 +53,14 @@ function coe_scan_pair(int $id, int $userId, string $sessionHash): array
 function coe_scan_pairing(string $token): array
 {
     if (!preg_match('/^[a-f0-9]{48}$/D', $token)) fail('This scan link is invalid.', 404);
-    $pair = q("SELECT s.request_id, s.user_id, u.account_role, u.username, u.password_hash,
-                      staff.status, staff.emp_type,
+    $pair = q("SELECT s.request_id, u.username, u.password_hash,
                       CONCAT(e.first_name, ' ', e.last_name) AS employee_name
                FROM coe_scans s JOIN users u ON u.id=s.user_id AND BINARY u.session_token_hash=BINARY s.session_hash
-               LEFT JOIN employees staff ON staff.id=u.employee_id
                JOIN employee_requests r ON r.id=s.request_id
                JOIN employees e ON e.id=r.emp_id
-               WHERE s.token_hash=? AND s.expires_at > UTC_TIMESTAMP()
+               WHERE s.token_hash=? AND s.expires_at > UTC_TIMESTAMP() AND u.account_role='admin'
                      AND u.session_expires_at > UTC_TIMESTAMP(6)", [hash('sha256', $token)])->fetch();
-    if (!$pair || ($pair['account_role'] !== 'admin'
-        && ($pair['account_role'] !== 'employee' || $pair['status'] !== 'Active'
-            || !is_coe_focal_employment_type($pair['emp_type'])))) {
+    if (!$pair) {
         fail('This scan link is no longer available. Generate a new QR code on the desktop.', 410);
     }
     return $pair;

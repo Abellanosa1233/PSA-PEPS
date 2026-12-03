@@ -275,9 +275,9 @@ function current_user(): ?array
     ensure_attendance_corrections();
     ensure_profile_details();
     $u = q('SELECT u.id, u.username, u.display_name, u.role_title, u.profile_image_updated_at, u.account_role, u.employee_id,
-                   u.must_change_password, e.first_name, e.last_name, e.title, e.emp_type, e.status AS employee_status
+                   u.must_change_password, e.first_name, e.last_name, e.title, e.status AS employee_status
             FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.id = ?', [$_SESSION['uid']])->fetch();
-    if (!$u) return null;
+    if (!$u || !in_array($u['account_role'], ['admin', 'employee'], true)) return null;
     $isEmployee = $u['account_role'] === 'employee';
     // Employee logins stop working as soon as the employee is offboarded or deleted.
     if ($isEmployee && (!$u['employee_id'] || $u['employee_status'] !== 'Active')) return null;
@@ -287,9 +287,8 @@ function current_user(): ?array
         // Employees always see their name and title as HR keeps them in the employee record.
         'name' => $isEmployee ? $u['first_name'] . ' ' . $u['last_name'] : $u['display_name'],
         'role' => $isEmployee ? $u['title'] : $u['role_title'],
-        'accountRole' => $isEmployee ? 'employee' : 'admin',
+        'accountRole' => $u['account_role'],
         'employeeId' => $employeeId,
-        'canViewCoeRequests' => $isEmployee && is_coe_focal_employment_type($u['emp_type']),
         'hasTeam' => $isEmployee && (int) q("SELECT COUNT(*) FROM employees WHERE manager_id = ? AND status = 'Active'", [$employeeId])->fetchColumn() > 0,
         'mustChangePassword' => (bool) $u['must_change_password'],
         'avatarUrl' => $u['profile_image_updated_at']
@@ -411,19 +410,9 @@ function days_label($days): string
     return $n . ($d == 1 ? ' day' : ' days');
 }
 
-function is_coe_focal_employment_type(?string $type): bool
-{
-    return in_array(strtolower(trim($type ?? '')), ['regular', 'co-term', 'co-terms'], true);
-}
-
-function can_manage_coe_requests(array $user): bool
-{
-    return ($user['accountRole'] ?? '') === 'admin' || !empty($user['canViewCoeRequests']);
-}
-
 function is_admin(array $user): bool
 {
-    return ($user['accountRole'] ?? 'admin') === 'admin';
+    return ($user['accountRole'] ?? null) === 'admin';
 }
 
 /* Adds employee-account columns to databases created before employee logins existed. */

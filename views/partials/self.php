@@ -238,8 +238,7 @@ function self_orders_section(array $state, int $id): void
             $request['start'] . ($request['end'] ? ' – ' . $request['end'] : ''),
             function () use ($request, $hasCopy) {
                 if ($request['type'] === 'coe') {
-                    if ($hasCopy) echo '<span class="badge ok">Soft copy available</span>';
-                    else status_badge('submitted');
+                    status_badge($hasCopy ? 'approved' : 'submitted');
                     return;
                 }
                 status_badge($request['status']);

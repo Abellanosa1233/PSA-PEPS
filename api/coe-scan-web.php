@@ -27,13 +27,7 @@ try {
         if ($operation === 'status') {
             $userId = quiet_signed_in_user_id();
             if (!$userId) fail('Sign in again to check the attachment.', 401);
-            $staff = q('SELECT u.account_role, e.status, e.emp_type
-                        FROM users u LEFT JOIN employees e ON e.id=u.employee_id WHERE u.id=?', [$userId])->fetch();
-            if (!$staff || !can_manage_coe_requests([
-                'accountRole' => $staff['account_role'],
-                'canViewCoeRequests' => $staff['account_role'] === 'employee'
-                    && $staff['status'] === 'Active' && is_coe_focal_employment_type($staff['emp_type']),
-            ])) {
+            if (q('SELECT account_role FROM users WHERE id=?', [$userId])->fetchColumn() !== 'admin') {
                 fail('You do not have access to COE attachments.', 403);
             }
         } else {
@@ -41,7 +35,7 @@ try {
             $sessionHash = account_session_hash();
             session_write_close();
             if (!$user) fail('Sign in again to manage the attachment.', 401);
-            if (!can_manage_coe_requests($user)) {
+            if (!is_admin($user)) {
                 fail('You do not have access to COE attachments.', 403);
             }
         }

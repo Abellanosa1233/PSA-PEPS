@@ -11,9 +11,6 @@ $mine = array_values(array_filter($state['employeeRequests'], function ($r) use 
     <div><h1>Certificate of Employment</h1><p>Request a COE. HR prepares it, and you can open the soft copy here once it’s sent.</p></div>
     <?php if ($employee): ?>
     <div class="actions">
-        <?php if (!empty($user['canViewCoeRequests'])): // Regular / Co-Term staff prepare everyone's COEs ?>
-            <a class="btn" href="<?= h(page_url('coe-requests')) ?>">Manage COE requests</a>
-        <?php endif; ?>
         <details class="form-disclosure coe-request" data-form-dialog="form"><summary class="btn primary">Request Certificate of Employment</summary>
             <?php
             post_form('coe.request', ['empId' => $me]);
@@ -39,12 +36,11 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Status', 'Actions
         $request['destination'],
         $request['start'] . ($request['end'] ? ' – ' . $request['end'] : ''),
         function () use ($hasCopy) {
-            if ($hasCopy) echo '<span class="badge ok">Soft copy available</span>';
-            else status_badge('submitted');
+            status_badge($hasCopy ? 'approved' : 'submitted');
         },
         function () use ($request, $me, $document, $hasCopy) {
             if ($hasCopy) {
-                echo '<a class="btn sm" href="' . h(page_url('document', ['id' => $document['id']])) . '" target="_blank" rel="noopener">View COE</a>';
+                echo '<a class="btn sm" href="' . h(page_url('document', ['id' => $document['id']])) . '" target="_blank" rel="noopener">View signed PDF</a>';
             } elseif (empty($request['coeDocumentId'])) {
                 confirm_action('employee.request.cancel', 'Cancel', 'Cancel this request?', ['id' => $request['id'], 'empId' => $me]);
             }
