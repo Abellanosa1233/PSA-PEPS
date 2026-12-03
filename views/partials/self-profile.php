@@ -200,7 +200,7 @@ function self_protected_card(): void
     echo '<section class="card"><div class="card-head"><h3>Your information, protected</h3></div><div class="card-body">'
         . '<p class="muted">Personal information is visible only to you and authorized HR team members.</p>'
         . '<p class="self-protect-q"><strong>Need to change your work details?</strong><br><span class="muted">Contact HR to update your job title or employment details.</span></p>'
-        . '<a class="link-btn" href="' . h(page_url('help')) . '">Contact HR ' . icon('arrowRight', 14) . '</a></div></section>';
+        . '<a class="link-btn" href="' . h(page_url('contact-hr', ['topic' => 'work_details'])) . '">Contact HR ' . icon('arrowRight', 14) . '</a></div></section>';
 }
 
 /* HR: documents shared with one employee, plus the upload form. Shown on the employee's profile. */

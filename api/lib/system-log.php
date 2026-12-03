@@ -16,7 +16,7 @@ const SYSTEM_LOG_SKIP = ['theme', 'workspace.switch', 'workspace.view', 'leave.p
 
 const SYSTEM_LOG_CATEGORIES = [
     'Leave', 'Special Orders', 'COE', 'Attendance', 'Employees', 'Accounts', 'Roles',
-    'Recruitment', 'Calendar', 'Documents', 'Settings', 'Sign-in',
+    'Recruitment', 'Calendar', 'Documents', 'HR requests', 'Settings', 'Sign-in',
 ];
 
 function ensure_system_log(): void
@@ -154,6 +154,9 @@ function system_log_snapshot(string $action, array $in): array
                 return ['transfer' => pending_role_transfer()];
             case 'role.office.handover':
                 return ['employee' => system_log_employee((int) ($in['empId'] ?? 0))];
+            case 'hrrequest.reply': case 'hrrequest.close': case 'hrrequest.reopen': case 'hrrequest.accept': case 'hrrequest.transfer':
+                $r = $id ? q('SELECT id, emp_id, subject, status FROM hr_requests WHERE id = ?', [$id])->fetch() : null;
+                return ['hrRequest' => $r ?: null];
         }
     } catch (Throwable $e) {
         error_log('[system-log] snapshot ' . $action . ': ' . $e->getMessage());
@@ -312,6 +315,17 @@ function system_log_describe(string $action, array $in, array $user, array $resu
         case 'settings.save': return ['Settings', 'Changed the organization settings (name, leave allowances or office hours)', null];
         case 'vehicle.add': return ['Settings', 'Added the vehicle ' . ($in['plate'] ?? ''), null];
         case 'vehicle.delete': return ['Settings', 'Removed the vehicle ' . ($before['vehicle']['plate'] ?? ''), null];
+        // Contact HR: who asked HR what, and who answered (the messages themselves stay out of the log)
+        case 'hrrequest.send':
+            return ['HR requests', 'Sent HR a request “' . ($in['subject'] ?? '') . '” (' . (HR_REQUEST_TOPICS[$in['topic'] ?? ''] ?? 'request') . ')', $self ?: null];
+        case 'hrrequest.reply': case 'hrrequest.close': case 'hrrequest.reopen': case 'hrrequest.accept': case 'hrrequest.transfer':
+            $r = $before['hrRequest'] ?? null;
+            $empId = $r ? (int) $r['emp_id'] : null;
+            $what = $who($empId) . ' HR request “' . ($r['subject'] ?? '#' . ($in['id'] ?? '?')) . '”';
+            if ($action === 'hrrequest.close') return ['HR requests', 'Marked ' . $what . ' as resolved', $empId];
+            if ($action === 'hrrequest.accept') return ['HR requests', 'Accepted ' . $what, $empId];
+            if ($action === 'hrrequest.transfer') return ['HR requests', (!empty($result['self']) ? 'Took over ' . $what : 'Passed ' . $what . ' to ' . ($result['to'] ?? '?')) . '. Reason: ' . mb_strimwidth((string) ($in['reason'] ?? ''), 0, 160, '…'), $empId];
+            return ['HR requests', ($action === 'hrrequest.reply' ? 'Replied to ' : 'Reopened ') . $what, $empId];
         case 'announcement.save': return ['Settings', 'Posted the update “' . ($in['title'] ?? '') . '”', null];
         case 'announcement.delete': return ['Settings', 'Removed the update “' . ($before['announcement']['title'] ?? '') . '”', null];
     }

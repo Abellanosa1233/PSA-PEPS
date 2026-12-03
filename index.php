@@ -17,6 +17,7 @@ require __DIR__ . '/api/lib/state.php';
 require __DIR__ . '/api/lib/actions.php';
 require __DIR__ . '/api/lib/special-orders.php';
 require __DIR__ . '/api/lib/messages.php';
+require __DIR__ . '/api/lib/hr-requests.php';
 require __DIR__ . '/api/lib/chat.php';
 require __DIR__ . '/api/lib/dispatch.php';
 require __DIR__ . '/api/lib/web.php';
@@ -44,11 +45,14 @@ $pages = [
     'messenger-file' => 'Chat file', // a picture or file sent in a chat, for its members only
     'message' => 'Message', // one conversation
     'message-file' => 'Message attachment', // download, for the sender or recipient only
+    'contact-hr' => 'Contact HR', // employee: requests to the whole HR team (api/lib/hr-requests.php)
+    'hr-requests' => 'HR requests', // HR: answer what employees sent through Contact HR
+    'hr-request-file' => 'HR request attachment', // for the employee who sent it, or HR
     'coe-certificate' => 'Certificate of Employment',
     'document' => 'Document', // a document HR shared (My profile)
     'leave-file' => 'Leave attachment', // download of a supporting document (HR, or the employee who sent it)
 ];
-$employeeOnlyPages = ['my-time-off', 'my-attendance', 'my-profile', 'request-leave', 'special-order-request', 'my-coe'];
+$employeeOnlyPages = ['my-time-off', 'my-attendance', 'my-profile', 'request-leave', 'special-order-request', 'my-coe', 'contact-hr'];
 $path = rawurldecode(explode('?', $_SERVER['REQUEST_URI'] ?? '', 2)[0]);
 $route = basename($path);
 $entry = $path === '' || substr($path, -1) === '/' || $route === 'index.php';
@@ -70,7 +74,7 @@ $errorLevel = 'failure';
 $errorField = null;
 $formError = [];
 $isPost = $method === 'POST';
-$query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage']));
+$query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage', 'topic']));
 $screen = 'Sign in';
 $theme = 'light';
 // Bring in email replies to system messages, at most every 2 minutes and on any page (even the sign-in
@@ -179,7 +183,7 @@ try {
             }
             $page = 'my-profile';
         }
-        $allowedPages = array_merge(['overview', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file'], $employeeOnlyPages);
+        $allowedPages = array_merge(['overview', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'hr-request-file'], $employeeOnlyPages);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
             if (!$isPost) {
@@ -277,6 +281,8 @@ try {
             elseif ($action === 'attendance.biometrics') $result = act_attendance_biometrics($_FILES['biometricLog'] ?? []);
             elseif ($action === 'specialorder.sign') $result = act_special_order_sign($input, $user, leave_attachment_upload($_FILES['signedFile'] ?? [], 'signedFile'));
             elseif ($action === 'message.send') $result = act_message_send($input, $user, message_attachment_upload($_FILES['attachment'] ?? []));
+            elseif ($action === 'hrrequest.send') $result = act_hr_request_send($input, $user, message_attachment_upload($_FILES['attachment'] ?? []));
+            elseif ($action === 'hrrequest.reply') $result = act_hr_request_reply($input, $user, message_attachment_upload($_FILES['attachment'] ?? []));
             elseif ($action === 'specialorder.generate') $result = act_special_order_generate($input, $user, is_admin($user) ? leave_attachment_upload($_FILES['soHeaderLogo'] ?? [], 'soHeaderLogo', 5) : null); // the header logo is HR's
             elseif ($action === 'document.upload') $result = act_document_upload($input, $user, leave_attachment_upload($_FILES['document'] ?? [], 'document'));
             elseif ($action === 'coe.send') $result = act_coe_send($input, $user, leave_attachment_upload($_FILES['certificatePdf'] ?? [], 'certificatePdf', COE_PDF_MAX_MB));
@@ -308,6 +314,12 @@ try {
             elseif ($action === 'role.transfer.decide') $_SESSION['web_notice'] = (($input['status'] ?? '') === 'approved' ? $result['name'] . ' is now the HR Head. ' . $result['from'] . ' is now an Admin.' : 'HR Head transfer declined. ' . $result['from'] . ' stays HR Head.');
             elseif ($action === 'workspace.switch') $_SESSION['web_notice'] = $result['to'] === 'hr' ? 'You are in the HR workspace.' : 'You are in My workspace: your own records.';
             elseif ($action === 'message.send') $_SESSION['web_notice'] = 'Message sent.' . ($result['emailed'] ? ' An email alert went to the recipient.' : '');
+            elseif ($action === 'hrrequest.send') $_SESSION['web_notice'] = 'Your request was sent to HR. Their reply will show up here.';
+            elseif ($action === 'hrrequest.reply') $_SESSION['web_notice'] = $result['fromHr'] ? 'Reply sent. The employee can read it in Contact HR.' : 'Sent to HR.';
+            elseif ($action === 'hrrequest.close') $_SESSION['web_notice'] = 'Request marked as resolved.';
+            elseif ($action === 'hrrequest.reopen') $_SESSION['web_notice'] = 'Request reopened. It’s waiting for HR again.';
+            elseif ($action === 'hrrequest.accept') $_SESSION['web_notice'] = 'You accepted this request. Only you can work on it now, until you pass it on.';
+            elseif ($action === 'hrrequest.transfer') $_SESSION['web_notice'] = $result['self'] ? 'You took over this request.' : 'Request passed to ' . $result['to'] . '.';
             elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = is_admin($user) ? 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.' : 'Special Order changes saved.';
             elseif ($action === 'employee.save' && !empty($result['onboarded'])) $_SESSION['web_notice'] = 'Employee added and sign-in details sent by email.';
             else $_SESSION['web_notice'] = action_success_message($action, $_POST);
@@ -323,6 +335,8 @@ try {
         $destination = $action === 'login' ? 'overview' : ($action === 'employee.save' ? 'employees' : ($action === 'leave.create' && $page === 'request-leave' ? 'my-time-off' : $page));
         if ($action === 'employee.request.create' && $page === 'special-order-request') $destination = 'special-orders';
         if ($action === 'message.send') { $destination = 'message'; $query = ['id' => $result['thread']]; } // open the conversation
+        if (in_array($action, ['hrrequest.send', 'hrrequest.reply', 'hrrequest.close', 'hrrequest.reopen', 'hrrequest.accept', 'hrrequest.transfer'], true)) $query = ['id' => $result['id']]; // open the request
+        if ($action === 'hrrequest.transfer' && empty($result['stillOpen'])) $query = []; // passed on: back to the list
         if ($action === 'login') $query = [];
         if ($action === 'workspace.switch' || ($action === 'role.office.handover' && !is_admin(current_user() ?? []))) { $destination = 'overview'; $query = []; }
         if ($action === 'coe.send') $query = ['archive' => '1'];
@@ -391,6 +405,7 @@ if ($isPost) {
         'admin.create' => ['name', 'username'],
         'employee.position.add' => ['type', 'name', 'code'],
         'vehicle.add' => ['plate', 'name'],
+        'hrrequest.send' => ['topic', 'subject', 'body'],
     ];
     $sharedFields = is_string($sharedForm) ? ($sharedFormFields[$sharedForm] ?? null) : null;
     $_SESSION['web_form_error'] = [
@@ -429,7 +444,7 @@ if ($user) {
         http_response_code(500);
     }
 }
-if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'message-file', 'messenger-file'], true)) {
+if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'message-file', 'messenger-file', 'hr-request-file'], true)) {
     // A leave request's supporting document, a document HR shared on My profile, a signed Special Order,
     // or a message attachment. Access is checked by leave_attachment_for() / document_for() /
     // special_order_file_for() / message_attachment_for().
@@ -438,6 +453,8 @@ if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'm
         $file = chat_attachment_for($user, $id);
     } elseif ($page === 'message-file') {
         $file = message_attachment_for($user, $id);
+    } elseif ($page === 'hr-request-file') {
+        $file = hr_request_attachment_for($user, $id);
     } elseif ($page === 'special-order-file') {
         $row = special_order_file_for($user, $id);
         $file = $row ? ['bytes' => $row['signed_file'], 'name' => $row['signed_file_name'], 'type' => $row['signed_file_type']] : null;

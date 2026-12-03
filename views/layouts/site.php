@@ -166,6 +166,21 @@
     }
     $notifications = array_slice($notifications, 0, 8);
     $myUpdates = $isAdmin ? [] : employee_updates($state, (int) $user['employeeId']);
+    // Contact HR: employees hear when HR replied; HR sees what's waiting for them.
+    $hrWaiting = 0;
+    if (!$isAdmin) {
+        foreach (array_reverse(hr_request_unseen((int) $user['id'])) as $r) {
+            array_unshift($myUpdates, ['ok' => true, 'title' => 'HR replied to your request', 'detail' => $r['subject'], 'href' => page_url('contact-hr', ['id' => $r['id']]), 'icon' => 'inbox']);
+        }
+    } elseif (has_full_hr_access($user)) {
+        // New requests nobody has accepted, and replies on the ones this person handles.
+        $waiting = hr_request_waiting($user);
+        $hrWaiting = count($waiting);
+        foreach (array_slice($waiting, 0, 5) as $r) {
+            $mine = hr_request_assignee($r) === (int) $user['id'];
+            $myUpdates[] = ['ok' => true, 'class' => 'is-warn', 'title' => hr_request_name($r) . ' · ' . ($mine ? 'replied to your request' : 'new HR request'), 'detail' => $r['subject'], 'href' => page_url('hr-requests', ['id' => $r['id']]), 'icon' => 'inbox'];
+        }
+    }
     $reviewPage = $isAdmin ? 'time-off' : 'supervisor';
     $reviewQuery = $isAdmin ? ['status' => 'pending'] : [];
     $homePage = 'overview';
@@ -198,6 +213,7 @@
             </div>
             <?php if (!$isAdmin) $navIcons = ['overview' => 'grid', 'my-time-off' => 'calendar', 'my-coe' => 'file', 'special-orders' => 'file', 'my-attendance' => 'clock', 'my-profile' => 'user']; ?>
             <?php $navIcons['work-calendar'] = 'calendar'; ?>
+            <?php if ($isAdmin && has_full_hr_access($user)) $navIcons['hr-requests'] = 'inbox'; ?>
             <?php if ($isAdmin && can_view_system_log($user)) $navIcons['system-log'] = 'history'; ?>
             <?php $navIcons['messages'] = 'mail'; $navIcons['messenger'] = 'chat'; $unreadMessages = message_unread_count((int) $user['id']); $unreadChats = chat_unread_total((int) $user['id']); // Mail and Chat, for everyone ?>
             <div>
@@ -206,7 +222,7 @@
                     <?php foreach ($navIcons as $key => $navIcon): ?>
                         <a href="<?= h(page_url($key)) ?>" title="<?= h($pages[$key]) ?>"<?= $key === $page || ($key === 'my-time-off' && $page === 'request-leave') || ($key === 'special-orders' && in_array($page, ['special-order-edit', 'special-order-request'], true)) || ($key === 'coe-requests' && $page === 'coe-certificate') || ($key === 'my-coe' && in_array($page, ['coe-requests', 'coe-certificate'], true)) || ($key === 'messages' && $page === 'message') ? ' class="active" aria-current="page"' : '' ?>>
                             <?= icon($navIcon) ?><span><?= h($pages[$key]) ?></span>
-                            <?php $navCount = $key === $reviewPage ? $pendingCount - count($pendingCorrections) : ($key === 'attendance' ? count($pendingCorrections) : ($key === 'special-orders' ? $openSpecialOrders : ($key === 'messages' ? $unreadMessages : ($key === 'messenger' ? $unreadChats : 0)))); if ($navCount): ?><span class="count" data-nav-count="<?= h($key) ?>"><?= $navCount ?></span><?php endif; ?>
+                            <?php $navCount = $key === $reviewPage ? $pendingCount - count($pendingCorrections) : ($key === 'attendance' ? count($pendingCorrections) : ($key === 'special-orders' ? $openSpecialOrders : ($key === 'messages' ? $unreadMessages : ($key === 'messenger' ? $unreadChats : ($key === 'hr-requests' ? $hrWaiting : 0))))); if ($navCount): ?><span class="count" data-nav-count="<?= h($key) ?>"><?= $navCount ?></span><?php endif; ?>
                         </a>
                     <?php endforeach; ?>
                 </nav>
@@ -220,17 +236,14 @@
                 <?php endforeach; ?>
             </div>
             <?php endif; ?>
+            <?php if (!$isAdmin): // employees: reach HR. HR already has Help & resources just below. ?>
             <div class="help-card">
-                <?php if ($isAdmin): ?>
-                <strong>Human Resource Support</strong>
-                <p>Access system guidance and assistance.</p>
-                <a href="<?= h(page_url('help')) ?>">Open help center <?= icon('arrowRight', 15) ?></a>
-                <?php else: ?>
                 <strong>Need a hand?</strong>
                 <p>Your HR team is here to help.</p>
-                <a href="<?= h(page_url('help')) ?>">Contact HR <?= icon('arrowRight', 15) ?></a>
-                <?php endif; ?>
+                <?php $hrReplies = count(array_filter($myUpdates, function ($u) { return ($u['icon'] ?? '') === 'inbox'; })); ?>
+                <a href="<?= h(page_url('contact-hr')) ?>"<?= $page === 'contact-hr' ? ' aria-current="page"' : '' ?>>Contact HR<?php if ($hrReplies): ?><span class="count" title="New replies from HR"><?= $hrReplies ?></span><?php endif; ?> <?= icon('arrowRight', 15) ?></a>
             </div>
+            <?php endif; ?>
             <nav class="nav" aria-label="Settings and help">
                 <?php if ($isAdmin): ?>
                 <a class="<?= $page === 'preferences' ? 'active' : '' ?>" href="<?= h(page_url('preferences')) ?>" aria-label="Settings" title="Settings"<?= $page === 'preferences' ? ' aria-current="page"' : '' ?>>
@@ -262,8 +275,8 @@
                         <div class="popover notification-popover" id="notification-popover">
                             <div class="notification-popover-head"><strong>Notifications</strong><?php if ($pendingCount): ?><span class="pill"><?= $pendingCount ?> pending</span><?php elseif ($myUpdates): ?><span class="pill"><?= count($myUpdates) ?> new</span><?php endif; ?></div>
                             <?php foreach ($myUpdates as $u): ?>
-                                <a class="notification-item <?= $u['ok'] ? 'is-ok' : 'is-bad' ?>" href="<?= h(page_url('my-time-off')) ?>">
-                                    <span class="avatar sm notification-status"><?= icon($u['ok'] ? 'check' : 'x', 14) ?></span>
+                                <a class="notification-item <?= $u['class'] ?? ($u['ok'] ? 'is-ok' : 'is-bad') ?>" href="<?= h($u['href'] ?? page_url('my-time-off')) ?>">
+                                    <span class="avatar sm notification-status"><?= icon($u['icon'] ?? ($u['ok'] ? 'check' : 'x'), 14) ?></span>
                                     <span><strong><?= h($u['title']) ?></strong><small><?= h($u['detail']) ?></small></span>
                                 </a>
                             <?php endforeach; ?>
@@ -296,7 +309,7 @@
                 </div>
             </header>
             <main class="content">
-                <?php if (!in_array($page, ['overview', 'employees', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'messenger', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests', 'system-log'], true) || !$state): ?>
+                <?php if (!in_array($page, ['overview', 'employees', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'messenger', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests', 'system-log', 'contact-hr', 'hr-requests'], true) || !$state): ?>
                     <div class="page-head"><h1><?= h($pages[$page]) ?></h1></div>
                 <?php endif; ?>
                 <?php
@@ -410,6 +423,16 @@
             link.addEventListener('click', function () { app.classList.remove('nav-open'); });
         });
         updateToggle();
+
+        // A sidebar taller than the window scrolls up with the page only until its last link shows, then stays put.
+        var sidebar = app && app.querySelector('.sidebar');
+        function fitSidebar() {
+            if (!sidebar) return;
+            sidebar.style.setProperty('--sidebar-top', Math.min(0, window.innerHeight - sidebar.offsetHeight) + 'px');
+        }
+        fitSidebar();
+        window.addEventListener('resize', fitSidebar);
+        if (toggle) toggle.addEventListener('click', function () { window.requestAnimationFrame(fitSidebar); });
     }());
 </script>
 <?php endif; ?>

@@ -29,6 +29,10 @@ function action_handler(string $action): string
         'profile.personal.save' => 'act_profile_personal_save', 'profile.emergency.save' => 'act_profile_emergency_save',
         'profile.email.save' => 'act_profile_email_save',
         'document.delete' => 'act_document_delete', 'document.acknowledge' => 'act_document_acknowledge',
+        // Contact HR (api/lib/hr-requests.php); the web form passes its attachment in index.php
+        'hrrequest.send' => 'act_hr_request_send', 'hrrequest.reply' => 'act_hr_request_reply',
+        'hrrequest.close' => 'act_hr_request_close', 'hrrequest.reopen' => 'act_hr_request_reopen',
+        'hrrequest.accept' => 'act_hr_request_accept', 'hrrequest.transfer' => 'act_hr_request_transfer',
     ];
     if (!isset($writeActions[$action])) fail('Unknown action.', 404);
     return $writeActions[$action];
@@ -75,6 +79,12 @@ function authorize_action(string $action, array &$in, array $user): void
             $in['empId'] = $me;
             unset($in['approveNow']);
             if (trim((string) ($in['reason'] ?? '')) === '') fail('Add a reason so HR can review your request.', 422, 'reason');
+            return;
+
+        case 'hrrequest.send':
+        case 'hrrequest.reply':
+        case 'hrrequest.close':
+            // Contact HR: the act_ functions allow only the employee's own requests (hrrequest.reopen is HR-only).
             return;
 
         case 'message.send':
