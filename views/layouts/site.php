@@ -159,7 +159,7 @@
     foreach ($pendingLeaves as $leave) $notifications[] = ['leave', $leave];
     foreach ($pendingEmployeeRequests as $request) $notifications[] = ['request', $request];
     foreach ($pendingCorrections as $correction) $notifications[] = ['correction', $correction + ['start' => $correction['date']]];
-    // An HR Head transfer waits for the Office Head or the Super Admin.
+    // An HR Head transfer waits for the Office Head.
     if ($isAdmin && in_array($staffLevel, ['super', 'office_head'], true) && ($transfer = pending_role_transfer())) {
         array_unshift($notifications, ['transfer', ['empId' => $transfer['toEmpId'], 'start' => substr($transfer['requestedAt'], 0, 10), 'from' => $transfer['fromName']]]);
         $pendingCount++;

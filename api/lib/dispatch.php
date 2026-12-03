@@ -21,7 +21,7 @@ function action_handler(string $action): string
         'password.change' => 'act_password_change',
         'account.create' => 'act_account_create', 'account.password' => 'act_account_password', 'account.remove' => 'act_account_remove',
         'admin.create' => 'act_admin_create',
-        'role.set' => 'act_role_set', 'role.transfer' => 'act_role_transfer', 'role.transfer.decide' => 'act_role_transfer_decide', 'role.transfer.cancel' => 'act_role_transfer_cancel', 'workspace.switch' => 'act_workspace_switch',
+        'role.set' => 'act_role_set', 'role.transfer' => 'act_role_transfer', 'role.transfer.decide' => 'act_role_transfer_decide', 'role.transfer.cancel' => 'act_role_transfer_cancel', 'role.office.handover' => 'act_office_handover', 'workspace.switch' => 'act_workspace_switch',
         'employee.position.add' => 'act_employee_position_add',
         'vehicle.add' => 'act_vehicle_add', 'vehicle.delete' => 'act_vehicle_delete',
         'announcement.save' => 'act_announcement_save', 'announcement.delete' => 'act_announcement_delete',

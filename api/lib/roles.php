@@ -6,9 +6,12 @@ declare(strict_types=1);
    Super Admin   The system's own default administrator account (users.is_super). Belongs to
                  no employee, so it outlasts any administration. Can do everything, including
                  giving or removing every role below. It can't be demoted or removed here.
-   Office Head   One employee at a time: the head of office (the CSS). Full HR work, and gives or
-                 removes every role below, including HR Head. Only the Super Admin assigns it, so it
-                 isn't tied to a position HR could edit.
+   Office Head   Whoever holds the Chief Statistical Specialist (CSS) position: one person. Full HR
+                 work, and gives or removes every role below, including HR Head. Hands the role to a
+                 successor with "Hand over Office Head".
+
+   The Super Admin is a fail-safe: nothing shown to anyone else mentions it, and its own
+   rows are left out of the role lists, role histories and System log they see.
    HR Head       One employee at a time. Full HR work, and gives or removes the Admin,
                  Secretary and Temporary roles. Hands HR Head over with "Transfer".
    Admin         Employees doing HR work: everything HR does, but no role changes.
@@ -144,12 +147,16 @@ function authorize_staff_action(string $action, array &$in, array $user): void
         fail('Your name and position come from your employee record. Ask HR to update them there.', 403);
     }
     if ($action === 'employee.save' && array_key_exists('title', $in)) office_head_position_guard($in, $level);
+    if ($action === 'role.office.handover') {
+        if ($level !== 'office_head') fail('Only the Office Head can hand over the Office Head role.', 403);
+        return;
+    }
     if ($action === 'role.transfer.decide') {
-        if ($level !== 'office_head') fail('Only the Office Head or the Super Admin can approve an HR Head transfer.', 403);
+        if ($level !== 'office_head') fail('Only the Office Head can approve an HR Head transfer.', 403);
         return;
     }
     if (in_array($action, ['role.set', 'role.transfer', 'role.transfer.cancel'], true)) {
-        if (!in_array($level, ['office_head', 'hr_head'], true)) fail('Only the Office Head, the HR Head or the Super Admin can change roles.', 403);
+        if (!in_array($level, ['office_head', 'hr_head'], true)) fail('Only the Office Head or the HR Head can change roles.', 403);
         return; // act_role_set / act_role_transfer check the details
     }
     if (is_document_role($user) && !in_array($action, DOCUMENT_ROLE_ACTIONS, true)) {
@@ -241,11 +248,11 @@ function act_role_set(array $in, array $user): array
 {
     ensure_staff_roles();
     $level = staff_level($user);
-    if (!can_manage_roles($user)) fail('Only the Office Head, the HR Head or the Super Admin can change roles.', 403);
+    if (!can_manage_roles($user)) fail('Only the Office Head or the HR Head can change roles.', 403);
     $empId = int_in($in, 'empId');
     $role = (string) ($in['role'] ?? '');
     if ($role !== '' && !in_array($role, STAFF_ROLES, true)) fail('Choose a valid role.', 422, 'role');
-    if ($empId === (int) ($user['selfEmployeeId'] ?? 0)) fail('You can’t change your own role. Ask the Super Admin.', 403);
+    if ($empId === (int) ($user['selfEmployeeId'] ?? 0)) fail('You can’t change your own role.', 403);
     $account = role_account_for_employee($empId);
     $current = effective_staff_role($account['staff_role'], $account['staff_role_until']);
     // Each level manages only the levels below it.
@@ -253,7 +260,7 @@ function act_role_set(array $in, array $user): array
     if ($role === 'office_head') fail('The Office Head role comes with the ' . OFFICE_HEAD_POSITION . ' position. Give them that position instead.', 403, 'role');
     if ($level === 'hr_head') {
         if ($role === 'hr_head') fail('To make someone HR Head, use Transfer HR Head. You become an Admin.', 403, 'role');
-        if ($current === 'hr_head') fail('Only the Office Head or the Super Admin can change the HR Head’s role.', 403);
+        if ($current === 'hr_head') fail('Only the Office Head can change the HR Head’s role.', 403);
     }
     $until = null;
     if ($role === 'temporary') {
@@ -305,7 +312,7 @@ function act_role_transfer_cancel(array $in, array $user): array
 function act_role_transfer_decide(array $in, array $user): array
 {
     ensure_staff_roles();
-    if (!in_array(staff_level($user), ['super', 'office_head'], true)) fail('Only the Office Head or the Super Admin can approve an HR Head transfer.', 403);
+    if (!in_array(staff_level($user), ['super', 'office_head'], true)) fail('Only the Office Head can approve an HR Head transfer.', 403);
     $status = (string) ($in['status'] ?? '');
     if (!in_array($status, ['approved', 'rejected'], true)) fail('Choose approve or decline.', 422);
     $pending = pending_role_transfer();
@@ -380,7 +387,7 @@ function employee_staff_role(int $empId): ?array
     ensure_staff_roles();
     $u = q("SELECT id, staff_role, staff_role_until FROM users WHERE employee_id = ? AND account_role = 'employee'", [$empId])->fetch();
     if (!$u) return null;
-    $history = q("SELECT c.from_role, c.to_role, c.until_date, c.changed_at, COALESCE(CONCAT(e.first_name, ' ', e.last_name), b.display_name) AS by_name
+    $history = q("SELECT c.from_role, c.to_role, c.until_date, c.changed_at, COALESCE(CONCAT(e.first_name, ' ', e.last_name), b.display_name) AS by_name, COALESCE(b.is_super, 0) AS by_super
                     FROM role_changes c LEFT JOIN users b ON b.id = c.changed_by LEFT JOIN employees e ON e.id = b.employee_id
                    WHERE c.user_id = ? ORDER BY c.changed_at DESC, c.id DESC LIMIT 6", [$u['id']])->fetchAll();
     return ['userId' => (int) $u['id'], 'role' => effective_staff_role($u['staff_role'], $u['staff_role_until']),
@@ -425,10 +432,10 @@ function office_head_position_guard(array $in, string $level): void
     $old = $id ? (string) q('SELECT title FROM employees WHERE id = ?', [$id])->fetchColumn() : '';
     $new = trim((string) $in['title']);
     if ($old === OFFICE_HEAD_POSITION && $new !== OFFICE_HEAD_POSITION) {
-        fail('This person is the ' . OFFICE_HEAD_POSITION . ', which makes them the Office Head. Only the Super Admin can move them to another position.', 403, 'title');
+        fail('This person is the ' . OFFICE_HEAD_POSITION . ', which makes them the Office Head. Their position changes only when they hand over the role to a successor (Hand over Office Head on the successor’s profile).', 403, 'title');
     }
     if ($new === OFFICE_HEAD_POSITION && $old !== OFFICE_HEAD_POSITION && !in_array($level, ['office_head', 'hr_head'], true)) {
-        fail('The ' . OFFICE_HEAD_POSITION . ' position makes the person Office Head. Only the Office Head, the HR Head or the Super Admin can give it.', 403, 'title');
+        fail('The ' . OFFICE_HEAD_POSITION . ' position makes the person Office Head. Only the Office Head or the HR Head can give it.', 403, 'title');
     }
 }
 
@@ -438,7 +445,7 @@ function assert_office_head_position_free(string $title, ?int $empId): void
     if ($title !== OFFICE_HEAD_POSITION) return;
     $other = q("SELECT CONCAT(first_name, ' ', last_name) FROM employees WHERE title = ? AND status = 'Active' AND id <> ? LIMIT 1", [$title, (int) $empId])->fetchColumn();
     if ($other) {
-        fail($other . ' is already the ' . OFFICE_HEAD_POSITION . '. Only one person can hold this position: move or offboard them first.', 422, 'title');
+        fail($other . ' is already the ' . OFFICE_HEAD_POSITION . '. Only one person can hold this position. To pass it on, use Hand over Office Head on the successor’s profile.', 422, 'title');
     }
 }
 
@@ -493,4 +500,55 @@ function employee_role_matches(int $empId, string $filter): bool
     if ($filter === 'hr') return in_array($role, STAFF_ROLES, true);
     if ($filter === 'employee') return $role === '';
     return $role === $filter;
+}
+
+/* The current CSS (active employee in the Office Head position), if any. */
+function office_head_employee(): ?array
+{
+    $e = q("SELECT * FROM employees WHERE title = ? AND status = 'Active' ORDER BY id LIMIT 1", [OFFICE_HEAD_POSITION])->fetch();
+    return $e ?: null;
+}
+
+/* The Office Head hands the CSS position (and with it the Office Head role) to a successor:
+   the successor becomes CSS, and the outgoing CSS either moves to another position or leaves. */
+function act_office_handover(array $in, array $user): array
+{
+    ensure_staff_roles();
+    if (!in_array(staff_level($user), ['super', 'office_head'], true)) fail('Only the Office Head can hand over the Office Head role.', 403);
+    $successor = q('SELECT * FROM employees WHERE id = ?', [int_in($in, 'empId')])->fetch();
+    if (!$successor || $successor['status'] !== 'Active') fail('Choose an active employee as the successor.', 422);
+    if ($successor['title'] === OFFICE_HEAD_POSITION) fail(employee_name_of($successor) . ' is already the ' . OFFICE_HEAD_POSITION . '.', 422);
+    $outgoing = office_head_employee();
+    if ($outgoing && (int) $outgoing['id'] === (int) ($user['selfEmployeeId'] ?? 0) && (int) $successor['id'] === (int) $outgoing['id']) fail('Choose someone else as your successor.', 422);
+    $leaving = false;
+    $nextTitle = '';
+    $lastDay = null;
+    if ($outgoing) {
+        $next = (string) ($in['nextPosition'] ?? '');
+        if ($next === '__leave__') {
+            $leaving = true;
+            $lastDay = date_in($in, 'lastDay', true, 'Last working day');
+        } else {
+            $choices = employee_position_options()[$outgoing['emp_type']] ?? [];
+            if ($next === '' || $next === OFFICE_HEAD_POSITION || !isset($choices[$next])) fail('Choose the outgoing CSS’s new position, or that they are leaving.', 422, 'nextPosition');
+            $nextTitle = $next;
+        }
+    }
+    db()->beginTransaction();
+    if ($outgoing && $leaving) {
+        q("UPDATE employees SET status = 'Offboarded', end_date = ? WHERE id = ?", [$lastDay, $outgoing['id']]);
+        q('UPDATE employees SET manager_id = NULL WHERE manager_id = ?', [$outgoing['id']]);
+        q("DELETE FROM leave_requests WHERE emp_id = ? AND status = 'pending'", [$outgoing['id']]);
+    } elseif ($outgoing) {
+        q('UPDATE employees SET title = ? WHERE id = ?', [$nextTitle, $outgoing['id']]);
+    }
+    q("UPDATE employees SET title = ?, emp_type = 'Regular' WHERE id = ?", [OFFICE_HEAD_POSITION, $successor['id']]);
+    sync_office_head();
+    db()->commit();
+    return ['name' => employee_name_of($successor), 'outgoing' => $outgoing ? employee_name_of($outgoing) : '', 'leaving' => $leaving, 'next' => $nextTitle, 'lastDay' => $lastDay];
+}
+
+function employee_name_of(array $row): string
+{
+    return trim($row['first_name'] . ' ' . $row['last_name']);
 }

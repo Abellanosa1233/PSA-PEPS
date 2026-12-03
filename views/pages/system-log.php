@@ -10,7 +10,7 @@ function system_log_view(array $state): void
     $pages = max(1, (int) ceil($total / $size));
     $current = max(1, min($pages, (int) ($_GET['p'] ?? 1)));
     $rows = system_log_rows($filters, $size, ($current - 1) * $size);
-    $query = array_filter($filters, function ($v) { return $v !== '' && $v !== 0; });
+    $query = array_filter(array_diff_key($filters, ['hideSuper' => true]), function ($v) { return $v !== '' && $v !== 0; });
     $employees = [];
     foreach ($state['employees'] as $e) $employees[$e['id']] = employee_name($e);
     asort($employees);

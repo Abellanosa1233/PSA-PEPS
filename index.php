@@ -29,7 +29,7 @@ $pages = [
     'special-order-request' => 'Request Special Order', // employee fills in the blanks on the SO
     'special-order-file' => 'Signed Special Order', // the stored signed copy (HR, or the employee it was issued to)
     'reports' => 'Reports', 'supervisor' => 'Supervisor workspace',
-    'system-log' => 'System log', // who changed what (Super Admin, Office Head, HR Head)
+    'system-log' => 'System log', // who changed what (Office Head, HR Head)
     'self-service' => 'Employee workspace', 'preferences' => 'Settings', 'help' => 'Help & resources',
     'dtr' => 'Daily Time Record',
     'work-calendar' => 'Work calendar',
@@ -302,7 +302,8 @@ try {
                 : 'COE released in PEPS. Email failed. ' . $result['emailError'];
             elseif ($action === 'specialorder.update') $_SESSION['web_notice'] = 'Special Order request updated.';
             elseif ($action === 'role.set') $_SESSION['web_notice'] = $result['name'] . '’s system access is now: ' . $result['role'] . '.';
-            elseif ($action === 'role.transfer') $_SESSION['web_notice'] = 'Transfer to ' . $result['name'] . ' sent. It takes effect once the Office Head or the Super Admin approves it.';
+            elseif ($action === 'role.transfer') $_SESSION['web_notice'] = 'Transfer to ' . $result['name'] . ' sent. It takes effect once the Office Head approves it.';
+            elseif ($action === 'role.office.handover') $_SESSION['web_notice'] = $result['name'] . ' is now the ' . OFFICE_HEAD_POSITION . ' and Office Head.' . ($result['outgoing'] !== '' ? ' ' . $result['outgoing'] . ($result['leaving'] ? ' is offboarded as of ' . $result['lastDay'] . '.' : ' is now ' . $result['next'] . '.') : '');
             elseif ($action === 'role.transfer.cancel') $_SESSION['web_notice'] = 'HR Head transfer to ' . $result['name'] . ' cancelled.';
             elseif ($action === 'role.transfer.decide') $_SESSION['web_notice'] = (($input['status'] ?? '') === 'approved' ? $result['name'] . ' is now the HR Head. ' . $result['from'] . ' is now an Admin.' : 'HR Head transfer declined. ' . $result['from'] . ' stays HR Head.');
             elseif ($action === 'workspace.switch') $_SESSION['web_notice'] = $result['to'] === 'hr' ? 'You are in the HR workspace.' : 'You are in My workspace: your own records.';
@@ -323,7 +324,7 @@ try {
         if ($action === 'employee.request.create' && $page === 'special-order-request') $destination = 'special-orders';
         if ($action === 'message.send') { $destination = 'message'; $query = ['id' => $result['thread']]; } // open the conversation
         if ($action === 'login') $query = [];
-        if ($action === 'workspace.switch') { $destination = 'overview'; $query = []; }
+        if ($action === 'workspace.switch' || ($action === 'role.office.handover' && !is_admin(current_user() ?? []))) { $destination = 'overview'; $query = []; }
         if ($action === 'coe.send') $query = ['archive' => '1'];
         if ($action === 'employee.save' && ($_POST['_employee_modal'] ?? '') === '1') {
             $destination = $page;

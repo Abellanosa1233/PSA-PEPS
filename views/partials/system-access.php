@@ -48,7 +48,7 @@ function system_access_card(array $state, array $employee): void
     } elseif ($isSelf) {
         echo '<p class="muted">You can’t change your own role.</p>';
     } elseif (!can_manage_roles($viewer)) {
-        echo '<p class="muted">Only the Office Head, the HR Head or the Super Admin can change roles.</p>';
+        echo '<p class="muted">Only the Office Head or the HR Head can change roles.</p>';
     } elseif ($level !== 'super' && $role !== '' && staff_rank($role) >= staff_rank($level)) {
         echo '<p class="muted">Only someone ranked above ' . h(STAFF_ROLE_LABELS[$role]) . ' can change this role.</p>';
     } else {
@@ -70,9 +70,10 @@ function system_access_card(array $state, array $employee): void
         end_form('Save role');
         echo '</details>';
         if ($level === 'hr_head' && $role === 'admin' && !pending_role_transfer()) {
-            confirm_action('role.transfer', 'Transfer HR Head', 'Ask to make ' . employee_name($employee) . ' the HR Head? The Office Head or the Super Admin has to approve it. Once approved you become an Admin and can no longer change roles.', ['empId' => $empId]);
+            confirm_action('role.transfer', 'Transfer HR Head', 'Ask to make ' . employee_name($employee) . ' the HR Head? The Office Head has to approve it. Once approved you become an Admin and can no longer change roles.', ['empId' => $empId]);
         }
     }
+    if (in_array($level, ['super', 'office_head'], true) && !$isSelf && $employee['status'] === 'Active' && $role !== 'office_head') office_handover_form($employee, $viewer);
     $pending = pending_role_transfer();
     if ($pending && in_array($access['userId'], [$pending['fromUserId'], $pending['toUserId']], true)) role_transfer_notice($pending, $viewer);
     if ($access['history']) {
@@ -81,7 +82,7 @@ function system_access_card(array $state, array $employee): void
             $to = STAFF_ROLE_LABELS[$change['to_role'] ?? ''];
             $from = STAFF_ROLE_LABELS[$change['from_role'] ?? ''];
             echo '<li><span>' . h($from . ' → ' . $to) . ($change['until_date'] ? ' (until ' . h((new DateTimeImmutable($change['until_date']))->format('M j, Y')) . ')' : '')
-                . '</span><small>' . h((new DateTimeImmutable($change['changed_at']))->format('M j, Y g:i A') . ($change['by_name'] ? ' · by ' . $change['by_name'] : (in_array('office_head', [$change['from_role'], $change['to_role']], true) ? ' · automatic, from the position' : ''))) . '</small></li>';
+                . '</span><small>' . h((new DateTimeImmutable($change['changed_at']))->format('M j, Y g:i A') . ($change['by_name'] && (!$change['by_super'] || $level === 'super') ? ' · by ' . $change['by_name'] : (in_array('office_head', [$change['from_role'], $change['to_role']], true) ? ' · automatic, from the position' : ''))) . '</small></li>';
         }
         echo '</ul></details>';
     }
@@ -95,7 +96,9 @@ function roles_access_card(): void
     echo '<p class="settings-card-description">Who can use the HR screens. Give or remove a role from the person’s employee profile (System access). '
         . 'Each level manages only the levels below it, and nobody can approve their own requests.</p>';
     if ($pending = pending_role_transfer()) role_transfer_notice($pending, current_user());
+    $viewer = current_user();
     $rows = staff_role_holders();
+    if (!$viewer || staff_level($viewer) !== 'super') $rows = array_values(array_filter($rows, function ($r) { return $r['role'] !== 'super'; }));
     echo '<div class="table-wrap"><table class="data"><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Until</th></tr></thead><tbody>';
     foreach ($rows as $r) {
         $name = $r['empId'] ? '<a href="' . h(page_url('employees', ['id' => $r['empId']])) . '">' . h($r['name']) . '</a>' : h($r['name']) . ' <span class="muted">(@' . h($r['username']) . ')</span>';
@@ -108,7 +111,7 @@ function roles_access_card(): void
     echo '</section>';
 }
 
-/* A waiting HR Head transfer: approve / decline for the Office Head and Super Admin, cancel for the HR Head. */
+/* A waiting HR Head transfer: approve / decline for the Office Head, cancel for the HR Head. */
 function role_transfer_notice(array $pending, ?array $viewer): void
 {
     $level = $viewer ? staff_level($viewer) : '';
@@ -120,9 +123,36 @@ function role_transfer_notice(array $pending, ?array $viewer): void
         confirm_action('role.transfer.decide', 'Decline', 'Decline this transfer? ' . $pending['fromName'] . ' stays HR Head.', ['id' => $pending['id'], 'status' => 'rejected']);
     } elseif ($viewer && $pending['fromUserId'] === (int) $viewer['id']) {
         confirm_action('role.transfer.cancel', 'Cancel transfer', 'Cancel your request to make ' . $pending['toName'] . ' the HR Head?');
-        echo '<small class="muted">Waiting for the Office Head or the Super Admin.</small>';
+        echo '<small class="muted">Waiting for the Office Head.</small>';
     } else {
-        echo '<small class="muted">Waiting for the Office Head or the Super Admin.</small>';
+        echo '<small class="muted">Waiting for the Office Head.</small>';
     }
     echo '</div></div>';
+}
+/* "Hand over Office Head" on a successor's profile: the successor becomes CSS / Office Head and the
+   outgoing CSS moves to another position or leaves. */
+function office_handover_form(array $employee, array $viewer): void
+{
+    $outgoing = office_head_employee();
+    $isOutgoing = $outgoing && (int) $outgoing['id'] === (int) ($viewer['selfEmployeeId'] ?? 0);
+    $name = employee_name($employee);
+    echo '<details class="form-disclosure" data-form-dialog="form"><summary class="btn">Hand over Office Head</summary>';
+    post_form('role.office.handover', ['empId' => (int) $employee['id']]);
+    echo '<p>' . h($name) . ' becomes the ' . h(OFFICE_HEAD_POSITION) . ' and the Office Head, with every power that comes with it.</p>';
+    if ($outgoing) {
+        $positions = array_keys(employee_position_options()[$outgoing['emp_type']] ?? []);
+        $positions = array_values(array_filter($positions, function ($p) { return $p !== OFFICE_HEAD_POSITION; }));
+        $who = $isOutgoing ? 'you' : employee_name_of($outgoing);
+        echo '<label class="field"><span>' . h($isOutgoing ? 'After the handover, you' : 'After the handover, ' . $who) . '</span><select class="input" name="nextPosition" data-handover-next required>';
+        echo '<option value="">Choose…</option><option value="__leave__">' . h($isOutgoing ? 'Leave the office (retire or resign)' : 'Leaves the office (retire or resign)') . '</option>';
+        echo '<optgroup label="' . h($isOutgoing ? 'Stay, in this position' : 'Stays, in this position') . '">';
+        foreach ($positions as $p) echo '<option value="' . h($p) . '">' . h($p) . '</option>';
+        echo '</optgroup></select></label>';
+        echo '<div data-handover-leave hidden>';
+        field('lastDay', 'Last working day', date('Y-m-d'), 'date', false);
+        echo '</div>';
+        echo '<p class="hint">' . h($isOutgoing ? 'You lose the Office Head role straight away and keep only your own records.' : $who . ' loses the Office Head role straight away.') . '</p>';
+    }
+    end_form('Hand over');
+    echo '</details>';
 }

@@ -152,6 +152,8 @@ function system_log_snapshot(string $action, array $in): array
                 return ['employee' => system_log_employee($empId), 'role' => $role ? effective_staff_role($role['staff_role'], $role['staff_role_until']) : ''];
             case 'role.transfer.decide': case 'role.transfer.cancel':
                 return ['transfer' => pending_role_transfer()];
+            case 'role.office.handover':
+                return ['employee' => system_log_employee((int) ($in['empId'] ?? 0))];
         }
     } catch (Throwable $e) {
         error_log('[system-log] snapshot ' . $action . ': ' . $e->getMessage());
@@ -278,6 +280,13 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             $pair = $t ? ' from ' . $t['fromName'] . ' to ' . $t['toName'] : '';
             return ['Roles', ($action === 'role.transfer.cancel' ? 'Cancelled' : $verdict($in['status'] ?? '')) . ' the HR Head transfer' . $pair, $t ? $t['toEmpId'] : null];
 
+        case 'role.office.handover':
+            $text = 'Handed over the ' . OFFICE_HEAD_POSITION . ' position and the Office Head role to ' . system_log_name($emp);
+            if (($result['outgoing'] ?? '') !== '') {
+                $text .= '; ' . $result['outgoing'] . (!empty($result['leaving']) ? ' leaves the office (last working day ' . system_log_dates($result['lastDay'] ?? null) . ')' : ' moves to ' . ($result['next'] ?? ''));
+            }
+            return ['Roles', $text, $emp ? (int) $emp['id'] : null];
+
         // Recruitment, calendar, documents, settings
         case 'position.save': case 'position.status': case 'position.delete':
             $title = $before['position']['title'] ?? ($in['title'] ?? 'a position');
@@ -344,7 +353,7 @@ function system_log_sign_in(?array $user, string $username, bool $ok, string $re
         $user ? ((int) ($user['employeeId'] ?? 0) ?: (int) ($user['selfEmployeeId'] ?? 0) ?: null) : null, $ok ? 'done' : 'failed', $user ? null : $username);
 }
 
-/* Who may read the log: the Super Admin, the Office Head and the HR Head. */
+/* Who may read the log: the Office Head and the HR Head (and the Super Admin). */
 function can_view_system_log(array $user): bool
 {
     return can_manage_roles($user);
@@ -362,6 +371,8 @@ function system_log_filters(): array
         'to' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['to'] ?? '')) ? $_GET['to'] : '',
         'emp' => max(0, (int) ($_GET['emp'] ?? 0)),
     ];
+    $viewer = current_user();
+    $f['hideSuper'] = !$viewer || staff_level($viewer) !== 'super'; // the fail-safe account stays out of sight
     return $f;
 }
 
@@ -378,6 +389,10 @@ function system_log_where(array $f): array
     if ($f['outcome'] !== '') { $where[] = 'outcome = ?'; $args[] = $f['outcome']; }
     if ($f['from'] !== '') { $where[] = 'created_at >= ?'; $args[] = $f['from'] . ' 00:00:00'; }
     if ($f['to'] !== '') { $where[] = 'created_at <= ?'; $args[] = $f['to'] . ' 23:59:59'; }
+    if (!empty($f['hideSuper'])) {
+        $where[] = "(user_id IS NULL OR user_id NOT IN (SELECT id FROM users WHERE is_super = 1)) AND NOT (outcome = 'failed' AND actor_name = ?)";
+        $args[] = DEFAULT_ADMIN_USERNAME;
+    }
     if ($f['emp']) { $where[] = '(target_emp_id = ? OR user_id = (SELECT id FROM users WHERE employee_id = ? LIMIT 1))'; array_push($args, $f['emp'], $f['emp']); }
     return [$where ? 'WHERE ' . implode(' AND ', $where) : '', $args];
 }
