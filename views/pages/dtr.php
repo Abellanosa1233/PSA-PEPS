@@ -28,7 +28,7 @@ foreach ($selected as $p) $cards[] = dtr_card($p, $from, $to, $state['today']);
 $sheets = array_chunk($cards, 2);
 $monthDays = (int) $from->format('t');
 $monthLabel = mb_strtoupper($half === 'month' ? $from->format('F Y') : $from->format('F j') . '–' . $to->format('j, Y'));
-$officeHours = dtr_clock_ampm($state['settings']['workStart'] ?? '08:00') . ' – ' . dtr_clock_ampm($state['settings']['workEnd'] ?? '17:00');
+$officeHours = dtr_clock24($state['settings']['workStart'] ?? '08:00') . ' – ' . dtr_clock24($state['settings']['workEnd'] ?? '17:00'); // 24-hour, like the biometric log
 $inCharge = special_order_plain_text((string) (special_order_defaults()['signatoryName'] ?? '')); // the SO editor stores it as formatted text
 $utSplit = function (int $minutes): array { return $minutes > 0 ? [(string) intdiv($minutes, 60), (string) ($minutes % 60)] : ['', '']; };
 $periodLabel = $from->format('F j') . '–' . $to->format('j, Y');
