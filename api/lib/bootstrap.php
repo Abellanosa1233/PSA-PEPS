@@ -58,17 +58,16 @@ function employee_position_options(): array
             'Registration Officer' => 'RO II', 'Accountant I' => '', 'Statistical Analyst' => 'SA',
             'Administrative Officer I' => 'AO I', 'Registration Officer I' => 'RO I',
             'Assistant Statistician' => 'AS', 'Administrative Assistant' => 'ADAS III',
-            'Administrative Aide VI' => 'AA VI', 'Driver' => '',
+            'Administrative Aide VI' => 'AA VI',
         ],
         'Co-Term' => ['Information Systems Analyst II' => 'ISA II', 'Information Systems Analyst I' => 'ISA I'],
         'Contract of Service Worker' => [
             'Statistical Specialist II' => 'SS II', 'Registration Officer II' => 'RO II',
             'Information Systems Analyst I' => 'ISA I', 'Statistical Analyst' => 'SA', 'Information Officer I' => 'IO I',
-            'Assistant Statistician' => 'AS', 'Administrative Assistant' => 'ADAS III', 'Driver' => '',
+            'Assistant Statistician' => 'AS', 'Administrative Assistant' => 'ADAS III',
         ],
         'Job Order' => [
-            'Birth Registration Coordinator' => 'BRC', 'Administrative Aide VI' => 'AA VI', 'Administrative Aide IV' => 'AA IV',
-            'Driver' => '',
+            'Birth Registration Coordinator' => 'BRC', 'Administrative Aide VI' => 'AA VI', 'Administrative Aide IV - Driver' => 'AA IV',
         ],
     ];
     foreach (q("SELECT v FROM settings WHERE k LIKE 'employee-position:%' ORDER BY k")->fetchAll(PDO::FETCH_COLUMN) as $json) {

@@ -95,7 +95,7 @@ function so_driver_picker(): string
     $options = '';
     foreach (official_drivers() as $name) $options .= '<option value="' . h($name) . '">' . h($name) . '</option>';
     return '<select class="so-pick" data-so-pick="driver" aria-label="Add a driver" title="Add a driver">'
-        . '<option value="">' . ($options !== '' ? 'Add driver…' : 'No drivers yet (position: Driver)') . '</option>' . $options . '</select>';
+        . '<option value="">' . ($options !== '' ? 'Add driver…' : 'No drivers yet (position: AA IV – Driver)') . '</option>' . $options . '</select>';
 }
 
 function so_body_html(string $body): string

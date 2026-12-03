@@ -98,6 +98,20 @@ $data = [
     </section>
 </div>
 
+<!-- Photos, GIFs and PDFs sent in the chat open here instead of in a new tab. -->
+<dialog class="chat-viewer" id="chat-viewer" aria-labelledby="chat-viewer-name">
+    <div class="chat-viewer-bar">
+        <div class="chat-viewer-title"><strong id="chat-viewer-name"></strong><small id="chat-viewer-meta"></small></div>
+        <div class="chat-viewer-actions">
+            <a class="chat-viewer-btn" id="chat-viewer-download" href="#" download title="Download" aria-label="Download"><?= icon('download', 18) ?></a>
+            <button type="button" class="chat-viewer-btn" id="chat-viewer-close" title="Close (Esc)" aria-label="Close"><?= icon('x', 20) ?></button>
+        </div>
+    </div>
+    <div class="chat-viewer-stage" id="chat-viewer-stage"></div>
+    <button type="button" class="chat-viewer-nav prev" id="chat-viewer-prev" title="Previous (←)" aria-label="Previous"><?= icon('chevLeft', 24) ?></button>
+    <button type="button" class="chat-viewer-nav next" id="chat-viewer-next" title="Next (→)" aria-label="Next"><?= icon('chevRight', 24) ?></button>
+</dialog>
+
 <dialog class="modal sign-out-dialog chat-dialog" id="chat-new-dialog" aria-labelledby="chat-new-title">
     <div class="modal-head"><h2 id="chat-new-title">New chat</h2></div>
     <div class="modal-body">

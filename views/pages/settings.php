@@ -128,7 +128,7 @@ function settings_view(array $state): void
         end_form('Add position');
         echo '</details></section>';
         card('Official vehicles');
-        echo '<p class="settings-card-description">Vehicles to pick from on a Special Order. Drivers are the active employees whose position is Driver.</p>';
+        echo '<p class="settings-card-description">Vehicles to pick from on a Special Order. Drivers are the active employees whose position is AA IV – Administrative Aide IV - Driver (Job Order).</p>';
         echo '<details class="form-disclosure" data-form-dialog="form"><summary class="btn">Add vehicle</summary>';
         post_form('vehicle.add');
         field('plate', 'Plate number', '', 'text', true, '', ['maxlength' => '20', 'placeholder' => 'e.g. SAA 1234']);

@@ -13,7 +13,7 @@ function official_vehicles(): array
     return $vehicles;
 }
 
-/* Active employees whose position is Driver, for the SO's Driver/s picker ("First Last"). */
+/* Active employees whose position is a driver's (Job Order "Administrative Aide IV - Driver"), for the SO's Driver/s picker ("First Last"). */
 function official_drivers(): array
 {
     return q("SELECT CONCAT(first_name, ' ', last_name) FROM employees WHERE status = 'Active' AND title LIKE '%Driver%' ORDER BY first_name, last_name")

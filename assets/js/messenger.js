@@ -209,22 +209,27 @@
       }, [el('strong', { text: (m.mine ? 'You' : m.senderName.split(' ')[0]) + ' replied to ' + to }), el('span', { text: m.reply.text })]));
     }
     if (m.file) {
+      // Photos and PDFs open in the chat's viewer; other files download. No new tabs.
+      const media = { kind: m.file.kind === 'image' ? 'image' : 'pdf', url: m.file.url, name: m.file.name, meta: m.file.size, sender: m.mine ? 'You' : m.senderName, at: m.at };
       if (m.file.kind === 'image') {
-        bubble.append(el('a', { class: 'chat-photo', href: m.file.url, target: '_blank', rel: 'noopener' },
-          el('img', { src: m.file.url, alt: m.file.name, loading: 'lazy', onload: () => keepAtBottom() })));
+        bubble.append(viewable(el('a', { class: 'chat-photo', href: m.file.url, title: 'View photo' },
+          el('img', { src: m.file.url, alt: m.file.name, loading: 'lazy', onload: () => keepAtBottom() })), media));
       } else {
-        bubble.append(el('a', { class: 'chat-file', href: m.file.url, target: '_blank', rel: 'noopener' }, [
+        const pdf = m.file.kind === 'pdf';
+        const link = el('a', { class: 'chat-file', href: m.file.url, title: pdf ? 'View PDF' : 'Download ' + m.file.name, download: pdf ? undefined : m.file.name }, [
           el('span', { class: 'chat-file-badge kind-' + m.file.kind, text: { pdf: 'PDF', word: 'DOC', excel: 'XLS' }[m.file.kind] || 'FILE' }),
           el('span', { class: 'chat-file-text' }, [el('strong', { text: m.file.name }), el('small', { text: m.file.size })]),
-        ]));
+        ]);
+        bubble.append(pdf ? viewable(link, media) : link);
       }
     }
     if (m.gif) {
       bubble.classList.add('has-gif');
-      bubble.append(el('span', { class: 'chat-gif' }, [
+      const media = { kind: 'gif', url: m.gif, name: 'GIF', meta: '', sender: m.mine ? 'You' : m.senderName, at: m.at };
+      bubble.append(viewable(el('button', { type: 'button', class: 'chat-gif', title: 'View GIF', 'aria-label': 'View GIF' }, [
         el('img', { src: m.gif, alt: 'GIF', loading: 'lazy', referrerpolicy: 'no-referrer', onload: () => keepAtBottom() }),
         el('span', { class: 'chat-gif-tag', text: 'GIF' }),
-      ]));
+      ]), media));
     }
     if (m.body) bubble.append(el('div', { class: 'chat-text' }, richText(m.body)));
     bubble.append(el('span', { class: 'chat-time', text: (m.edited ? 'Edited · ' : '') + m.time, title: new Date(m.at).toLocaleString() + (m.edited ? ' (edited)' : '') }));
@@ -926,6 +931,120 @@
       fetch(api, { method: 'POST', keepalive: true, headers: { 'X-CSRF-Token': token }, body: new URLSearchParams({ op: 'typing', c: state.active, on: '' }) }).catch(() => {});
     }
   });
+
+  /* ---------- photo / GIF / PDF viewer ----------
+     Opens what was sent in the chat over the page instead of in a new tab. Ctrl/⌘/middle-click on a
+     photo or PDF still opens it in a new tab, as a link normally would. ← → move between the
+     photos, GIFs and PDFs of the open chat; Esc or a click beside the picture closes it. */
+  const viewer = $('chat-viewer');
+  const mediaOf = new WeakMap();
+  let gallery = [];
+  let galleryIndex = 0;
+  let viewerBlobUrl = null;
+
+  function viewable(node, media) {
+    mediaOf.set(node, media);
+    node.addEventListener('click', (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+      event.preventDefault();
+      openViewer(node);
+    });
+    return node;
+  }
+
+  function openViewer(node) {
+    if (!viewer) return;
+    gallery = [...$('chat-messages').querySelectorAll('.chat-photo, .chat-gif, .chat-file')].filter((n) => mediaOf.has(n));
+    galleryIndex = Math.max(0, gallery.indexOf(node));
+    showMedia();
+    if (!viewer.open) viewer.showModal();
+  }
+
+  function releaseBlob() {
+    if (viewerBlobUrl) URL.revokeObjectURL(viewerBlobUrl);
+    viewerBlobUrl = null;
+  }
+
+  function showMedia() {
+    const media = mediaOf.get(gallery[galleryIndex]);
+    if (!media) return;
+    releaseBlob();
+    const stage = $('chat-viewer-stage');
+    const when = media.at ? new Date(media.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    $('chat-viewer-name').textContent = media.kind === 'gif' ? 'GIF' : media.name;
+    $('chat-viewer-meta').textContent = [media.sender, when, media.meta, gallery.length > 1 ? `${galleryIndex + 1} of ${gallery.length}` : ''].filter(Boolean).join(' · ');
+    const download = $('chat-viewer-download');
+    download.href = media.url;
+    download.setAttribute('download', media.kind === 'gif' ? 'chat.gif' : media.name);
+    stage.classList.toggle('is-pdf', media.kind === 'pdf');
+    if (media.kind === 'pdf') {
+      // The file is served sandboxed (no PDF viewer in a frame), so show a local copy of it.
+      stage.replaceChildren(el('p', { class: 'chat-viewer-note', text: 'Loading PDF…' }));
+      const shownIndex = galleryIndex;
+      fetch(media.url, { credentials: 'same-origin' })
+        .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
+        .then((blob) => {
+          if (!viewer.open || shownIndex !== galleryIndex) return;
+          viewerBlobUrl = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+          stage.replaceChildren(el('iframe', { class: 'chat-viewer-pdf', src: viewerBlobUrl, title: media.name }));
+        })
+        .catch(() => {
+          if (shownIndex === galleryIndex) stage.replaceChildren(el('p', { class: 'chat-viewer-note', text: 'This PDF could not be loaded. Use the download button to save it.' }));
+        });
+    } else {
+      stage.replaceChildren(el('img', {
+        class: 'chat-viewer-img', src: media.url, alt: media.kind === 'gif' ? 'GIF' : media.name,
+        referrerpolicy: media.kind === 'gif' ? 'no-referrer' : undefined,
+      }));
+    }
+    $('chat-viewer-prev').hidden = $('chat-viewer-next').hidden = gallery.length < 2;
+    $('chat-viewer-prev').disabled = galleryIndex === 0;
+    $('chat-viewer-next').disabled = galleryIndex === gallery.length - 1;
+  }
+
+  function stepViewer(step) {
+    const next = galleryIndex + step;
+    if (next < 0 || next >= gallery.length) return;
+    galleryIndex = next;
+    showMedia();
+  }
+
+  if (viewer) {
+    $('chat-viewer-close').addEventListener('click', () => viewer.close());
+    $('chat-viewer-prev').addEventListener('click', () => stepViewer(-1));
+    $('chat-viewer-next').addEventListener('click', () => stepViewer(1));
+    viewer.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft') { event.preventDefault(); stepViewer(-1); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); stepViewer(1); }
+    });
+    // A click on the dark area around the picture closes the viewer.
+    viewer.addEventListener('click', (event) => {
+      if (event.target === viewer || event.target === $('chat-viewer-stage')) viewer.close();
+    });
+    viewer.addEventListener('close', () => {
+      releaseBlob();
+      $('chat-viewer-stage').replaceChildren();
+    });
+    // GIFs come from another site, where a plain download link would just open the picture:
+    // fetch it and save the copy instead.
+    $('chat-viewer-download').addEventListener('click', async (event) => {
+      const media = mediaOf.get(gallery[galleryIndex]);
+      if (!media || media.kind !== 'gif') return;
+      event.preventDefault();
+      try {
+        const res = await fetch(media.url, { referrerPolicy: 'no-referrer' });
+        if (!res.ok) throw new Error(String(res.status));
+        const url = URL.createObjectURL(await res.blob());
+        const a = el('a', { href: url, download: 'chat.gif' });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch {
+        $('chat-viewer-meta').textContent = 'This GIF could not be downloaded.';
+      }
+    });
+  }
 
   /* ---------- start ---------- */
   (async () => {
