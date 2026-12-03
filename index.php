@@ -187,6 +187,18 @@ try {
             }
             $page = 'overview';
         }
+    } elseif ($user && !empty($user['staffRole']) && in_array($page, $employeeOnlyPages, true) && !$isPost) {
+        // Someone with a role opening one of their own pages (e.g. from a notification): show it in My workspace.
+        $_SESSION['workspace'] = 'self';
+        header('Location: ' . $_SERVER['REQUEST_URI'], true, 302);
+        exit;
+    } elseif ($user && is_document_role($user) && !staff_page_allowed($user, $page)) {
+        // Secretary / Temporary access: COE and Special Order pages only.
+        if (!$isPost) {
+            header('Location: ' . page_url('special-orders'), true, 302);
+            exit;
+        }
+        $page = 'special-orders';
     } elseif ($user && in_array($page, $employeeOnlyPages, true) && !$isPost) {
         // HR administrators use the Employee workspace view instead of these pages.
         header('Location: ' . page_url('self-service'), true, 302);
@@ -282,6 +294,11 @@ try {
                 ? 'COE released in PEPS and emailed to the employee.'
                 : 'COE released in PEPS. Email failed. ' . $result['emailError'];
             elseif ($action === 'specialorder.update') $_SESSION['web_notice'] = 'Special Order request updated.';
+            elseif ($action === 'role.set') $_SESSION['web_notice'] = $result['name'] . '’s system access is now: ' . $result['role'] . '.';
+            elseif ($action === 'role.transfer') $_SESSION['web_notice'] = 'Transfer to ' . $result['name'] . ' sent. It takes effect once the Office Head or the Super Admin approves it.';
+            elseif ($action === 'role.transfer.cancel') $_SESSION['web_notice'] = 'HR Head transfer to ' . $result['name'] . ' cancelled.';
+            elseif ($action === 'role.transfer.decide') $_SESSION['web_notice'] = (($input['status'] ?? '') === 'approved' ? $result['name'] . ' is now the HR Head. ' . $result['from'] . ' is now an Admin.' : 'HR Head transfer declined. ' . $result['from'] . ' stays HR Head.');
+            elseif ($action === 'workspace.switch') $_SESSION['web_notice'] = $result['to'] === 'hr' ? 'You are in the HR workspace.' : 'You are in My workspace: your own records.';
             elseif ($action === 'message.send') $_SESSION['web_notice'] = 'Message sent.' . ($result['emailed'] ? ' An email alert went to the recipient.' : '');
             elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = is_admin($user) ? 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.' : 'Special Order changes saved.';
             elseif ($action === 'employee.save' && !empty($result['onboarded'])) $_SESSION['web_notice'] = 'Employee added and sign-in details sent by email.';
@@ -299,6 +316,7 @@ try {
         if ($action === 'employee.request.create' && $page === 'special-order-request') $destination = 'special-orders';
         if ($action === 'message.send') { $destination = 'message'; $query = ['id' => $result['thread']]; } // open the conversation
         if ($action === 'login') $query = [];
+        if ($action === 'workspace.switch') { $destination = 'overview'; $query = []; }
         if ($action === 'coe.send') $query = ['archive' => '1'];
         if ($action === 'employee.save' && ($_POST['_employee_modal'] ?? '') === '1') {
             $destination = $page;

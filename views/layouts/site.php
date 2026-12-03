@@ -134,16 +134,21 @@
         'coe-requests' => 'file', 'special-orders' => 'file', 'recruitment' => 'briefcase', 'reports' => 'chart',
     ];
     $isAdmin = is_admin($user);
-    // HR is notified of every pending request; a supervising employee only of their direct reports' requests.
-    $needsDecision = function ($item) use ($isAdmin, $user) {
-        return $item['status'] === 'pending' && ($isAdmin || $item['empId'] !== $user['employeeId']);
+    $documentRole = $isAdmin && is_document_role($user); // Secretary / Temporary access: COE and SO pages only
+    if ($documentRole) $navIcons = array_intersect_key($navIcons, array_flip(DOCUMENT_ROLE_PAGES));
+    $staffLevel = staff_level($user);
+    // HR is notified of every pending request (but not their own, which someone else decides); a supervising
+    // employee only of their direct reports' requests. Secretary / Temporary access decide nothing.
+    $needsDecision = function ($item) use ($isAdmin, $user, $documentRole) {
+        if ($item['status'] !== 'pending' || $documentRole) return false;
+        return $isAdmin ? $item['empId'] !== ($user['selfEmployeeId'] ?? null) : $item['empId'] !== $user['employeeId'];
     };
     $pendingLeaves = array_filter($state['leaves'] ?? [], $needsDecision);
     $pendingEmployeeRequests = array_filter($state['employeeRequests'] ?? [], function ($item) use ($needsDecision) {
         return $item['type'] !== 'coe' && $needsDecision($item);
     });
     // Attendance corrections are decided by HR only.
-    $pendingCorrections = $isAdmin ? array_filter($state['corrections'] ?? [], function ($c) { return $c['status'] === 'pending'; }) : [];
+    $pendingCorrections = $isAdmin && !$documentRole ? array_filter($state['corrections'] ?? [], function ($c) use ($user) { return $c['status'] === 'pending' && $c['empId'] !== ($user['selfEmployeeId'] ?? null); }) : [];
     $pendingCount = count($pendingLeaves) + count($pendingEmployeeRequests) + count($pendingCorrections);
     // Special Orders the secretary still has to generate or get signed.
     $openSpecialOrders = $isAdmin ? count(array_filter($state['employeeRequests'] ?? [], function ($r) {
@@ -154,6 +159,11 @@
     foreach ($pendingLeaves as $leave) $notifications[] = ['leave', $leave];
     foreach ($pendingEmployeeRequests as $request) $notifications[] = ['request', $request];
     foreach ($pendingCorrections as $correction) $notifications[] = ['correction', $correction + ['start' => $correction['date']]];
+    // An HR Head transfer waits for the Office Head or the Super Admin.
+    if ($isAdmin && in_array($staffLevel, ['super', 'office_head'], true) && ($transfer = pending_role_transfer())) {
+        array_unshift($notifications, ['transfer', ['empId' => $transfer['toEmpId'], 'start' => substr($transfer['requestedAt'], 0, 10), 'from' => $transfer['fromName']]]);
+        $pendingCount++;
+    }
     $notifications = array_slice($notifications, 0, 8);
     $myUpdates = $isAdmin ? [] : employee_updates($state, (int) $user['employeeId']);
     $reviewPage = $isAdmin ? 'time-off' : 'supervisor';
@@ -176,6 +186,15 @@
                     <div><strong><?= h($settings['company'] ?? 'HRMS') ?></strong><span><?= h($isAdmin ? ($settings['workspace'] ?? 'Workspace') : 'Employee workspace') ?></span></div>
                     <?= icon('chevDown', 14) ?>
                 </a>
+                <?php if (!empty($user['staffRole'])): // someone with a role: their own records, or the HR screens for their role ?>
+                <div class="workspace-toggle" role="group" aria-label="Workspace">
+                    <?php foreach (['hr' => ['HR', 'users'], 'self' => ['Personal', 'user']] as $to => [$label, $toggleIcon]): $current = $user['workspace'] === $to; ?>
+                    <form method="post"><?php hidden_inputs(['_action' => 'workspace.switch', '_token' => $_SESSION['web_csrf'] ?? '', 'to' => $to]); ?>
+                        <button type="submit" class="<?= $current ? 'active' : '' ?>"<?= $current ? ' aria-pressed="true" disabled' : ' aria-pressed="false"' ?> title="<?= h($to === 'hr' ? 'HR screens for your role: ' . STAFF_ROLE_LABELS[$user['staffRole']] : 'Your own attendance, time off, COE and Special Orders') ?>"><?= icon($toggleIcon, 14) ?><span><?= h($label) ?></span></button>
+                    </form>
+                    <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
             </div>
             <?php if (!$isAdmin) $navIcons = ['overview' => 'grid', 'my-time-off' => 'calendar', 'my-coe' => 'file', 'special-orders' => 'file', 'my-attendance' => 'clock', 'my-profile' => 'user']; ?>
             <?php $navIcons['work-calendar'] = 'calendar'; ?>
@@ -192,7 +211,7 @@
                 </nav>
             </div>
             <div class="side-spacer"></div>
-            <?php $sideLinks = $isAdmin ? ['supervisor', 'self-service'] : ($user['hasTeam'] ? ['supervisor'] : []); ?>
+            <?php $sideLinks = $documentRole ? [] : ($isAdmin ? ['supervisor', 'self-service'] : ($user['hasTeam'] ? ['supervisor'] : [])); ?>
             <?php if ($sideLinks): ?>
             <div class="side-links">
                 <?php foreach ($sideLinks as $key): ?>
@@ -251,10 +270,10 @@
                                 <?php foreach ($notifications as [$kind, $item]):
                                     $employee = $employeesById[$item['empId']] ?? null;
                                     $name = $employee ? employee_name($employee) : 'Former employee';
-                                    $label = $kind === 'leave' ? 'Requested ' . strtolower($item['type'])
-                                        : ($kind === 'correction' ? 'Attendance correction' : employee_request_label($item['type']) . ' · ' . $item['purpose']);
+                                    $label = $kind === 'transfer' ? 'To become HR Head (from ' . $item['from'] . ') · needs your approval' : ($kind === 'leave' ? 'Requested ' . strtolower($item['type'])
+                                        : ($kind === 'correction' ? 'Attendance correction' : employee_request_label($item['type']) . ' · ' . $item['purpose']));
                                 ?>
-                                    <a class="notification-item is-warn" href="<?= h($kind === 'correction' ? page_url('attendance') : page_url($reviewPage, $reviewQuery)) ?>">
+                                    <a class="notification-item is-warn" href="<?= h($kind === 'transfer' ? page_url('preferences') : ($kind === 'correction' ? page_url('attendance') : page_url($reviewPage, $reviewQuery))) ?>">
                                         <span class="avatar sm notification-status"><?= h(initials($name)) ?></span>
                                         <span><strong><?= h($name) ?></strong><small><?= h($label) ?> · <?= h($item['start']) ?></small></span>
                                     </a>
@@ -266,7 +285,7 @@
                         </div>
                     </details>
                     <details class="popover-wrap web-user">
-                        <summary class="user-btn"><?= person_avatar($user['name'], '', $user['avatarUrl'] ?? null) ?><span class="who-text"><strong><?= h($user['name']) ?></strong><span><?= h($isAdmin ? 'Administrator · ' . $user['role'] : $user['role'] . ' · Employee') ?></span></span><?= icon('chevDown', 14) ?></summary>
+                        <summary class="user-btn"><?= person_avatar($user['name'], '', $user['avatarUrl'] ?? null) ?><span class="who-text"><strong><?= h($user['name']) ?></strong><span><?= h($isAdmin ? ($staffLevel === 'admin' && empty($user['staffRole']) ? 'Administrator' : STAFF_ROLE_LABELS[$staffLevel]) . ' · ' . $user['role'] : $user['role'] . ' · ' . (!empty($user['staffRole']) ? STAFF_ROLE_LABELS[$user['staffRole']] . ' (personal view)' : 'Employee')) ?></span></span><?= icon('chevDown', 14) ?></summary>
                         <div class="popover menu">
                             <?php if ($isAdmin): ?><a href="<?= h(page_url('preferences')) ?>"><?= icon('settings') ?> Settings</a><?php endif; ?>
                             <a href="<?= h(page_url($isAdmin ? 'self-service' : 'my-profile')) ?>"><?= icon('user') ?> <?= h($isAdmin ? $pages['self-service'] : 'My profile') ?></a><hr>
@@ -336,6 +355,7 @@
     <script src="<?= h(versioned_asset('assets/js/messages-live.js')) ?>" defer></script>
     <?php if (in_array($page, ['employees', 'recruitment'], true)): ?>
         <script src="<?= h(versioned_asset('assets/js/employee-position.js')) ?>" defer></script>
+        <script src="<?= h(versioned_asset('assets/js/system-access.js')) ?>" defer></script>
     <?php endif; ?>
 <?php endif; ?>
 <?php if ($user || !empty($sessionReplaced)): ?>

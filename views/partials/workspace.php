@@ -161,7 +161,7 @@ function workspace_view(array $state, bool $supervisor): void
                 if ($request['destination'] !== '') echo '<div><span>Destination</span><strong>' . h($request['destination']) . '</strong></div>';
                 echo '</div>';
                 if ($request['details'] !== '') echo '<div class="workspace-request-reason"><span>Details</span><p>' . h($request['details']) . '</p></div>';
-                if ($request['status'] === 'pending') {
+                if ($request['status'] === 'pending' && decision_allowed((int) $request['empId'])) {
                     echo '<div class="workspace-request-actions">';
                     action_button('employee.request.decide', 'Approve', ['id' => $request['id'], 'status' => 'approved', 'reviewerId' => $profileId]);
                     action_button('employee.request.decide', 'Decline', ['id' => $request['id'], 'status' => 'rejected', 'reviewerId' => $profileId]);

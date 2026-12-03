@@ -21,6 +21,7 @@ function action_handler(string $action): string
         'password.change' => 'act_password_change',
         'account.create' => 'act_account_create', 'account.password' => 'act_account_password', 'account.remove' => 'act_account_remove',
         'admin.create' => 'act_admin_create',
+        'role.set' => 'act_role_set', 'role.transfer' => 'act_role_transfer', 'role.transfer.decide' => 'act_role_transfer_decide', 'role.transfer.cancel' => 'act_role_transfer_cancel', 'workspace.switch' => 'act_workspace_switch',
         'employee.position.add' => 'act_employee_position_add',
         'vehicle.add' => 'act_vehicle_add', 'vehicle.delete' => 'act_vehicle_delete',
         'announcement.save' => 'act_announcement_save', 'announcement.delete' => 'act_announcement_delete',
@@ -41,9 +42,18 @@ function action_handler(string $action): string
    tampered form can't act for someone else. */
 function authorize_action(string $action, array &$in, array $user): void
 {
-    if (is_admin($user)) return;
+    if (is_admin($user)) {
+        // HR workspace: held to the person's role (api/lib/roles.php).
+        authorize_staff_action($action, $in, $user);
+        log_staff_activity($user, $action, $in);
+        return;
+    }
     $me = (int) $user['employeeId'];
     switch ($action) {
+        case 'workspace.switch':
+            if (empty($user['staffRole'])) fail('Your account has no HR workspace.', 403);
+            return;
+
         case 'password.change':
         case 'profile.email.save':
         case 'profile.photo':

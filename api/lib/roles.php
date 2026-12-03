@@ -1,0 +1,441 @@
+<?php
+declare(strict_types=1);
+
+/* System roles and who may do what.
+
+   Super Admin   The system's own default administrator account (users.is_super). Belongs to
+                 no employee, so it outlasts any administration. Can do everything, including
+                 giving or removing every role below. It can't be demoted or removed here.
+   Office Head   One employee at a time: the head of office (the CSS). Full HR work, and gives or
+                 removes every role below, including HR Head. Only the Super Admin assigns it, so it
+                 isn't tied to a position HR could edit.
+   HR Head       One employee at a time. Full HR work, and gives or removes the Admin,
+                 Secretary and Temporary roles. Hands HR Head over with "Transfer".
+   Admin         Employees doing HR work: everything HR does, but no role changes.
+   Secretary     Prepares COEs and Special Orders: generate, print, upload the signed copy, send.
+   Temporary     Like Secretary, with an end date (e.g. OJT trainees in HR). Stops by itself.
+   Employee      Everyone else: only their own records.
+
+   An employee who holds a role still signs in with their own employee login. They switch
+   between "My workspace" (their own records, as any employee) and "HR workspace" (the HR
+   screens, limited to their role). Nobody can approve, decide or issue their own requests,
+   and nobody can change their own role. */
+
+const STAFF_ROLES = ['office_head', 'hr_head', 'admin', 'secretary', 'temporary'];
+const STAFF_ROLE_LABELS = [
+    'super' => 'Super Admin', 'office_head' => 'Office Head', 'hr_head' => 'HR Head', 'admin' => 'Admin / HR',
+    'secretary' => 'Secretary', 'temporary' => 'Temporary access', '' => 'Employee',
+];
+const STAFF_ROLE_HINTS = [
+    'office_head' => 'Head of office (the CSS). Full HR access, and gives or removes every role below, including HR Head. Only one person; assigned by the Super Admin.',
+    'hr_head' => 'Full HR access, and gives or removes the Admin, Secretary and Temporary roles. Only one person at a time.',
+    'admin' => 'Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Can’t change roles.',
+    'secretary' => 'Prepares COEs and Special Orders: generate, print, upload the signed copy and send. No approvals.',
+    'temporary' => 'Same as Secretary, until the end date (e.g. OJT trainees). Switches off automatically.',
+    '' => 'Only their own records.',
+];
+// Pages the Secretary and Temporary roles can open in the HR workspace.
+const DOCUMENT_ROLE_PAGES = ['coe-requests', 'coe-certificate', 'special-orders', 'special-order-edit', 'special-order-print',
+    'special-order-file', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'help', 'work-calendar', 'preferences'];
+// What they can do there: document work only.
+const DOCUMENT_ROLE_ACTIONS = ['specialorder.generate', 'specialorder.update', 'specialorder.email', 'specialorder.sign',
+    'coe.update', 'coe.send', 'message.send', 'password.change', 'profile.photo', 'profile.photo.remove', 'workspace.switch'];
+
+function ensure_staff_roles(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    ensure_account_columns();
+    $columns = array_flip(q('SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = ?', [DB_NAME, 'users'])->fetchAll(PDO::FETCH_COLUMN));
+    $add = [];
+    if (!isset($columns['is_super'])) $add[] = 'ADD COLUMN is_super TINYINT(1) NOT NULL DEFAULT 0';
+    if (!isset($columns['staff_role'])) $add[] = 'ADD COLUMN staff_role VARCHAR(20) NULL';
+    if (!isset($columns['staff_role_until'])) $add[] = 'ADD COLUMN staff_role_until DATE NULL';
+    if ($add) {
+        try {
+            q('ALTER TABLE users ' . implode(', ', $add));
+        } catch (PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) !== 1060) throw $e; // added by a request running at the same time
+        }
+    }
+    // The Super Admin is the system's first administrator account (the default "admin").
+    if (!q('SELECT 1 FROM users WHERE is_super = 1')->fetchColumn()) {
+        q("UPDATE users SET is_super = 1 WHERE id = (SELECT id FROM (SELECT MIN(id) AS id FROM users WHERE account_role = 'admin') AS first_admin)");
+    }
+    q("CREATE TABLE IF NOT EXISTS role_changes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        from_role VARCHAR(20) NULL,
+        to_role VARCHAR(20) NULL,
+        until_date DATE NULL,
+        changed_by INT NULL,
+        changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_role_changes_user (user_id)
+    )");
+    q("CREATE TABLE IF NOT EXISTS staff_activity (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        staff_role VARCHAR(20) NOT NULL,
+        action VARCHAR(60) NOT NULL,
+        target VARCHAR(60) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_staff_activity_user (user_id, created_at)
+    )");
+    q("CREATE TABLE IF NOT EXISTS role_transfer_requests (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        from_user_id INT NOT NULL,
+        to_user_id INT NOT NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'pending',
+        requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        decided_by INT NULL,
+        decided_at DATETIME NULL,
+        INDEX idx_role_transfer_status (status)
+    )");
+    $checked = true;
+}
+
+/* The role an account holds right now: '' when none, or when Temporary access has ended. */
+function effective_staff_role(?string $role, ?string $until): string
+{
+    if (!in_array($role, STAFF_ROLES, true)) return '';
+    if ($role === 'temporary' && ($until === null || $until < date('Y-m-d'))) return '';
+    return $role;
+}
+
+/* The level of the signed-in user, as current_user() returns them. */
+function staff_level(array $user): string
+{
+    if (($user['accountRole'] ?? '') !== 'admin') return '';
+    if (!empty($user['isSuper'])) return 'super';
+    return $user['staffRole'] ?? 'admin'; // a standalone administrator account from before roles existed counts as Admin
+}
+
+function can_manage_roles(array $user): bool
+{
+    return in_array(staff_level($user), ['super', 'office_head', 'hr_head'], true);
+}
+
+/* Full HR work (everything but role changes): Super Admin, HR Head and Admin. */
+function has_full_hr_access(array $user): bool
+{
+    return in_array(staff_level($user), ['super', 'office_head', 'hr_head', 'admin'], true);
+}
+
+/* Secretary or Temporary in the HR workspace: COE and Special Order documents only. */
+function is_document_role(array $user): bool
+{
+    return in_array(staff_level($user), ['secretary', 'temporary'], true);
+}
+
+function staff_page_allowed(array $user, string $page): bool
+{
+    return !is_document_role($user) || in_array($page, DOCUMENT_ROLE_PAGES, true);
+}
+
+/* Checks a write made in the HR workspace. Super Admin may do anything; everyone else is held to
+   their role, may not change roles unless HR Head, and may not decide their own requests. */
+function authorize_staff_action(string $action, array &$in, array $user): void
+{
+    $level = staff_level($user);
+    if ($action === 'admin.create') {
+        // One Super Admin only; everyone else with HR access is an employee given a role.
+        fail('New administrators are employees given a role. Open their employee profile and use System access.', 403);
+    }
+    if ($level === 'super') return;
+    if ($action === 'profile.save' && !empty($user['staffRole'])) {
+        fail('Your name and position come from your employee record. Ask HR to update them there.', 403);
+    }
+    if ($action === 'role.transfer.decide') {
+        if ($level !== 'office_head') fail('Only the Office Head or the Super Admin can approve an HR Head transfer.', 403);
+        return;
+    }
+    if (in_array($action, ['role.set', 'role.transfer', 'role.transfer.cancel'], true)) {
+        if (!in_array($level, ['office_head', 'hr_head'], true)) fail('Only the Office Head, the HR Head or the Super Admin can change roles.', 403);
+        return; // act_role_set / act_role_transfer check the details
+    }
+    if (is_document_role($user) && !in_array($action, DOCUMENT_ROLE_ACTIONS, true)) {
+        fail('Your role (' . STAFF_ROLE_LABELS[$level] . ') can prepare COEs and Special Orders only. Ask the HR Head for anything else.', 403);
+    }
+    // A login reset would let someone sign in as that person, and offboarding ends their access:
+    // only allowed on people ranked below you.
+    $targets = ['account.create' => 'empId', 'account.password' => 'empId', 'account.remove' => 'empId',
+        'employee.status' => 'id', 'employee.delete' => 'id'];
+    if (isset($targets[$action])) {
+        $targetRole = employee_staff_role((int) ($in[$targets[$action]] ?? 0))['role'] ?? '';
+        if ($targetRole !== '' && staff_rank($targetRole) >= staff_rank($level)) {
+            fail('This person is ' . STAFF_ROLE_LABELS[$targetRole] . '. Only someone ranked above them can change their login or employment status.', 403);
+        }
+    }
+    $self = (int) ($user['selfEmployeeId'] ?? 0);
+    if ($self) block_own_request_decision($action, $in, $self);
+}
+
+function staff_rank(string $role): int
+{
+    return ['super' => 5, 'office_head' => 4, 'hr_head' => 3, 'admin' => 2, 'secretary' => 1, 'temporary' => 1][$role] ?? 0;
+}
+
+/* Nobody approves, decides or issues their own request, or edits their own employment record. */
+function block_own_request_decision(string $action, array $in, int $self): void
+{
+    $id = (int) ($in['id'] ?? 0);
+    $owner = null;
+    $what = '';
+    switch ($action) {
+        case 'leave.decide':
+            $owner = q('SELECT emp_id FROM leave_requests WHERE id = ?', [$id])->fetchColumn();
+            $what = 'your own leave';
+            break;
+        case 'leave.create':
+            if ((int) ($in['empId'] ?? 0) === $self && !empty($in['approveNow'])) {
+                fail('You can’t approve your own leave. Request it from My workspace; another administrator will decide it.', 403);
+            }
+            return;
+        case 'employee.request.decide':
+            $owner = q('SELECT emp_id FROM employee_requests WHERE id = ?', [$id])->fetchColumn();
+            $what = 'your own Special or Travel Order';
+            break;
+        case 'correction.decide':
+            $owner = q('SELECT emp_id FROM attendance_corrections WHERE id = ?', [$id])->fetchColumn();
+            $what = 'your own attendance correction';
+            break;
+        case 'coe.send':
+            $owner = q("SELECT emp_id FROM employee_requests WHERE id = ? AND request_type = 'coe'", [(int) ($in['requestId'] ?? 0)])->fetchColumn();
+            $what = 'your own Certificate of Employment';
+            break;
+        case 'attendance.set':
+            if ((int) ($in['empId'] ?? 0) === $self) fail('You can’t change your own attendance. Send a correction from My workspace instead.', 403);
+            return;
+        case 'employee.save':
+        case 'employee.status':
+        case 'employee.delete':
+            if ((int) ($in['id'] ?? 0) === $self) fail('You can’t change your own employee record. Ask another administrator.', 403);
+            return;
+        case 'account.create':
+        case 'account.password':
+        case 'account.remove':
+            if ((int) ($in['empId'] ?? 0) === $self) fail('You can’t change your own login here. Use Settings to change your password.', 403);
+            return;
+        default:
+            return;
+    }
+    if ($owner !== false && $owner !== null && (int) $owner === $self) {
+        fail('You can’t decide ' . $what . '. Another administrator has to do it.', 403);
+    }
+}
+
+/* Records what someone with a role (not the Super Admin) did in the HR workspace. */
+function log_staff_activity(array $user, string $action, array $in): void
+{
+    $level = staff_level($user);
+    if ($level === '' || $level === 'super' || in_array($action, ['workspace.switch', 'theme'], true)) return;
+    $target = '';
+    foreach (['id', 'requestId', 'empId'] as $key) {
+        if (isset($in[$key]) && is_scalar($in[$key]) && (string) $in[$key] !== '') { $target = $key . ' ' . $in[$key]; break; }
+    }
+    q('INSERT INTO staff_activity (user_id, staff_role, action, target) VALUES (?, ?, ?, ?)', [(int) $user['id'], $level, $action, $target ?: null]);
+}
+
+/* ---------- Role changes (Super Admin and HR Head) ---------- */
+
+function role_account_for_employee(int $empId): array
+{
+    $account = q("SELECT u.id, u.staff_role, u.staff_role_until, e.status, e.first_name, e.last_name FROM users u JOIN employees e ON e.id = u.employee_id
+                  WHERE u.employee_id = ? AND u.account_role = 'employee'", [$empId])->fetch();
+    if (!$account) fail('This employee has no login yet. Give them one under Sign-in access first, then choose their role.', 422);
+    if ($account['status'] !== 'Active') fail('Only active employees can be given a role.', 422);
+    return $account;
+}
+
+function record_role_change(int $userId, ?string $from, ?string $to, ?string $until, int $by): void
+{
+    q('INSERT INTO role_changes (user_id, from_role, to_role, until_date, changed_by) VALUES (?, ?, ?, ?, ?)', [$userId, $from ?: null, $to ?: null, $until, $by ?: null]);
+}
+
+function act_role_set(array $in, array $user): array
+{
+    ensure_staff_roles();
+    $level = staff_level($user);
+    if (!can_manage_roles($user)) fail('Only the Office Head, the HR Head or the Super Admin can change roles.', 403);
+    $empId = int_in($in, 'empId');
+    $role = (string) ($in['role'] ?? '');
+    if ($role !== '' && !in_array($role, STAFF_ROLES, true)) fail('Choose a valid role.', 422, 'role');
+    if ($empId === (int) ($user['selfEmployeeId'] ?? 0)) fail('You can’t change your own role. Ask the Super Admin.', 403);
+    $account = role_account_for_employee($empId);
+    $current = effective_staff_role($account['staff_role'], $account['staff_role_until']);
+    // Each level manages only the levels below it.
+    if ($current === 'office_head' && $level !== 'super') fail('Only the Super Admin can change the Office Head’s role.', 403);
+    if ($role === 'office_head' && $level !== 'super') fail('Only the Super Admin can make someone Office Head.', 403, 'role');
+    if ($level === 'hr_head') {
+        if ($role === 'hr_head') fail('To make someone HR Head, use Transfer HR Head. You become an Admin.', 403, 'role');
+        if ($current === 'hr_head') fail('Only the Office Head or the Super Admin can change the HR Head’s role.', 403);
+    }
+    $until = null;
+    if ($role === 'temporary') {
+        $until = date_in($in, 'until', true, 'End date');
+        if ($until < date('Y-m-d')) fail('The end date can’t be in the past.', 422, 'until');
+    }
+    db()->beginTransaction();
+    // A role change for either person (or a new HR Head) makes a waiting HR Head transfer moot.
+    q("UPDATE role_transfer_requests SET status = 'cancelled', decided_by = ?, decided_at = NOW()
+        WHERE status = 'pending' AND (? OR from_user_id = ? OR to_user_id = ?)", [$user['id'], (int) ($role === 'hr_head'), $account['id'], $account['id']]);
+    if (in_array($role, ['office_head', 'hr_head'], true)) {
+        // Only one Office Head and one HR Head: the one before becomes an Admin.
+        foreach (q('SELECT id FROM users WHERE staff_role = ? AND id <> ?', [$role, $account['id']])->fetchAll(PDO::FETCH_COLUMN) as $previous) {
+            q("UPDATE users SET staff_role = 'admin', staff_role_until = NULL WHERE id = ?", [$previous]);
+            record_role_change((int) $previous, $role, 'admin', null, (int) $user['id']);
+        }
+    }
+    q('UPDATE users SET staff_role = ?, staff_role_until = ? WHERE id = ?', [$role ?: null, $until, $account['id']]);
+    record_role_change((int) $account['id'], $current, $role, $until, (int) $user['id']);
+    db()->commit();
+    return ['name' => $account['first_name'] . ' ' . $account['last_name'], 'role' => STAFF_ROLE_LABELS[$role]];
+}
+
+/* The HR Head asks to hand the role to an Admin. It waits for the Office Head or the Super Admin:
+   on approval the Admin becomes HR Head and the HR Head becomes an Admin. */
+function act_role_transfer(array $in, array $user): array
+{
+    ensure_staff_roles();
+    if (staff_level($user) !== 'hr_head') fail('Only the HR Head can transfer the role.', 403);
+    $account = role_account_for_employee(int_in($in, 'empId'));
+    if ((int) $account['id'] === (int) $user['id']) fail('You are already the HR Head.', 422);
+    if (effective_staff_role($account['staff_role'], $account['staff_role_until']) !== 'admin') {
+        fail('HR Head can only be transferred to someone who already has the Admin role.', 422);
+    }
+    if (pending_role_transfer()) fail('A transfer is already waiting for approval. Cancel it first to choose someone else.', 409);
+    q('INSERT INTO role_transfer_requests (from_user_id, to_user_id) VALUES (?, ?)', [$user['id'], $account['id']]);
+    return ['name' => $account['first_name'] . ' ' . $account['last_name']];
+}
+
+function act_role_transfer_cancel(array $in, array $user): array
+{
+    ensure_staff_roles();
+    $pending = pending_role_transfer();
+    if (!$pending || $pending['fromUserId'] !== (int) $user['id']) fail('There is no transfer of yours waiting for approval.', 404);
+    q("UPDATE role_transfer_requests SET status = 'cancelled', decided_by = ?, decided_at = NOW() WHERE id = ?", [$user['id'], $pending['id']]);
+    return ['name' => $pending['toName']];
+}
+
+function act_role_transfer_decide(array $in, array $user): array
+{
+    ensure_staff_roles();
+    if (!in_array(staff_level($user), ['super', 'office_head'], true)) fail('Only the Office Head or the Super Admin can approve an HR Head transfer.', 403);
+    $status = (string) ($in['status'] ?? '');
+    if (!in_array($status, ['approved', 'rejected'], true)) fail('Choose approve or decline.', 422);
+    $pending = pending_role_transfer();
+    if (!$pending || $pending['id'] !== int_in($in, 'id')) fail('This transfer was already decided or cancelled.', 409);
+    if ($status === 'approved') {
+        $from = q('SELECT staff_role, staff_role_until FROM users WHERE id = ?', [$pending['fromUserId']])->fetch();
+        $to = q("SELECT u.staff_role, u.staff_role_until, e.status FROM users u JOIN employees e ON e.id = u.employee_id WHERE u.id = ?", [$pending['toUserId']])->fetch();
+        if (!$from || effective_staff_role($from['staff_role'], $from['staff_role_until']) !== 'hr_head'
+            || !$to || $to['status'] !== 'Active' || effective_staff_role($to['staff_role'], $to['staff_role_until']) !== 'admin') {
+            q("UPDATE role_transfer_requests SET status = 'cancelled', decided_by = ?, decided_at = NOW() WHERE id = ?", [$user['id'], $pending['id']]);
+            fail('Their roles changed since the request, so it was cancelled. Change roles from the employee profile instead.', 409);
+        }
+    }
+    db()->beginTransaction();
+    q('UPDATE role_transfer_requests SET status = ?, decided_by = ?, decided_at = NOW() WHERE id = ?', [$status, $user['id'], $pending['id']]);
+    if ($status === 'approved') {
+        q("UPDATE users SET staff_role = 'hr_head', staff_role_until = NULL WHERE id = ?", [$pending['toUserId']]);
+        q("UPDATE users SET staff_role = 'admin', staff_role_until = NULL WHERE id = ?", [$pending['fromUserId']]);
+        record_role_change($pending['toUserId'], 'admin', 'hr_head', null, (int) $user['id']);
+        record_role_change($pending['fromUserId'], 'hr_head', 'admin', null, (int) $user['id']);
+    }
+    db()->commit();
+    return ['name' => $pending['toName'], 'from' => $pending['fromName']];
+}
+
+/* The HR Head transfer waiting for approval, if any (there is at most one). */
+function pending_role_transfer(): ?array
+{
+    ensure_staff_roles();
+    $r = q("SELECT t.id, t.from_user_id, t.to_user_id, t.requested_at,
+                   fe.id AS from_emp, CONCAT(fe.first_name, ' ', fe.last_name) AS from_name,
+                   te.id AS to_emp, CONCAT(te.first_name, ' ', te.last_name) AS to_name
+              FROM role_transfer_requests t
+              JOIN users fu ON fu.id = t.from_user_id LEFT JOIN employees fe ON fe.id = fu.employee_id
+              JOIN users tu ON tu.id = t.to_user_id LEFT JOIN employees te ON te.id = tu.employee_id
+             WHERE t.status = 'pending' ORDER BY t.id DESC LIMIT 1")->fetch();
+    if (!$r) return null;
+    return ['id' => (int) $r['id'], 'fromUserId' => (int) $r['from_user_id'], 'toUserId' => (int) $r['to_user_id'],
+        'fromEmpId' => (int) $r['from_emp'], 'toEmpId' => (int) $r['to_emp'], 'fromName' => (string) $r['from_name'],
+        'toName' => (string) $r['to_name'], 'requestedAt' => $r['requested_at']];
+}
+
+/* Everyone holding a role now, for the Roles & access card. */
+function staff_role_holders(): array
+{
+    ensure_staff_roles();
+    $rows = q("SELECT u.id, u.username, u.display_name, u.account_role, u.is_super, u.staff_role, u.staff_role_until, u.employee_id,
+                      e.first_name, e.last_name, e.title, e.status
+                 FROM users u LEFT JOIN employees e ON e.id = u.employee_id
+                WHERE u.account_role = 'admin' OR u.staff_role IS NOT NULL
+                ORDER BY u.is_super DESC, FIELD(u.staff_role, 'office_head', 'hr_head', 'admin', 'secretary', 'temporary'), e.last_name, u.display_name")->fetchAll();
+    $out = [];
+    foreach ($rows as $r) {
+        if ($r['account_role'] === 'admin') {
+            $role = $r['is_super'] ? 'super' : 'admin';
+            $name = $r['display_name'];
+        } else {
+            $role = effective_staff_role($r['staff_role'], $r['staff_role_until']);
+            $name = $r['first_name'] . ' ' . $r['last_name'];
+        }
+        $expired = $r['account_role'] !== 'admin' && $role === '' && $r['staff_role'] === 'temporary';
+        $out[] = ['userId' => (int) $r['id'], 'empId' => $r['employee_id'] ? (int) $r['employee_id'] : null, 'name' => $name,
+            'title' => $r['title'] ?? 'Administrator account', 'role' => $expired ? 'temporary' : $role, 'until' => $r['staff_role_until'],
+            'expired' => $expired, 'standalone' => $r['account_role'] === 'admin', 'username' => $r['username']];
+    }
+    return $out;
+}
+
+/* One employee's role, for their profile: [role, until, history]. */
+function employee_staff_role(int $empId): ?array
+{
+    ensure_staff_roles();
+    $u = q("SELECT id, staff_role, staff_role_until FROM users WHERE employee_id = ? AND account_role = 'employee'", [$empId])->fetch();
+    if (!$u) return null;
+    $history = q("SELECT c.from_role, c.to_role, c.until_date, c.changed_at, COALESCE(CONCAT(e.first_name, ' ', e.last_name), b.display_name) AS by_name
+                    FROM role_changes c LEFT JOIN users b ON b.id = c.changed_by LEFT JOIN employees e ON e.id = b.employee_id
+                   WHERE c.user_id = ? ORDER BY c.changed_at DESC, c.id DESC LIMIT 6", [$u['id']])->fetchAll();
+    return ['userId' => (int) $u['id'], 'role' => effective_staff_role($u['staff_role'], $u['staff_role_until']),
+        'stored' => (string) $u['staff_role'], 'until' => $u['staff_role_until'], 'history' => $history];
+}
+
+function recent_staff_activity(int $limit = 15): array
+{
+    ensure_staff_roles();
+    return q("SELECT a.action, a.target, a.staff_role, a.created_at, CONCAT(e.first_name, ' ', e.last_name) AS name
+                FROM staff_activity a JOIN users u ON u.id = a.user_id LEFT JOIN employees e ON e.id = u.employee_id
+               ORDER BY a.created_at DESC, a.id DESC LIMIT " . max(1, $limit))->fetchAll();
+}
+
+/* SQL condition (users table aliased u): the account may use the HR screens. */
+const STAFF_ACCESS_SQL = "(u.account_role = 'admin' OR (u.account_role = 'employee' AND (u.staff_role IN ('office_head', 'hr_head', 'admin', 'secretary')
+    OR (u.staff_role = 'temporary' AND u.staff_role_until >= CURDATE()))))";
+
+function user_id_has_hr_access(int $userId): bool
+{
+    ensure_staff_roles();
+    return (bool) q('SELECT 1 FROM users u WHERE u.id = ? AND ' . STAFF_ACCESS_SQL, [$userId])->fetchColumn();
+}
+
+/* "HR workspace" / "My workspace" for an employee who holds a role. */
+function act_workspace_switch(array $in, array $user): array
+{
+    if (empty($user['staffRole'])) fail('Your account has no HR workspace.', 403);
+    $_SESSION['workspace'] = one_of((string) ($in['to'] ?? ''), ['hr', 'self'], 'Workspace');
+    return ['to' => $_SESSION['workspace']];
+}
+
+/* Views: false when the signed-in HR user is the person who filed the request (they can't decide
+   their own), or holds a document-only role. authorize_staff_action enforces the same on submit. */
+function decision_allowed(int $empId): bool
+{
+    static $user = false;
+    if ($user === false) $user = current_user();
+    if (!$user) return false;
+    if (is_document_role($user)) return false;
+    $self = (int) ($user['selfEmployeeId'] ?? 0);
+    return !$self || $self !== $empId;
+}

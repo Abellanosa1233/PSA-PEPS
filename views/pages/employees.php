@@ -41,6 +41,7 @@ function employees_view(array $state): void
         }
         confirm_action('employee.delete', 'Delete employee', 'This also deletes the employee’s attendance and leave records, and their sign-in access.', ['id' => $id]);
         echo '</section>';
+        system_access_card($state, $employee);
         dtr_card_form($id, false);
         hr_personal_details_card($employee);
         hr_employee_documents_card($state, $employee);

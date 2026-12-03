@@ -27,7 +27,7 @@ try {
         if ($operation === 'status') {
             $userId = quiet_signed_in_user_id();
             if (!$userId) fail('Sign in again to check the attachment.', 401);
-            if (q('SELECT account_role FROM users WHERE id=?', [$userId])->fetchColumn() !== 'admin') {
+            if (!user_id_has_hr_access($userId)) {
                 fail('You do not have access to COE attachments.', 403);
             }
         } else {

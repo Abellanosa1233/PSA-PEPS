@@ -245,7 +245,7 @@ $editFields = function (array $o) {
             <div class="modal-foot">
                 <form method="dialog"><button class="btn" autofocus>Close</button></form>
                 <?php if ($isAdmin): ?>
-                    <?php if ($stage === 'requested' && $o['status'] === 'pending') action_button('employee.request.decide', 'Decline', ['id' => $o['id'], 'status' => 'rejected']); ?>
+                    <?php if ($stage === 'requested' && $o['status'] === 'pending' && decision_allowed((int) $o['empId'])) action_button('employee.request.decide', 'Decline', ['id' => $o['id'], 'status' => 'rejected']); ?>
                     <?php if ($stage === 'requested' || $stage === 'for_signature'): ?>
                         <a class="btn primary" href="<?= h(page_url('special-order-edit', ['id' => $o['id']])) ?>"><?= $stage === 'requested' ? 'Prepare SO' : 'Edit SO' ?></a>
                     <?php endif; ?>

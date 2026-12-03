@@ -51,7 +51,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
                 $l['reason'] !== '' ? $l['reason'] : '—',
                 function () use ($l) { return status_badge($l['status']); },
                 function () use ($l, $state, $canDecide) {
-                    if ($l['status'] === 'pending' && $canDecide) {
+                    if ($l['status'] === 'pending' && $canDecide && decision_allowed((int) $l['empId'])) {
                         action_button('leave.decide', 'Approve', ['id' => $l['id'], 'status' => 'approved']);
                         action_button('leave.decide', 'Decline', ['id' => $l['id'], 'status' => 'rejected']);
                     }
@@ -72,6 +72,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
                     echo h($l['start'] . ' – ' . $l['end']) . '<span class="sub">' . h(days_label($l['days'])) . '</span>';
                 },
                 function () use ($l) {
+                    if (!decision_allowed((int) $l['empId'])) { echo '<span class="muted">Your request</span>'; return; }
                     action_button('leave.decide', 'Approve', ['id' => $l['id'], 'status' => 'approved']);
                     action_button('leave.decide', 'Decline', ['id' => $l['id'], 'status' => 'rejected']);
                 },
@@ -98,7 +99,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
         ];
         if ($hasActions) {
             $row[] = function () use ($l, $canDecide, $canCancelLeave) {
-                if ($l['status'] === 'pending' && $canDecide) {
+                if ($l['status'] === 'pending' && $canDecide && decision_allowed((int) $l['empId'])) {
                     action_button('leave.decide', 'Approve', ['id' => $l['id'], 'status' => 'approved']);
                     action_button('leave.decide', 'Decline', ['id' => $l['id'], 'status' => 'rejected']);
                 }

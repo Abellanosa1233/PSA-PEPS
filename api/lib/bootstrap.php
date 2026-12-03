@@ -273,22 +273,33 @@ function current_user(): ?array
     ensure_leave_extras();
     ensure_attendance_corrections();
     ensure_profile_details();
+    ensure_staff_roles();
     $u = q('SELECT u.id, u.username, u.display_name, u.role_title, u.profile_image_updated_at, u.account_role, u.employee_id,
-                   u.must_change_password, e.first_name, e.last_name, e.title, e.status AS employee_status
+                   u.must_change_password, u.is_super, u.staff_role, u.staff_role_until,
+                   e.first_name, e.last_name, e.title, e.status AS employee_status
             FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.id = ?', [$_SESSION['uid']])->fetch();
     if (!$u || !in_array($u['account_role'], ['admin', 'employee'], true)) return null;
     $isEmployee = $u['account_role'] === 'employee';
     // Employee logins stop working as soon as the employee is offboarded or deleted.
     if ($isEmployee && (!$u['employee_id'] || $u['employee_status'] !== 'Active')) return null;
-    $employeeId = $isEmployee ? (int) $u['employee_id'] : null;
+    // An employee with a role (api/lib/roles.php) works in two workspaces: "hr" shows the HR screens
+    // for their role, "self" their own records like any employee. They start in the HR workspace.
+    $staffRole = $isEmployee ? effective_staff_role($u['staff_role'], $u['staff_role_until']) : '';
+    $hrWorkspace = $staffRole !== '' && ($_SESSION['workspace'] ?? 'hr') === 'hr';
+    $employeeId = $isEmployee && !$hrWorkspace ? (int) $u['employee_id'] : null;
     return [
         'id' => (int) $u['id'], 'username' => $u['username'],
         // Employees always see their name and title as HR keeps them in the employee record.
         'name' => $isEmployee ? $u['first_name'] . ' ' . $u['last_name'] : $u['display_name'],
         'role' => $isEmployee ? $u['title'] : $u['role_title'],
-        'accountRole' => $u['account_role'],
+        'accountRole' => $isEmployee && !$hrWorkspace ? 'employee' : 'admin',
         'employeeId' => $employeeId,
-        'hasTeam' => $isEmployee && (int) q("SELECT COUNT(*) FROM employees WHERE manager_id = ? AND status = 'Active'", [$employeeId])->fetchColumn() > 0,
+        'selfEmployeeId' => $isEmployee ? (int) $u['employee_id'] : null, // their own record, in either workspace
+        'staffRole' => $isEmployee ? $staffRole : null,                   // '' / hr_head / admin / secretary / temporary
+        'staffRoleUntil' => $staffRole === 'temporary' ? $u['staff_role_until'] : null,
+        'isSuper' => !$isEmployee && (bool) $u['is_super'],
+        'workspace' => $staffRole === '' ? null : ($hrWorkspace ? 'hr' : 'self'),
+        'hasTeam' => $employeeId !== null && (int) q("SELECT COUNT(*) FROM employees WHERE manager_id = ? AND status = 'Active'", [$employeeId])->fetchColumn() > 0,
         'mustChangePassword' => (bool) $u['must_change_password'],
         'avatarUrl' => $u['profile_image_updated_at']
             ? 'api/index.php?action=profile.image&v=' . rawurlencode((string) strtotime($u['profile_image_updated_at']))
@@ -607,3 +618,5 @@ function period_end(string $period): string
 {
     return (new DateTime($period . '-01'))->format('Y-m-t');
 }
+
+require_once __DIR__ . '/roles.php';

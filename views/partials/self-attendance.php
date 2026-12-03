@@ -239,6 +239,7 @@ function hr_corrections_card(array $state): void
             trim(($c['in'] ? 'Check-in ' . self_clock12($c['in']) : '') . ($c['in'] && $c['out'] ? ' · ' : '') . ($c['out'] ? 'Check-out ' . self_clock12($c['out']) : '')),
             $c['reason'],
             function () use ($c) {
+                if (!decision_allowed((int) $c['empId'])) { echo '<span class="muted">Your request</span>'; return; }
                 action_button('correction.decide', 'Approve', ['id' => $c['id'], 'status' => 'approved']);
                 action_button('correction.decide', 'Decline', ['id' => $c['id'], 'status' => 'rejected']);
             },

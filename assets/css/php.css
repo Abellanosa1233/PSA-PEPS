@@ -3599,3 +3599,34 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
   .chat-viewer-stage, .chat-viewer-stage.is-pdf { padding: 4px 8px 72px; }
   .chat-viewer-nav { top: auto; bottom: 14px; transform: none; }
 }
+
+/* HR workspace / My workspace switch, for employees who hold a role (api/lib/roles.php). */
+.workspace-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 8px; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.workspace-toggle form { display: contents; }
+.workspace-toggle button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 30px; padding: 0 6px;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-2); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.workspace-toggle button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.workspace-toggle button:hover:not(:disabled) { background: var(--surface); color: var(--fg); }
+.workspace-toggle button.active { background: var(--surface); color: var(--primary); box-shadow: 0 1px 2px rgba(17, 40, 74, .12); cursor: default; }
+.workspace-toggle button:disabled { opacity: 1; }
+html.sidebar-collapsed .workspace-toggle { grid-template-columns: 1fr; }
+html.sidebar-collapsed .workspace-toggle button span { display: none; }
+
+/* System access (employee profile) and Roles & access (Settings) */
+.system-access { display: grid; gap: 10px; }
+.system-access-current { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.system-access-current small { color: var(--fg-3); }
+.system-access-hint { margin: 0; }
+.system-access-roles { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: .86rem; color: var(--fg-3); }
+.system-access-roles strong { color: var(--fg); }
+.system-access-history summary { cursor: pointer; color: var(--fg-3); font-size: .88rem; }
+.system-access-history ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.system-access-history li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
+.system-access-history li small { color: var(--fg-3); }
+.settings-roles-card .system-access-history { margin-top: 12px; }
+.role-transfer-pending { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid #c98a12; border-radius: var(--radius); background: var(--surface-2); }
+.role-transfer-pending p { margin: 0; display: grid; gap: 2px; }
+.role-transfer-pending p span { color: var(--fg-3); font-size: .86rem; }
+.role-transfer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

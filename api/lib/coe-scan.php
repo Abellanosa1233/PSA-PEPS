@@ -58,7 +58,7 @@ function coe_scan_pairing(string $token): array
                FROM coe_scans s JOIN users u ON u.id=s.user_id AND BINARY u.session_token_hash=BINARY s.session_hash
                JOIN employee_requests r ON r.id=s.request_id
                JOIN employees e ON e.id=r.emp_id
-               WHERE s.token_hash=? AND s.expires_at > UTC_TIMESTAMP() AND u.account_role='admin'
+               WHERE s.token_hash=? AND s.expires_at > UTC_TIMESTAMP() AND " . STAFF_ACCESS_SQL . "
                      AND u.session_expires_at > UTC_TIMESTAMP(6)", [hash('sha256', $token)])->fetch();
     if (!$pair) {
         fail('This scan link is no longer available. Generate a new QR code on the desktop.', 410);

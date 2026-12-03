@@ -4,9 +4,11 @@ declare(strict_types=1);
 function settings_view(array $state): void
 {
     $settings = $state['settings'];
-    $isAdmin = is_admin($state['user']);
+    $isAdmin = is_admin($state['user']) && has_full_hr_access($state['user']);
+    $ownProfile = $isAdmin && empty($state['user']['staffRole']);
     ?>
     <div class="settings-layout">
+    <?php if ($isAdmin): ?>
     <section class="card web-card settings-organization">
     <h2>Organization</h2>
     <?php
@@ -39,6 +41,7 @@ function settings_view(array $state): void
     <div class="settings-actions"><button type="submit" class="btn primary">Save organization</button></div>
     </form>
     </section>
+    <?php endif; ?>
     <div class="settings-secondary-grid">
     <?php card('Profile photo', 'settings-profile-photo'); ?>
     <div class="profile-photo-settings">
@@ -58,12 +61,12 @@ function settings_view(array $state): void
     <?php
     card('Account & security', 'settings-account-card');
     ?>
-    <p class="settings-card-description">Manage your display name, role, and password.</p>
+    <p class="settings-card-description"><?= $ownProfile ? 'Manage your display name, role, and password.' : 'Change your password. Your name and position come from your employee record.' ?></p>
     <?php if (!empty($state['user']['mustChangePassword'])): ?>
         <p class="temp-password-note">You’re using the default administrator password. Choose a new one that only you know.</p>
     <?php endif; ?>
     <div class="toolbar settings-account-actions">
-        <?php if ($isAdmin): ?>
+        <?php if ($ownProfile): ?>
         <details data-form-dialog="form">
             <summary class="btn">Edit profile</summary>
             <?php
@@ -73,35 +76,12 @@ function settings_view(array $state): void
             end_form('Save profile');
             ?>
         </details>
-        <details data-form-dialog="form">
-            <summary class="btn">Add admin</summary>
-            <?php
-            post_form('admin.create');
-            field('name', 'Display name', '', 'text', true, '', ['maxlength' => '120']);
-            field('username', 'Username', '', 'text', true, '', [
-                'maxlength' => '60', 'pattern' => '[A-Za-z0-9._\\-]{3,60}', 'autocomplete' => 'off',
-            ]);
-            ?>
-            <?php foreach (['newPassword' => 'Temporary password', 'confirmPassword' => 'Confirm password'] as $name => $label): ?>
-                <div class="field">
-                    <label for="add-admin-<?= h($name) ?>"><?= h($label) ?></label>
-                    <div class="account-password-input">
-                        <input class="input" id="add-admin-<?= h($name) ?>" name="<?= h($name) ?>"
-                            type="password" autocomplete="new-password" required<?= $name === 'newPassword' ? ' minlength="8"' : '' ?>>
-                        <button class="account-password-toggle" type="button" data-password-toggle hidden>
-                            <span data-password-eye><?= icon('eye', 18) ?></span>
-                            <span data-password-eye-off hidden><?= icon('eyeOff', 18) ?></span>
-                        </button>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-            <?php end_form('Add admin'); ?>
-        </details>
         <?php endif; ?>
         <?php account_password_dialog(!empty($state['user']['mustChangePassword'])); ?>
     </div>
     </section>
     <?php
+    if (can_manage_roles($state['user'])) roles_access_card();
     if ($isAdmin) {
         card('Employee positions');
         echo '<p class="settings-card-description">Add positions to the employment type dropdown in employee forms.</p>';
