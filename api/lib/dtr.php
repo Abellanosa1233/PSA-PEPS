@@ -359,6 +359,14 @@ function dtr_clock24(?string $hm): string
     return $hm === null ? '' : ((int) substr($hm, 0, 2)) . ':' . substr($hm, 3, 2);
 }
 
+/* 12-hour time with AM/PM (8:00 AM, 5:00 PM), for the office hours line. */
+function dtr_clock_ampm(?string $hm): string
+{
+    if ($hm === null || $hm === '') return '';
+    $h = (int) substr($hm, 0, 2);
+    return (($h % 12) ?: 12) . ':' . substr($hm, 3, 2) . ($h < 12 ? ' AM' : ' PM');
+}
+
 /* Approved Special/Travel Orders covering part of a date range, with the label the DTR shows
    on those days ("SO No. 2026-0297"). A group SO's number is on its first requester's row. */
 function dtr_official_orders(int $empId, string $from, string $to): array

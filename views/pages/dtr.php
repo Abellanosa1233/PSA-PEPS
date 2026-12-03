@@ -28,8 +28,8 @@ foreach ($selected as $p) $cards[] = dtr_card($p, $from, $to, $state['today']);
 $sheets = array_chunk($cards, 2);
 $monthDays = (int) $from->format('t');
 $monthLabel = mb_strtoupper($half === 'month' ? $from->format('F Y') : $from->format('F j') . '–' . $to->format('j, Y'));
-$officeHours = dtr_clock24($state['settings']['workStart'] ?? '08:00') . ' – ' . dtr_clock24($state['settings']['workEnd'] ?? '17:00');
-$inCharge = special_order_defaults()['signatoryName'] ?? '';
+$officeHours = dtr_clock_ampm($state['settings']['workStart'] ?? '08:00') . ' – ' . dtr_clock_ampm($state['settings']['workEnd'] ?? '17:00');
+$inCharge = special_order_plain_text((string) (special_order_defaults()['signatoryName'] ?? '')); // the SO editor stores it as formatted text
 $utSplit = function (int $minutes): array { return $minutes > 0 ? [(string) intdiv($minutes, 60), (string) ($minutes % 60)] : ['', '']; };
 $periodLabel = $from->format('F j') . '–' . $to->format('j, Y');
 $titleWho = count($selected) === 1 ? employee_name($selected[0]) : (count($selected) . ' employees');
@@ -75,7 +75,7 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
   .form-cap { text-align: center; font-size: 7.6pt; margin-top: .3mm; }
   .form-line { display: grid; grid-template-columns: auto 1fr; gap: 2mm; align-items: end; margin-top: 2.2mm; font-style: italic; font-size: 8pt; }
   .form-line b { font-weight: 400; border-bottom: 1px solid var(--rule); text-align: center; padding: 0 1mm; }
-  .form-hours { display: grid; grid-template-columns: 1fr auto 26mm; gap: .6mm 2mm; align-items: end; margin-top: 1.4mm; font-style: italic; font-size: 8pt; }
+  .form-hours { display: grid; grid-template-columns: 1fr auto 34mm; gap: .6mm 2mm; align-items: end; margin-top: 1.4mm; font-style: italic; font-size: 8pt; }
   .form-hours .lbl { grid-row: span 2; text-align: center; line-height: 1.25; }
   .form-hours .k { text-align: right; }
   .form-hours b { font-weight: 400; font-style: normal; border-bottom: 1px solid var(--rule); text-align: center; min-height: 4mm; }
