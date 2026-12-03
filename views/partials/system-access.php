@@ -103,15 +103,8 @@ function roles_access_card(): void
             . ($r['until'] ? h((new DateTimeImmutable($r['until']))->format('M j, Y')) : '<span class="muted">—</span>') . '</td></tr>';
     }
     echo '</tbody></table></div>';
-    $activity = recent_staff_activity(12);
-    if ($activity) {
-        echo '<details class="system-access-history"><summary>Recent activity by people with roles</summary><ul>';
-        foreach ($activity as $a) {
-            echo '<li><span><strong>' . h($a['name'] ?? 'Unknown') . '</strong> (' . h(STAFF_ROLE_LABELS[$a['staff_role']] ?? $a['staff_role']) . ') · ' . h($a['action']) . ($a['target'] ? ' · ' . h($a['target']) : '')
-                . '</span><small>' . h((new DateTimeImmutable($a['created_at']))->format('M j, Y g:i A')) . '</small></li>';
-        }
-        echo '</ul></details>';
-    }
+    echo '<p class="settings-card-description">Every approval, decline, edit and role change is recorded in the '
+        . '<a href="' . h(page_url('system-log', ['category' => 'Roles'])) . '">System log</a>.</p>';
     echo '</section>';
 }
 

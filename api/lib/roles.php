@@ -78,15 +78,6 @@ function ensure_staff_roles(): void
         changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_role_changes_user (user_id)
     )");
-    q("CREATE TABLE IF NOT EXISTS staff_activity (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        user_id INT NOT NULL,
-        staff_role VARCHAR(20) NOT NULL,
-        action VARCHAR(60) NOT NULL,
-        target VARCHAR(60) NULL,
-        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_staff_activity_user (user_id, created_at)
-    )");
     q("CREATE TABLE IF NOT EXISTS role_transfer_requests (
         id INT AUTO_INCREMENT PRIMARY KEY,
         from_user_id INT NOT NULL,
@@ -231,20 +222,6 @@ function block_own_request_decision(string $action, array $in, int $self): void
         fail('You can’t decide ' . $what . '. Another administrator has to do it.', 403);
     }
 }
-
-/* Records what someone with a role (not the Super Admin) did in the HR workspace. */
-function log_staff_activity(array $user, string $action, array $in): void
-{
-    $level = staff_level($user);
-    if ($level === '' || $level === 'super' || in_array($action, ['workspace.switch', 'theme'], true)) return;
-    $target = '';
-    foreach (['id', 'requestId', 'empId'] as $key) {
-        if (isset($in[$key]) && is_scalar($in[$key]) && (string) $in[$key] !== '') { $target = $key . ' ' . $in[$key]; break; }
-    }
-    q('INSERT INTO staff_activity (user_id, staff_role, action, target) VALUES (?, ?, ?, ?)', [(int) $user['id'], $level, $action, $target ?: null]);
-}
-
-/* ---------- Role changes (Super Admin and HR Head) ---------- */
 
 function role_account_for_employee(int $empId): array
 {
@@ -408,14 +385,6 @@ function employee_staff_role(int $empId): ?array
                    WHERE c.user_id = ? ORDER BY c.changed_at DESC, c.id DESC LIMIT 6", [$u['id']])->fetchAll();
     return ['userId' => (int) $u['id'], 'role' => effective_staff_role($u['staff_role'], $u['staff_role_until']),
         'stored' => (string) $u['staff_role'], 'until' => $u['staff_role_until'], 'history' => $history];
-}
-
-function recent_staff_activity(int $limit = 15): array
-{
-    ensure_staff_roles();
-    return q("SELECT a.action, a.target, a.staff_role, a.created_at, CONCAT(e.first_name, ' ', e.last_name) AS name
-                FROM staff_activity a JOIN users u ON u.id = a.user_id LEFT JOIN employees e ON e.id = u.employee_id
-               ORDER BY a.created_at DESC, a.id DESC LIMIT " . max(1, $limit))->fetchAll();
 }
 
 /* SQL condition (users table aliased u): the account may use the HR screens. */

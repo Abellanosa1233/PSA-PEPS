@@ -88,10 +88,13 @@ try {
     if ($method !== 'POST') fail('Use POST.', 405);
     $user = require_user();
     authorize_action($action, $in, $user);
+    $logBefore = system_log_snapshot($action, $in);
     $result = $handler($in, $user);
+    system_log_record($action, $in, $user, $result, $logBefore);
     respond(['result' => $result, 'state' => build_state($user)]);
 } catch (ApiError $e) {
     if (db_in_tx()) db()->rollBack();
+    if ($e->status === 403 && !empty($user) && !empty($action)) system_log_blocked($action, $in ?? [], $user, $e->getMessage());
     respond(['error' => $e->getMessage()], $e->status);
 } catch (Throwable $e) {
     if (db_in_tx()) db()->rollBack();

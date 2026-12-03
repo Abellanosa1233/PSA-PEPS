@@ -198,6 +198,7 @@
             </div>
             <?php if (!$isAdmin) $navIcons = ['overview' => 'grid', 'my-time-off' => 'calendar', 'my-coe' => 'file', 'special-orders' => 'file', 'my-attendance' => 'clock', 'my-profile' => 'user']; ?>
             <?php $navIcons['work-calendar'] = 'calendar'; ?>
+            <?php if ($isAdmin && can_view_system_log($user)) $navIcons['system-log'] = 'history'; ?>
             <?php $navIcons['messages'] = 'mail'; $navIcons['messenger'] = 'chat'; $unreadMessages = message_unread_count((int) $user['id']); $unreadChats = chat_unread_total((int) $user['id']); // Mail and Chat, for everyone ?>
             <div>
                 <div class="side-label"><?= $isAdmin ? 'Manage' : 'My workspace' ?></div>
@@ -295,7 +296,7 @@
                 </div>
             </header>
             <main class="content">
-                <?php if (!in_array($page, ['overview', 'employees', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'messenger', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests'], true) || !$state): ?>
+                <?php if (!in_array($page, ['overview', 'employees', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'messenger', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests', 'system-log'], true) || !$state): ?>
                     <div class="page-head"><h1><?= h($pages[$page]) ?></h1></div>
                 <?php endif; ?>
                 <?php

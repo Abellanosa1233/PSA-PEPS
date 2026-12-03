@@ -29,6 +29,7 @@ $pages = [
     'special-order-request' => 'Request Special Order', // employee fills in the blanks on the SO
     'special-order-file' => 'Signed Special Order', // the stored signed copy (HR, or the employee it was issued to)
     'reports' => 'Reports', 'supervisor' => 'Supervisor workspace',
+    'system-log' => 'System log', // who changed what (Super Admin, Office Head, HR Head)
     'self-service' => 'Employee workspace', 'preferences' => 'Settings', 'help' => 'Help & resources',
     'dtr' => 'Daily Time Record',
     'work-calendar' => 'Work calendar',
@@ -204,6 +205,10 @@ try {
         header('Location: ' . page_url('self-service'), true, 302);
         exit;
     }
+    if ($user && $page === 'system-log' && !can_view_system_log($user) && !$isPost) {
+        header('Location: ' . page_url('overview'), true, 302);
+        exit;
+    }
     if ($user && $page === 'request-leave' && isset($_GET['clear']) && !$isPost) {
         // Cancel on Request leave: forget the half-filled form.
         unset($_SESSION['leave_draft'], $_SESSION['leave_previewed']);
@@ -264,6 +269,7 @@ try {
                 }
             }
             authorize_action($action, $input, $user);
+            $logBefore = system_log_snapshot($action, $input);
             if ($action === 'profile.photo') $result = act_profile_photo($_FILES['profileImage'] ?? [], $user);
             elseif ($action === 'profile.photo.remove') $result = act_profile_photo_remove($user);
             elseif ($action === 'employee.import') $result = act_employee_import($_FILES['employeeCsv'] ?? []);
@@ -282,6 +288,7 @@ try {
                 $result = $handler($input, $user);
                 if ($action === 'employee.request.create' && $page === 'special-order-request') unset($_SESSION['so_draft']);
             }
+            system_log_record($action, $input, $user, $result, $logBefore);
         }
         if ($action !== 'theme' && ($result['changed'] ?? true) !== false) {
             if ($action === 'logout') unset($_SESSION['web_notice']);
@@ -343,6 +350,7 @@ try {
         }
     }
 } catch (ApiError $e) {
+    if ($e->status === 403 && $isPost && !empty($user) && !empty($action)) system_log_blocked($action, $input ?? [], $user, $e->getMessage());
     $error = $e->getMessage();
     $errorField = $e->field;
     if ($e->status >= 500) $errorLevel = 'error';

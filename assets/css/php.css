@@ -3630,3 +3630,15 @@ html.sidebar-collapsed .workspace-toggle button span { display: none; }
 .role-transfer-pending p { margin: 0; display: grid; gap: 2px; }
 .role-transfer-pending p span { color: var(--fg-3); font-size: .86rem; }
 .role-transfer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* System log */
+.system-log-filters .web-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+.system-log-filters .field { margin: 0; }
+.system-log-filter-actions { display: flex; gap: 8px; align-items: center; }
+.system-log-card { margin-top: 16px; }
+.system-log-when { white-space: nowrap; }
+.system-log-summary { min-width: 320px; }
+.system-log-summary .badge { margin-right: 6px; }
+.system-log-summary a.sub { color: var(--primary); }
+.system-log-table tr.system-log-blocked td, .system-log-table tr.system-log-failed td { background: rgba(196, 50, 50, .05); }
+.system-log-table td:nth-child(2) { min-width: 150px; }

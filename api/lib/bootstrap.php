@@ -620,3 +620,4 @@ function period_end(string $period): string
 }
 
 require_once __DIR__ . '/roles.php';
+require_once __DIR__ . '/system-log.php';

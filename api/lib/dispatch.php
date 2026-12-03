@@ -45,7 +45,6 @@ function authorize_action(string $action, array &$in, array $user): void
     if (is_admin($user)) {
         // HR workspace: held to the person's role (api/lib/roles.php).
         authorize_staff_action($action, $in, $user);
-        log_staff_activity($user, $action, $in);
         return;
     }
     $me = (int) $user['employeeId'];
@@ -167,17 +166,21 @@ function account_action(string $action, array $in): array
             $u = q('SELECT u.id, u.password_hash, u.account_role, e.status AS employee_status
                     FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.username = ?', [$username])->fetch();
             if (!$u || !password_verify($password, $u['password_hash'])) {
+                system_log_sign_in(null, $username, false, 'wrong username or password');
                 usleep(400000);
                 fail('The username or password is incorrect.', 401);
             }
             if ($u['account_role'] !== 'admin' && ($u['account_role'] !== 'employee' || $u['employee_status'] !== 'Active')) {
+                system_log_sign_in(null, $username, false, 'account no longer active');
                 fail('This account is no longer active. Contact your HR administrator.', 403);
             }
             sign_in_account((int) $u['id']);
+            system_log_sign_in(current_user(), $username, true);
             return build_state(require_user());
 
         case 'logout':
             start_session();
+            if ($leaving = current_user()) system_log_write($leaving, 'logout', 'Sign-in', 'Signed out', (int) ($leaving['employeeId'] ?? 0) ?: (int) ($leaving['selfEmployeeId'] ?? 0) ?: null);
             release_account_session();
             $_SESSION = [];
             session_destroy();

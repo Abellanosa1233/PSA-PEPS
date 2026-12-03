@@ -1,0 +1,397 @@
+<?php
+declare(strict_types=1);
+
+/* System log: an append-only record of every change made in the system — who did it (and with
+   which role), what they did in plain words, to whom, when, and from where. Approvals, declines,
+   edits, deletions, role changes, sign-ins and blocked attempts all land here, so HR can trace
+   any record back to the person responsible. Nothing in the system edits or deletes these rows.
+
+   Recording happens around each action (index.php and api/index.php):
+     system_log_snapshot()  before the action, for what it is about to change or delete
+     system_log_record()    after it succeeds
+     system_log_blocked()   when the action was refused for lack of permission
+   Mail and chat messages are conversations, not records, and are not logged. */
+
+const SYSTEM_LOG_SKIP = ['theme', 'workspace.switch', 'workspace.view', 'leave.preview', 'message.send', 'install', 'setup'];
+
+const SYSTEM_LOG_CATEGORIES = [
+    'Leave', 'Special Orders', 'COE', 'Attendance', 'Employees', 'Accounts', 'Roles',
+    'Recruitment', 'Calendar', 'Documents', 'Settings', 'Sign-in',
+];
+
+function ensure_system_log(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    q("CREATE TABLE IF NOT EXISTS system_log (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        user_id INT NULL,
+        actor_name VARCHAR(160) NOT NULL,
+        actor_role VARCHAR(60) NOT NULL,
+        action VARCHAR(60) NOT NULL,
+        category VARCHAR(30) NOT NULL,
+        outcome VARCHAR(12) NOT NULL DEFAULT 'done',
+        summary VARCHAR(600) NOT NULL,
+        target_emp_id INT NULL,
+        ip VARCHAR(45) NULL,
+        INDEX idx_system_log_time (created_at),
+        INDEX idx_system_log_user (user_id, created_at),
+        INDEX idx_system_log_target (target_emp_id, created_at),
+        INDEX idx_system_log_category (category, created_at)
+    )");
+    $checked = true;
+}
+
+/* Who the access level says they are when they did it, e.g. "HR Head" or "Employee". */
+function system_log_actor_role(array $user): string
+{
+    $level = staff_level($user);
+    if ($level !== '') return STAFF_ROLE_LABELS[$level];
+    return !empty($user['staffRole']) ? STAFF_ROLE_LABELS[$user['staffRole']] . ' (personal view)' : 'Employee';
+}
+
+function system_log_write(?array $user, string $action, string $category, string $summary, ?int $targetEmpId = null, string $outcome = 'done', ?string $actorName = null): void
+{
+    try {
+        ensure_system_log();
+        $ip = substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+        q('INSERT INTO system_log (user_id, actor_name, actor_role, action, category, outcome, summary, target_emp_id, ip) VALUES (?,?,?,?,?,?,?,?,?)', [
+            $user ? (int) $user['id'] : null,
+            mb_substr($actorName ?? ($user['name'] ?? 'Unknown'), 0, 160),
+            $user ? system_log_actor_role($user) : '—',
+            $action, $category, $outcome, mb_substr($summary, 0, 600), $targetEmpId ?: null, $ip ?: null,
+        ]);
+    } catch (Throwable $e) {
+        error_log('[system-log] ' . $e->getMessage()); // never let the log stop the work itself
+    }
+}
+
+/* ---------- Describing the records an action touches ---------- */
+
+function system_log_employee(?int $id): ?array
+{
+    if (!$id) return null;
+    $e = q('SELECT id, first_name, last_name, email, phone, title, emp_type, department, location, start_date, biometric_id, manager_id, status FROM employees WHERE id = ?', [$id])->fetch();
+    return $e ?: null;
+}
+
+function system_log_name(?array $employee): string
+{
+    return $employee ? trim($employee['first_name'] . ' ' . $employee['last_name']) : 'a former employee';
+}
+
+function system_log_dates(?string $start, ?string $end = null): string
+{
+    if (!$start) return '';
+    $fmt = function (string $d): string { return (new DateTimeImmutable($d))->format('M j, Y'); };
+    return $end && $end !== $start ? $fmt($start) . ' – ' . $fmt($end) : $fmt($start);
+}
+
+function system_log_request_label(string $type): string
+{
+    return function_exists('employee_request_label') ? employee_request_label($type) : ucwords(str_replace('_', ' ', $type)); // web.php isn't loaded for the JSON API
+}
+
+function system_log_request(int $id): ?array
+{
+    $r = q('SELECT id, emp_id, request_type, purpose, destination, start_date, end_date, status, so_number FROM employee_requests WHERE id = ?', [$id])->fetch();
+    return $r ?: null;
+}
+
+function system_log_request_text(array $r): string
+{
+    $label = $r['request_type'] === 'coe' ? 'Certificate of Employment' : system_log_request_label($r['request_type']);
+    $so = trim(strip_tags((string) ($r['so_number'] ?? '')));
+    $purpose = trim((string) $r['purpose']);
+    return $label . ($so !== '' ? ' No. ' . $so : '') . ($purpose !== '' && $r['request_type'] !== 'coe' ? ' “' . mb_strimwidth($purpose, 0, 90, '…') . '”' : '')
+        . ($r['request_type'] !== 'coe' && $r['start_date'] ? ' (' . system_log_dates($r['start_date'], $r['end_date']) . ')' : '');
+}
+
+/* What the action is about to change or delete, read before it runs. */
+function system_log_snapshot(string $action, array $in): array
+{
+    if (in_array($action, SYSTEM_LOG_SKIP, true)) return [];
+    try {
+        $id = (int) ($in['id'] ?? 0);
+        switch ($action) {
+            case 'employee.save': case 'employee.status': case 'employee.delete':
+                return ['employee' => system_log_employee($id)];
+            case 'leave.decide': case 'leave.cancel':
+                $l = q('SELECT id, emp_id, leave_type, start_date, end_date, days, status FROM leave_requests WHERE id = ?', [$id])->fetch();
+                return ['leave' => $l ?: null];
+            case 'employee.request.decide': case 'employee.request.cancel': case 'specialorder.generate': case 'specialorder.update':
+            case 'specialorder.sign': case 'specialorder.email':
+                return ['request' => $id ? system_log_request($id) : null];
+            case 'coe.update': case 'coe.send':
+                return ['request' => system_log_request((int) ($in['requestId'] ?? 0))];
+            case 'correction.decide': case 'correction.cancel':
+                $c = q('SELECT id, emp_id, work_date, time_in, time_out FROM attendance_corrections WHERE id = ?', [$id])->fetch();
+                return ['correction' => $c ?: null];
+            case 'event.save': case 'event.delete':
+                $e = $id ? q('SELECT title, event_date FROM events WHERE id = ?', [$id])->fetch() : null;
+                return ['event' => $e ?: null];
+            case 'position.save': case 'position.status': case 'position.delete':
+                $p = $id ? q('SELECT title, status FROM positions WHERE id = ?', [$id])->fetch() : null;
+                return ['position' => $p ?: null];
+            case 'candidate.save': case 'candidate.move':
+                $c = $id ? q('SELECT name, stage FROM candidates WHERE id = ?', [$id])->fetch() : null;
+                return ['candidate' => $c ?: null];
+            case 'document.delete': case 'document.acknowledge':
+                $d = $id ? q('SELECT emp_id, title FROM employee_documents WHERE id = ?', [$id])->fetch() : null;
+                return ['document' => $d ?: null];
+            case 'announcement.delete':
+                $a = q('SELECT title FROM announcements WHERE id = ?', [$id])->fetch();
+                return ['announcement' => $a ?: null];
+            case 'vehicle.delete':
+                $v = q('SELECT v FROM settings WHERE k = ?', [(string) ($in['id'] ?? '')])->fetchColumn();
+                return ['vehicle' => $v ? json_decode((string) $v, true) : null];
+            case 'role.set': case 'role.transfer':
+                $empId = (int) ($in['empId'] ?? 0);
+                $role = q("SELECT staff_role, staff_role_until FROM users WHERE employee_id = ? AND account_role = 'employee'", [$empId])->fetch();
+                return ['employee' => system_log_employee($empId), 'role' => $role ? effective_staff_role($role['staff_role'], $role['staff_role_until']) : ''];
+            case 'role.transfer.decide': case 'role.transfer.cancel':
+                return ['transfer' => pending_role_transfer()];
+        }
+    } catch (Throwable $e) {
+        error_log('[system-log] snapshot ' . $action . ': ' . $e->getMessage());
+    }
+    return [];
+}
+
+/* [category, summary, target employee id] for a finished action. */
+function system_log_describe(string $action, array $in, array $user, array $result, array $before): array
+{
+    $verdict = function ($status): string { return $status === 'approved' ? 'Approved' : ($status === 'rejected' ? 'Declined' : ucfirst((string) $status)); };
+    $self = (int) ($user['employeeId'] ?? 0) ?: (int) ($user['selfEmployeeId'] ?? 0);
+    $who = function (?int $empId) use ($self): string {
+        return $empId && $empId === $self ? 'their own' : system_log_name(system_log_employee($empId)) . '’s';
+    };
+    $emp = $before['employee'] ?? null;
+    switch ($action) {
+        // Leave
+        case 'leave.create':
+            $empId = (int) ($in['empId'] ?? 0) ?: $self;
+            $text = ($empId === $self ? 'Filed their own ' : 'Filed for ' . system_log_name(system_log_employee($empId)) . ': ') . ($in['type'] ?? 'leave')
+                . ' (' . system_log_dates($in['start'] ?? null, $in['end'] ?? null) . ')';
+            if (!empty($in['approveNow'])) $text .= ', approved at once';
+            return ['Leave', $text, $empId];
+        case 'leave.decide': case 'leave.cancel':
+            $l = $before['leave'] ?? null;
+            $what = $l ? $l['leave_type'] . ' (' . system_log_dates($l['start_date'], $l['end_date']) . ', ' . rtrim(rtrim((string) $l['days'], '0'), '.') . ' day' . ((float) $l['days'] === 1.0 ? '' : 's') . ')' : 'leave request #' . ($in['id'] ?? '?');
+            $empId = $l ? (int) $l['emp_id'] : null;
+            return ['Leave', ($action === 'leave.decide' ? $verdict($in['status'] ?? '') : 'Cancelled') . ' ' . $who($empId) . ' ' . $what, $empId];
+
+        // Special / Travel Orders and COE
+        case 'employee.request.create':
+            $empId = (int) ($in['empId'] ?? 0) ?: $self;
+            $label = system_log_request_label((string) ($in['type'] ?? ''));
+            return ['Special Orders', 'Requested a ' . $label . ($empId !== $self ? ' for ' . system_log_name(system_log_employee($empId)) : '')
+                . ' “' . mb_strimwidth((string) ($in['purpose'] ?? ''), 0, 90, '…') . '” (' . system_log_dates($in['start'] ?? null, $in['end'] ?? null) . ')', $empId];
+        case 'employee.request.decide': case 'employee.request.cancel': case 'specialorder.generate': case 'specialorder.update':
+        case 'specialorder.sign': case 'specialorder.email':
+            $r = $before['request'] ?? null;
+            if ($r && in_array($action, ['specialorder.generate', 'specialorder.sign'], true)) $r = system_log_request((int) $r['id']) ?? $r; // SO number is set now
+            $empId = $r ? (int) $r['emp_id'] : null;
+            $what = $r ? system_log_request_text($r) : 'request #' . ($in['id'] ?? '?');
+            $verb = [
+                'employee.request.decide' => $verdict($in['status'] ?? ''), 'employee.request.cancel' => 'Cancelled',
+                'specialorder.generate' => 'Generated', 'specialorder.update' => 'Edited', 'specialorder.sign' => 'Uploaded the signed copy of',
+                'specialorder.email' => 'Emailed',
+            ][$action];
+            return [$r && $r['request_type'] === 'coe' ? 'COE' : 'Special Orders', $verb . ' ' . $who($empId) . ' ' . $what, $empId];
+        case 'coe.request':
+            $empId = (int) ($in['empId'] ?? 0) ?: $self;
+            return ['COE', $empId === $self ? 'Requested a Certificate of Employment' : 'Requested a Certificate of Employment for ' . system_log_name(system_log_employee($empId)), $empId];
+        case 'coe.update': case 'coe.send':
+            $r = $before['request'] ?? null;
+            $empId = $r ? (int) $r['emp_id'] : null;
+            return ['COE', ($action === 'coe.send' ? 'Released and sent ' : 'Edited ') . $who($empId) . ' Certificate of Employment', $empId];
+
+        // Attendance
+        case 'attendance.set':
+            $empId = (int) ($in['empId'] ?? 0);
+            return ['Attendance', 'Set ' . $who($empId) . ' attendance on ' . system_log_dates($in['date'] ?? null) . ' to ' . ($in['status'] ?? '—'), $empId];
+        case 'attendance.fill':
+            return ['Attendance', 'Filled in attendance for ' . system_log_dates($in['date'] ?? null), null];
+        case 'attendance.clock':
+            return ['Attendance', 'Clocked ' . str_replace('_', ' ', (string) ($in['slot'] ?? 'in')), $self ?: null];
+        case 'attendance.import': case 'attendance.biometrics':
+            $n = $result['imported'] ?? $result['saved'] ?? null;
+            return ['Attendance', ($action === 'attendance.biometrics' ? 'Imported the biometric log' : 'Imported attendance') . ($n !== null ? ' (' . (int) $n . ' records)' : ''), null];
+        case 'correction.create':
+            return ['Attendance', 'Asked to correct their attendance on ' . system_log_dates($in['date'] ?? null), $self ?: null];
+        case 'correction.cancel': case 'correction.decide':
+            $c = $before['correction'] ?? null;
+            $empId = $c ? (int) $c['emp_id'] : null;
+            return ['Attendance', ($action === 'correction.decide' ? $verdict($in['status'] ?? '') : 'Cancelled') . ' ' . $who($empId) . ' attendance correction'
+                . ($c ? ' for ' . system_log_dates($c['work_date']) . ' (' . trim(($c['time_in'] ? 'in ' . substr($c['time_in'], 0, 5) : '') . ' ' . ($c['time_out'] ? 'out ' . substr($c['time_out'], 0, 5) : '')) . ')' : ''), $empId];
+
+        // Employees and accounts
+        case 'employee.save':
+            if (!empty($result['onboarded']) || !$emp) {
+                $new = system_log_employee((int) ($result['id'] ?? 0));
+                return ['Employees', 'Added employee ' . system_log_name($new) . ($new ? ' (' . $new['title'] . ')' : ''), $new ? (int) $new['id'] : null];
+            }
+            $after = system_log_employee((int) $emp['id']);
+            $fields = ['first_name' => 'first name', 'last_name' => 'last name', 'email' => 'email', 'phone' => 'phone', 'title' => 'position',
+                'emp_type' => 'employment type', 'department' => 'department', 'location' => 'location', 'start_date' => 'start date',
+                'biometric_id' => 'biometric ID', 'manager_id' => 'supervisor'];
+            $changes = [];
+            foreach ($after ? $fields : [] as $key => $label) {
+                if ((string) $emp[$key] === (string) $after[$key]) continue;
+                $changes[] = $key === 'manager_id' ? $label
+                    : $label . ': ' . ((string) $emp[$key] !== '' ? $emp[$key] : '(blank)') . ' → ' . ((string) $after[$key] !== '' ? $after[$key] : '(blank)');
+            }
+            $text = 'Edited ' . system_log_name($emp) . '’s details' . ($changes ? ': ' . implode('; ', $changes) : (array_key_exists('loginUsername', $in) || array_key_exists('removeAccess', $in) ? ' (sign-in access)' : ''));
+            return ['Employees', $text, (int) $emp['id']];
+        case 'employee.status':
+            return ['Employees', (($in['status'] ?? '') === 'Offboarded' ? 'Offboarded ' . system_log_name($emp) . ' (last working day ' . system_log_dates($in['endDate'] ?? null) . ')' : 'Reactivated ' . system_log_name($emp)), $emp ? (int) $emp['id'] : null];
+        case 'employee.delete':
+            return ['Employees', 'Deleted the employee record of ' . system_log_name($emp) . ($emp ? ' (' . $emp['title'] . ')' : ''), $emp ? (int) $emp['id'] : null];
+        case 'employee.import':
+            return ['Employees', 'Imported ' . (int) ($result['imported'] ?? 0) . ' employees from a file', null];
+        case 'employee.position.add':
+            return ['Employees', 'Added the position ' . ($in['name'] ?? '') . ' (' . ($in['type'] ?? '') . ')', null];
+        case 'account.create': case 'account.password': case 'account.remove':
+            $empId = (int) ($in['empId'] ?? 0);
+            $name = system_log_name(system_log_employee($empId));
+            $text = ['account.create' => 'Gave ' . $name . ' a login' . (!empty($in['username']) ? ' (' . $in['username'] . ')' : ''),
+                'account.password' => 'Reset ' . $name . '’s password', 'account.remove' => 'Removed ' . $name . '’s login'][$action];
+            return ['Accounts', $text, $empId];
+        case 'password.change': return ['Accounts', 'Changed their own password', $self ?: null];
+        case 'profile.save': return ['Accounts', 'Edited their administrator profile', null];
+        case 'profile.photo': return ['Accounts', 'Changed their profile photo', $self ?: null];
+        case 'profile.photo.remove': return ['Accounts', 'Removed their profile photo', $self ?: null];
+        case 'profile.personal.save': return ['Accounts', 'Updated their personal details', $self ?: null];
+        case 'profile.emergency.save': return ['Accounts', 'Updated their emergency contact', $self ?: null];
+        case 'profile.email.save': return ['Accounts', 'Changed their email address', $self ?: null];
+
+        // Roles
+        case 'role.set':
+            $to = (string) ($in['role'] ?? '');
+            return ['Roles', 'Changed ' . system_log_name($emp) . '’s system access: ' . STAFF_ROLE_LABELS[$before['role'] ?? ''] . ' → ' . STAFF_ROLE_LABELS[$to] . ($to === 'temporary' && !empty($in['until']) ? ' (until ' . system_log_dates($in['until']) . ')' : ''), $emp ? (int) $emp['id'] : null];
+        case 'role.transfer':
+            return ['Roles', 'Asked to transfer the HR Head role to ' . system_log_name($emp) . ' (waiting for approval)', $emp ? (int) $emp['id'] : null];
+        case 'role.transfer.decide': case 'role.transfer.cancel':
+            $t = $before['transfer'] ?? null;
+            $pair = $t ? ' from ' . $t['fromName'] . ' to ' . $t['toName'] : '';
+            return ['Roles', ($action === 'role.transfer.cancel' ? 'Cancelled' : $verdict($in['status'] ?? '')) . ' the HR Head transfer' . $pair, $t ? $t['toEmpId'] : null];
+
+        // Recruitment, calendar, documents, settings
+        case 'position.save': case 'position.status': case 'position.delete':
+            $title = $before['position']['title'] ?? ($in['title'] ?? 'a position');
+            $text = ['position.save' => ($before['position'] ? 'Edited the opening ' : 'Opened the position ') . $title,
+                'position.status' => 'Set the opening ' . $title . ' to ' . ($in['status'] ?? ''), 'position.delete' => 'Deleted the opening ' . $title][$action];
+            return ['Recruitment', $text, null];
+        case 'candidate.save':
+            return ['Recruitment', ($before['candidate'] ? 'Edited candidate ' : 'Added candidate ') . ($in['name'] ?? $before['candidate']['name'] ?? ''), null];
+        case 'candidate.move':
+            return ['Recruitment', 'Moved candidate ' . ($before['candidate']['name'] ?? '#' . ($in['id'] ?? '?')) . ' to ' . ($in['stage'] ?? ''), null];
+        case 'event.save':
+            return ['Calendar', ($before['event'] ? 'Edited the event “' : 'Added the event “') . ($in['title'] ?? '') . '” on ' . system_log_dates($in['date'] ?? null), null];
+        case 'event.delete':
+            return ['Calendar', 'Deleted the event “' . ($before['event']['title'] ?? '') . '”' . (!empty($before['event']['event_date']) ? ' on ' . system_log_dates($before['event']['event_date']) : ''), null];
+        case 'document.upload':
+            $empId = (int) ($in['empId'] ?? 0);
+            return ['Documents', 'Shared the document “' . ($in['title'] ?? '') . '” ' . ($empId ? 'with ' . system_log_name(system_log_employee($empId)) : 'with everyone'), $empId ?: null];
+        case 'document.delete':
+            $d = $before['document'] ?? null;
+            return ['Documents', 'Removed the document “' . ($d['title'] ?? '') . '”' . ($d && $d['emp_id'] ? ' from ' . system_log_name(system_log_employee((int) $d['emp_id'])) : ''), $d && $d['emp_id'] ? (int) $d['emp_id'] : null];
+        case 'document.acknowledge':
+            return ['Documents', 'Acknowledged the document “' . ($before['document']['title'] ?? '') . '”', $self ?: null];
+        case 'settings.save': return ['Settings', 'Changed the organization settings (name, leave allowances or office hours)', null];
+        case 'vehicle.add': return ['Settings', 'Added the vehicle ' . ($in['plate'] ?? ''), null];
+        case 'vehicle.delete': return ['Settings', 'Removed the vehicle ' . ($before['vehicle']['plate'] ?? ''), null];
+        case 'announcement.save': return ['Settings', 'Posted the update “' . ($in['title'] ?? '') . '”', null];
+        case 'announcement.delete': return ['Settings', 'Removed the update “' . ($before['announcement']['title'] ?? '') . '”', null];
+    }
+    return ['Settings', 'Did “' . $action . '”', null];
+}
+
+function system_log_record(string $action, array $in, array $user, $result, array $before): void
+{
+    if (in_array($action, SYSTEM_LOG_SKIP, true)) return;
+    if (is_array($result) && ($result['changed'] ?? true) === false) return; // saved with nothing changed
+    try {
+        [$category, $summary, $target] = system_log_describe($action, $in, $user, is_array($result) ? $result : [], $before);
+    } catch (Throwable $e) {
+        error_log('[system-log] describe ' . $action . ': ' . $e->getMessage());
+        [$category, $summary, $target] = ['Settings', 'Did “' . $action . '”', null];
+    }
+    system_log_write($user, $action, $category, $summary, $target);
+}
+
+/* A refusal for lack of permission: worth knowing who tried what. */
+function system_log_blocked(string $action, array $in, array $user, string $reason): void
+{
+    if (in_array($action, SYSTEM_LOG_SKIP, true)) return;
+    try {
+        if (db()->inTransaction()) db()->rollBack(); // the refused work is undone; the record of it must not be
+    } catch (Throwable $e) {
+    }
+    try {
+        [$category, $summary, $target] = system_log_describe($action, $in, $user, [], system_log_snapshot($action, $in));
+    } catch (Throwable $e) {
+        [$category, $summary, $target] = ['Settings', $action, null];
+    }
+    system_log_write($user, $action, $category, 'Not allowed: ' . $summary . '. Reason given: ' . $reason, $target, 'blocked');
+}
+
+function system_log_sign_in(?array $user, string $username, bool $ok, string $reason = ''): void
+{
+    system_log_write($user, $ok ? 'login' : 'login.failed', 'Sign-in', $ok ? 'Signed in' : 'Failed sign-in as “' . $username . '”' . ($reason !== '' ? ': ' . $reason : ''),
+        $user ? ((int) ($user['employeeId'] ?? 0) ?: (int) ($user['selfEmployeeId'] ?? 0) ?: null) : null, $ok ? 'done' : 'failed', $user ? null : $username);
+}
+
+/* Who may read the log: the Super Admin, the Office Head and the HR Head. */
+function can_view_system_log(array $user): bool
+{
+    return can_manage_roles($user);
+}
+
+/* ---------- Reading ---------- */
+
+function system_log_filters(): array
+{
+    $f = [
+        'q' => trim((string) ($_GET['q'] ?? '')),
+        'category' => in_array($_GET['category'] ?? '', SYSTEM_LOG_CATEGORIES, true) ? $_GET['category'] : '',
+        'outcome' => in_array($_GET['outcome'] ?? '', ['done', 'blocked', 'failed'], true) ? $_GET['outcome'] : '',
+        'from' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['from'] ?? '')) ? $_GET['from'] : '',
+        'to' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['to'] ?? '')) ? $_GET['to'] : '',
+        'emp' => max(0, (int) ($_GET['emp'] ?? 0)),
+    ];
+    return $f;
+}
+
+function system_log_where(array $f): array
+{
+    $where = [];
+    $args = [];
+    if ($f['q'] !== '') {
+        $where[] = '(summary LIKE ? OR actor_name LIKE ? OR actor_role LIKE ?)';
+        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $f['q']) . '%';
+        array_push($args, $like, $like, $like);
+    }
+    if ($f['category'] !== '') { $where[] = 'category = ?'; $args[] = $f['category']; }
+    if ($f['outcome'] !== '') { $where[] = 'outcome = ?'; $args[] = $f['outcome']; }
+    if ($f['from'] !== '') { $where[] = 'created_at >= ?'; $args[] = $f['from'] . ' 00:00:00'; }
+    if ($f['to'] !== '') { $where[] = 'created_at <= ?'; $args[] = $f['to'] . ' 23:59:59'; }
+    if ($f['emp']) { $where[] = '(target_emp_id = ? OR user_id = (SELECT id FROM users WHERE employee_id = ? LIMIT 1))'; array_push($args, $f['emp'], $f['emp']); }
+    return [$where ? 'WHERE ' . implode(' AND ', $where) : '', $args];
+}
+
+function system_log_rows(array $f, int $limit, int $offset = 0): array
+{
+    ensure_system_log();
+    [$where, $args] = system_log_where($f);
+    return q("SELECT * FROM system_log $where ORDER BY id DESC LIMIT " . max(1, $limit) . ' OFFSET ' . max(0, $offset), $args)->fetchAll();
+}
+
+function system_log_count(array $f): int
+{
+    ensure_system_log();
+    [$where, $args] = system_log_where($f);
+    return (int) q("SELECT COUNT(*) FROM system_log $where", $args)->fetchColumn();
+}
