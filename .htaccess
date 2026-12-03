@@ -2,4 +2,5 @@ DirectoryIndex disabled
 DirectoryIndex index.php
 
 RewriteEngine On
+RewriteRule ^coe-scan$ index.php [END]
 RewriteRule ^(?:overview|employees|attendance|time-off|recruitment|reports|supervisor|self-service|settings|help|dtr|my-time-off|my-attendance|my-profile|request-leave|coe-requests|coe-certificate|leave-file|document|work-calendar|special-orders|special-order-print|special-order-file|special-order-edit|special-order-request|my-coe|messages|message|message-file|message-live|messenger|messenger-file|messenger-api)$ index.php [END]

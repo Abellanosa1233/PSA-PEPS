@@ -461,6 +461,10 @@
   background: var(--surface-2);
 }
 .coe-upload-panel .web-fields { display: grid; gap: 10px; justify-items: start; }
+.coe-scan-panel { display: grid; gap: 10px; justify-items: start; }
+.coe-scan-panel p { margin: 0; overflow-wrap: anywhere; }
+.coe-scan-code img { display: block; max-width: 100%; height: auto; margin-bottom: 8px; }
+.coe-scan-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .coe-pdf-picker {
   position: relative;
   display: flex;

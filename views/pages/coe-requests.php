@@ -91,7 +91,11 @@ $rows = array_map(function ($request) {
         <?php
         $failedEdit = (int) ($editError['values']['requestId'] ?? 0) === (int) $request['id'];
         $failedSend = (int) ($sendError['values']['requestId'] ?? 0) === (int) $request['id'];
-        $sendLabel = !empty($request['coeDocumentId']) ? 'Replace soft copy' : 'Send soft copy';
+        $failedScanSend = $failedSend && !empty($sendError['values']['draftRevision']);
+        $failedManualSend = $failedSend && !$failedScanSend;
+        $hasSoftCopy = !empty($request['coeDocumentId']);
+        $uploadOpen = $failedManualSend || ($hasSoftCopy && $failedScanSend);
+        $sendLabel = $hasSoftCopy ? 'Replace soft copy' : 'Send soft copy';
         ?>
         <dialog class="modal sign-out-dialog wide" id="coe-details-<?= $index ?>" aria-labelledby="coe-details-title-<?= $index ?>"<?= $failedEdit || $failedSend || $selectedId === (int) $request['id'] ? ' data-reopen-coe' : '' ?>>
             <div class="modal-head"><h2 id="coe-details-title-<?= $index ?>">Certificate of Employment request</h2></div>
@@ -103,8 +107,8 @@ $rows = array_map(function ($request) {
                     <span><strong>Submitted</strong><span><?= h($request['submitted']) ?></span></span>
                 </div>
                 <?php if (!empty($request['coeDocumentId'])): ?><span class="muted">Soft copy sent to the requester.</span><?php endif; ?>
-                <div class="coe-upload-panel" id="coe-send-<?= $index ?>"<?= $failedSend ? '' : ' hidden' ?>>
-                    <?php if ($failedSend): ?><p class="field-error" role="alert"><?= h($sendError['message']) ?></p><?php endif; ?>
+                <div class="coe-upload-panel" id="coe-send-<?= $index ?>"<?= $uploadOpen ? '' : ' hidden' ?>>
+                    <?php if ($failedManualSend): ?><p class="field-error" role="alert"><?= h($sendError['message']) ?></p><?php endif; ?>
                     <?php post_form('coe.send', ['requestId' => $request['id'], '_shared_form' => 'coe.send'], false, 'multipart/form-data'); ?>
                     <label class="coe-pdf-picker">
                         <input type="file" name="certificatePdf" accept="application/pdf,.pdf"
@@ -119,6 +123,27 @@ $rows = array_map(function ($request) {
                     <small class="hint" id="coe-upload-hint-<?= $index ?>">PDF up to <?= COE_PDF_MAX_MB ?> MB. Sending again replaces the previous copy.</small>
                     <?php end_form('Send PDF'); ?>
                 </div>
+                <section class="coe-upload-panel coe-scan-panel" id="coe-scan-<?= $index ?>"
+                    data-coe-scan data-request-id="<?= (int) $request['id'] ?>"
+                    <?= $hasSoftCopy ? 'data-coe-replacement' : '' ?><?= $hasSoftCopy && !$uploadOpen ? ' hidden' : '' ?>>
+                    <?php if ($failedScanSend): ?><p class="field-error" role="alert"><?= h($sendError['message']) ?></p><?php endif; ?>
+                    <button class="btn" type="button" data-coe-pair>Scan with phone</button>
+                    <p class="hint" data-coe-pair-status role="status" hidden></p>
+                    <div class="coe-scan-code" data-coe-code hidden>
+                        <a target="_blank" rel="noopener noreferrer" data-coe-phone-link>
+                            <img width="220" height="220" alt="Scan this QR code with your phone’s camera">
+                        </a>
+                        <p class="hint">Scan the QR code with your phone and sign in using this staff account.</p>
+                    </div>
+                    <p data-coe-attachment-status role="status" hidden></p>
+                    <form method="post" class="coe-scan-actions" data-coe-release hidden>
+                        <?php hidden_inputs(['_action' => 'coe.send', '_token' => $_SESSION['web_csrf'] ?? '', '_shared_form' => 'coe.send',
+                            'requestId' => $request['id'], 'draftRevision' => '']); ?>
+                        <a class="btn" target="_blank" rel="noopener noreferrer" data-coe-scan-preview>Preview attached PDF</a>
+                        <button class="btn primary" type="submit">Send to employee</button>
+                    </form>
+                </section>
+                <?php if (!$request['archived']): ?>
                 <?php
                 preg_match('/^(MR\.|MS\.|MRS\.) /', $request['displayName'], $title);
                 $details = $request['savedDetails'];
@@ -133,7 +158,7 @@ $rows = array_map(function ($request) {
                     'end' => $request['end'] ?? $request['start'],
                 ];
                 ?>
-                <details class="form-disclosure" data-coe-edit<?= $failedEdit ? ' open' : '' ?><?= $failedSend ? ' hidden' : '' ?>>
+                <details class="form-disclosure" data-coe-edit<?= $failedEdit ? ' open' : '' ?><?= $failedManualSend ? ' hidden' : '' ?>>
                     <summary class="btn">Edit request</summary>
                     <form method="post" class="web-fields coe-edit-form">
                         <?php hidden_inputs(['_action' => 'coe.update', '_token' => $_SESSION['web_csrf'] ?? '', 'requestId' => $request['id'], '_shared_form' => 'coe.update']); ?>
@@ -144,11 +169,14 @@ $rows = array_map(function ($request) {
                         <button class="btn primary" type="submit" data-coe-save<?= $failedEdit ? '' : ' hidden' ?>>Save corrections</button>
                     </form>
                 </details>
+                <?php endif; ?>
             </div>
             <form class="modal-foot" method="dialog">
-                <button class="btn" autofocus>Close</button>
+                <button class="btn" data-coe-close autofocus>Close</button>
                 <a class="btn primary" href="<?= h(page_url('coe-certificate', ['id' => $request['id']])) ?>">Preview certificate</a>
-                <button class="btn" type="button" data-coe-send="coe-send-<?= $index ?>" data-send-label="<?= h($sendLabel) ?>" aria-controls="coe-send-<?= $index ?>" aria-expanded="<?= $failedSend ? 'true' : 'false' ?>"><?= h($failedSend ? 'Back to request' : $sendLabel) ?></button>
+                <button class="btn" type="button" data-coe-send="coe-send-<?= $index ?>" data-send-label="<?= h($sendLabel) ?>"
+                    aria-controls="coe-send-<?= $index ?><?= $hasSoftCopy ? ' coe-scan-' . $index : '' ?>"
+                    aria-expanded="<?= $uploadOpen ? 'true' : 'false' ?>"><?= h($uploadOpen ? 'Back to request' : $sendLabel) ?></button>
             </form>
         </dialog>
     <?php endforeach; ?>
@@ -178,19 +206,38 @@ $rows = array_map(function ($request) {
         const input = event.target.closest('input[name="certificatePdf"]');
         if (input) input.closest('.coe-pdf-picker').querySelector('[data-coe-filename]').textContent = input.files[0]?.name ?? 'No file selected';
     });
+    function showCoeUpload(send, opening) {
+        const upload = document.getElementById(send.dataset.coeSend);
+        const dialog = send.closest('dialog');
+        const edit = dialog.querySelector('[data-coe-edit]');
+        const scan = dialog.querySelector('[data-coe-replacement]');
+        upload.hidden = !opening;
+        if (edit) edit.hidden = opening;
+        if (scan) scan.hidden = !opening;
+        send.setAttribute('aria-expanded', String(opening));
+        send.textContent = opening ? 'Back to request' : send.dataset.sendLabel;
+        if (opening) upload.querySelector('input[type="file"]').focus();
+        else send.focus();
+    }
+
+    function exitCoeReplacement(event) {
+        const dialog = event.target.closest('dialog');
+        if (!dialog?.querySelector('[data-coe-replacement]')) return;
+        const send = dialog.querySelector('[data-coe-send][aria-expanded="true"]');
+        if (!send) return;
+        event.preventDefault();
+        showCoeUpload(send, false);
+    }
+
+    coeDashboard.addEventListener('cancel', exitCoeReplacement, true);
     coeDashboard.addEventListener('click', (event) => {
+        if (event.target.closest('[data-coe-close]')) {
+            exitCoeReplacement(event);
+            return;
+        }
         const send = event.target.closest('[data-coe-send]');
         if (send) {
-            const upload = document.getElementById(send.dataset.coeSend);
-            const edit = send.closest('dialog').querySelector('[data-coe-edit]');
-            const opening = upload.hidden;
-            upload.hidden = !opening;
-            edit.hidden = opening;
-            send.setAttribute('aria-expanded', String(opening));
-            send.textContent = opening ? 'Back to request' : send.dataset.sendLabel;
-            if (opening) {
-                upload.querySelector('input[type="file"]').focus();
-            }
+            showCoeUpload(send, send.getAttribute('aria-expanded') !== 'true');
             return;
         }
         const trigger = event.target.closest('tbody tr')?.querySelector('[data-coe-details]');
@@ -201,4 +248,5 @@ $rows = array_map(function ($request) {
     });
 </script>
 <script src="<?= h(versioned_asset('assets/js/coe-archive-search.js')) ?>" defer></script>
+<script src="<?= h(versioned_asset('assets/js/coe-scan.js')) ?>" defer></script>
 <?php endif; ?>

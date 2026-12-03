@@ -92,6 +92,10 @@ function quiet_signed_in_user_id(): int
     $account = q('SELECT u.account_role, e.status FROM users u LEFT JOIN employees e ON e.id = u.employee_id WHERE u.id = ?', [$uid])->fetch();
     return $account && ($account['account_role'] !== 'employee' || $account['status'] === 'Active') ? $uid : 0;
 }
+if (!$entry && $route === 'coe-scan') {
+    require __DIR__ . '/api/coe-scan-web.php';
+    exit;
+}
 if (!$entry && $route === 'message-live') {
     // Live Mail and Chat counts (assets/js/messages-live.js), on every page: Mail's unread count and
     // fingerprint, Chat's unread count. Also marks the account online for Chat.
@@ -267,6 +271,9 @@ try {
             elseif ($action === 'attendance.biometrics') $_SESSION['web_notice'] = biometric_import_message($result);
             elseif ($action === 'specialorder.sign') $_SESSION['web_notice'] = special_order_message($result);
             elseif ($action === 'specialorder.email') $_SESSION['web_notice'] = special_order_email_message($result);
+            elseif ($action === 'coe.send') $_SESSION['web_notice'] = $result['emailError'] === null
+                ? 'COE released in PEPS and emailed to the employee.'
+                : 'COE released in PEPS. Email failed. ' . $result['emailError'];
             elseif ($action === 'specialorder.update') $_SESSION['web_notice'] = 'Special Order request updated.';
             elseif ($action === 'message.send') $_SESSION['web_notice'] = 'Message sent.' . ($result['emailed'] ? ' An email alert went to the recipient.' : '');
             elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = is_admin($user) ? 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.' : 'Special Order changes saved.';
@@ -337,7 +344,7 @@ if ($isPost) {
         'leave.create' => ['empId', 'type', 'start', 'end', 'reason', 'approveNow'],
         'coe.request' => ['honorific', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
         'coe.update' => ['requestId', 'honorific', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
-        'coe.send' => ['requestId'],
+        'coe.send' => ['requestId', 'draftRevision'],
         'event.save' => ['date', 'title', 'detail', 'start', 'end', 'forEmployees'],
         'position.save' => ['id', 'title', 'department', 'type', 'location'],
         'candidate.save' => ['positionId', 'name', 'email', 'source'],

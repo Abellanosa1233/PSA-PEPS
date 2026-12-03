@@ -7,6 +7,24 @@ $localRequest = in_array($_SERVER['REMOTE_ADDR'] ?? '', $loopback, true)
     && preg_match('/^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?$/iD', $_SERVER['HTTP_HOST'] ?? '')
     && !isset($_SERVER['HTTP_FORWARDED'])
     && !isset($_SERVER['HTTP_X_FORWARDED_FOR']);
+
+/* The local XAMPP config can expose only the upload page to phones on the same IPv4 subnet. */
+function coe_scan_lan_request(string $origin): bool
+{
+    $url = parse_url($origin);
+    $ip = $url['host'] ?? '';
+    $remote = $_SERVER['REMOTE_ADDR'] ?? '';
+    $expectedHost = $ip . (isset($url['port']) ? ':' . $url['port'] : '');
+    return preg_match('/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/', $ip)
+        && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+        && filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+        && substr($remote, 0, strrpos($remote, '.')) === substr($ip, 0, strrpos($ip, '.'))
+        && ($_SERVER['HTTP_HOST'] ?? '') === $expectedHost
+        && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__DIR__ . '/../../index.php')
+        && basename((string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH)) === 'coe-scan'
+        && !isset($_GET['op']) && !isset($_SERVER['HTTP_FORWARDED']) && !isset($_SERVER['HTTP_X_FORWARDED_FOR']);
+}
+
 if (is_file($configPath)) {
     require $configPath;
 } elseif ($localRequest) {

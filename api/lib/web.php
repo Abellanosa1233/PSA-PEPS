@@ -75,7 +75,6 @@ function action_success_message(string $action, array $input): string
         'employee.request.create' => 'Request submitted for review.',
         'coe.request' => 'Certificate of Employment request sent to HR.',
         'coe.update' => 'COE corrections saved.',
-        'coe.send' => 'COE soft copy sent to the requester.',
         'employee.request.decide' => ($input['status'] ?? '') === 'approved' ? 'Request approved.' : 'Request declined.',
         'employee.request.cancel' => 'Request canceled.',
         'attendance.set' => 'Attendance updated.',

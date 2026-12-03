@@ -5,6 +5,12 @@
 People management system built from the Figma file "HRMS · HR management – Overview".
 Requires PHP 7.2 or newer with PDO MySQL and mbstring, plus a MySQL-compatible database. Set a nonempty `SETUP_KEY` in `api/config.php` before making a fresh installation publicly reachable.
 
+### Attach a signed COE from a phone
+
+In **COE Requests**, open a request and choose **Scan with phone**. The QR code expires after 10 minutes and works for one upload. On the phone, use the same staff credentials as on the desktop, then take a JPG photo of one signed page. On the desktop, preview the attachment and choose **Send to employee** when ready. To send an existing PDF or a certificate with multiple pages, use **Choose PDF** on the desktop.
+
+Use your PEPS HTTPS address for office use. For local XAMPP testing, connect both devices to the same trusted Wi-Fi. In a localhost-only `api/config.php`, set `COE_SCAN_LAN_ORIGIN` to the computer's current Wi-Fi IPv4 address and Apache port (for example `http://192.168.1.10:8080`). To allow just the phone upload page on that subnet, use `if (empty($localRequest) && (!function_exists('coe_scan_lan_request') || !coe_scan_lan_request(COE_SCAN_LAN_ORIGIN)))` for the existing localhost-only config guard. Use test documents and credentials over HTTP.
+
 ## Run it
 
 1. Copy this folder to `UniServerZ\www\HRMS` and open `UniServerZ\UniController.exe`. Start **Apache** and **MySQL**.

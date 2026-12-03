@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/coe-scan.php';
+
 /* My profile: details employees keep up to date themselves, and documents HR shares.
    authorize_action() forces empId onto the signed-in employee for the self-service actions;
    uploading and removing documents is HR-only. */
@@ -60,16 +62,22 @@ function act_document_upload(array $in, array $user, ?array $file): array
 function act_coe_send(array $in, array $user, ?array $file): array
 {
     if (!can_manage_coe_requests($user)) fail('Only HR or focal persons can send COE copies.', 403);
-    if (!$file || $file['type'] !== 'application/pdf') fail('Choose the finished certificate as a PDF.', 422, 'certificatePdf');
+    $revision = str_in($in, 'draftRevision', 32, false);
+    if ($revision === '' && (!$file || $file['type'] !== 'application/pdf')) {
+        fail('Choose the finished certificate as a PDF.', 422, 'certificatePdf');
+    }
     $id = int_in($in, 'requestId');
     ensure_employee_requests_table();
     ensure_profile_details();
+    ensure_coe_scan_table();
     db()->beginTransaction();
     try {
         $request = q("SELECT emp_id, coe_document_id, start_date, end_date FROM employee_requests
                       WHERE id=? AND request_type='coe' FOR UPDATE", [$id])->fetch();
         if (!$request) fail('That COE request no longer exists.', 404);
+        if ($revision !== '') $file = coe_scan_draft($id, $revision, true);
         $empId = (int) $request['emp_id'];
+        $employee = employee_exists($empId);
         $documentId = $request['coe_document_id'] ? q('SELECT id FROM employee_documents WHERE id=? AND emp_id=? FOR UPDATE', [$request['coe_document_id'], $empId])->fetchColumn() : false;
         if ($documentId) {
             q('UPDATE employee_documents SET file=?, file_name=?, file_type=?, created_by=?, created_at=NOW() WHERE id=?',
@@ -79,12 +87,31 @@ function act_coe_send(array $in, array $user, ?array $file): array
             $documentId = act_document_upload(['empId' => $empId, 'title' => 'Certificate of Employment', 'note' => $period], $user, $file)['id'];
             q('UPDATE employee_requests SET coe_document_id=? WHERE id=?', [$documentId, $id]);
         }
+        q('DELETE FROM coe_scans WHERE request_id=?', [$id]);
         db()->commit();
     } catch (Throwable $e) {
         if (db()->inTransaction()) db()->rollBack();
         throw $e;
     }
-    return ['id' => (int) $documentId];
+    // The released COE stays available in PEPS if the mail provider rejects the message.
+    return ['id' => (int) $documentId, 'emailError' => coe_email_signed_copy($employee, $file)];
+}
+
+function coe_email_signed_copy(array $employee, array $file): ?string
+{
+    $email = trim($employee['email']);
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return 'The employee’s work email address is missing or invalid.';
+    }
+    $name = $employee['first_name'] . ' ' . $employee['last_name'];
+    $message = "Hello $name,\n\nAttached is your signed Certificate of Employment. "
+        . "You can also find a copy under Certificate of Employment in PSA HRMS.\n\nThank you.";
+    try {
+        return special_order_mail($email, 'Your Certificate of Employment', $message, $file);
+    } catch (Throwable $e) {
+        error_log((string) $e);
+        return 'The email could not be sent. Check the mail service settings.';
+    }
 }
 
 function act_document_delete(array $in): array
