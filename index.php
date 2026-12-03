@@ -171,7 +171,14 @@ try {
     if ($user && !is_admin($user)) {
         // Employee accounts only see their own pages (and their team, if they supervise anyone).
         $pages['supervisor'] = 'Supervisor workspace';
-        $allowedPages = array_merge(['overview', 'preferences', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file'], $employeeOnlyPages);
+        if ($page === 'preferences') {
+            if (!$isPost) {
+                header('Location: ' . page_url('my-profile'), true, 302);
+                exit;
+            }
+            $page = 'my-profile';
+        }
+        $allowedPages = array_merge(['overview', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file'], $employeeOnlyPages);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
             if (!$isPost) {
@@ -351,6 +358,7 @@ if ($isPost) {
         'profile.save' => ['name', 'role'],
         'profile.personal.save' => ['preferredName', 'personalEmail', 'phone', 'homeAddress'],
         'profile.email.save' => ['workEmail'],
+        'profile.photo' => [],
         'profile.emergency.save' => ['emergencyName', 'emergencyRelationship', 'emergencyPhone'],
         'password.change' => [],
         'admin.create' => ['name', 'username'],

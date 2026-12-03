@@ -7,18 +7,6 @@ function settings_view(array $state): void
     $isAdmin = is_admin($state['user']);
     ?>
     <div class="settings-layout">
-    <?php if (!$isAdmin): ?>
-    <section class="card web-card settings-organization">
-    <h2>Your details</h2>
-    <dl class="dl account-details">
-        <dt>Name</dt><dd><?= h($state['user']['name']) ?></dd>
-        <dt>Job title</dt><dd><?= h($state['user']['role']) ?></dd>
-        <dt>Username</dt><dd><?= h($state['user']['username']) ?></dd>
-        <dt>System access</dt><dd>Employee — your own records only<?= !empty($state['user']['hasTeam']) ? ', plus your direct reports’ requests' : '' ?></dd>
-    </dl>
-    <p class="muted">Your name, position and department come from your HR record. Ask your HR administrator to correct them.</p>
-    </section>
-    <?php else: ?>
     <section class="card web-card settings-organization">
     <h2>Organization</h2>
     <?php
@@ -51,7 +39,6 @@ function settings_view(array $state): void
     <div class="settings-actions"><button type="submit" class="btn primary">Save organization</button></div>
     </form>
     </section>
-    <?php endif; ?>
     <div class="settings-secondary-grid">
     <?php card('Profile photo', 'settings-profile-photo'); ?>
     <div class="profile-photo-settings">
@@ -59,9 +46,7 @@ function settings_view(array $state): void
             <?= person_avatar($state['user']['name'], 'lg', $state['user']['avatarUrl'] ?? null, 'Current profile photo') ?>
             <div><strong><?= h($state['user']['name']) ?></strong><small>Shown beside your name in the header.</small></div>
         </div>
-        <?php post_form('profile.photo', [], false, 'multipart/form-data'); ?>
-        <div class="field"><label for="profileImage">Choose a profile image</label><input class="input" id="profileImage" name="profileImage" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="profile-image-hint" required><small class="hint" id="profile-image-hint">JPG, PNG, or WebP · up to 2 MB · max 2048 × 2048 px</small></div>
-        <?php end_form('Upload photo'); ?>
+        <?php profile_photo_upload_form(); ?>
         <?php if (!empty($state['user']['avatarUrl'])): ?>
             <?php post_form('profile.photo.remove', [], true); ?>
                 <button type="submit" class="btn">Remove photo</button>
@@ -73,9 +58,9 @@ function settings_view(array $state): void
     <?php
     card('Account & security', 'settings-account-card');
     ?>
-    <p class="settings-card-description"><?= $isAdmin ? 'Manage your display name, role, and password.' : 'Change the password you use to sign in.' ?></p>
+    <p class="settings-card-description">Manage your display name, role, and password.</p>
     <?php if (!empty($state['user']['mustChangePassword'])): ?>
-        <p class="temp-password-note"><?= $isAdmin ? 'You’re using the default administrator password. Choose a new one that only you know.' : 'You’re using a temporary password from HR. Choose a new one that only you know.' ?></p>
+        <p class="temp-password-note">You’re using the default administrator password. Choose a new one that only you know.</p>
     <?php endif; ?>
     <div class="toolbar settings-account-actions">
         <?php if ($isAdmin): ?>

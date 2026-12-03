@@ -49,7 +49,7 @@
       if (dialog?.open) dialog.close();
       showLoader();
     } else if (['login', 'admin.create', 'password.change', 'coe.request', 'profile.personal.save',
-      'profile.emergency.save', 'profile.email.save'].includes(action)) {
+      'profile.emergency.save', 'profile.email.save', 'profile.photo', 'profile.photo.remove'].includes(action)) {
       showLoader();
     }
   });

@@ -172,7 +172,7 @@
             </a>
             <div>
                 <div class="side-label">Workspace</div>
-                <a class="ws-switch" href="<?= h(page_url('preferences')) ?>">
+                <a class="ws-switch" href="<?= h(page_url($isAdmin ? 'preferences' : 'my-profile')) ?>">
                     <div><strong><?= h($settings['company'] ?? 'HRMS') ?></strong><span><?= h($isAdmin ? ($settings['workspace'] ?? 'Workspace') : 'Employee workspace') ?></span></div>
                     <?= icon('chevDown', 14) ?>
                 </a>
@@ -212,9 +212,11 @@
                 <?php endif; ?>
             </div>
             <nav class="nav" aria-label="Settings and help">
+                <?php if ($isAdmin): ?>
                 <a class="<?= $page === 'preferences' ? 'active' : '' ?>" href="<?= h(page_url('preferences')) ?>" aria-label="Settings" title="Settings"<?= $page === 'preferences' ? ' aria-current="page"' : '' ?>>
                     <?= icon('settings') ?><span>Settings</span>
                 </a>
+                <?php endif; ?>
                 <a class="<?= $page === 'help' ? 'active' : '' ?>" href="<?= h(page_url('help')) ?>" aria-label="Help &amp; resources" title="Help &amp; resources"<?= $page === 'help' ? ' aria-current="page"' : '' ?>>
                     <?= icon('help') ?><span>Help &amp; resources</span>
                 </a>
@@ -266,7 +268,7 @@
                     <details class="popover-wrap web-user">
                         <summary class="user-btn"><?= person_avatar($user['name'], '', $user['avatarUrl'] ?? null) ?><span class="who-text"><strong><?= h($user['name']) ?></strong><span><?= h($isAdmin ? 'Administrator · ' . $user['role'] : $user['role'] . ' · Employee') ?></span></span><?= icon('chevDown', 14) ?></summary>
                         <div class="popover menu">
-                            <a href="<?= h(page_url('preferences')) ?>"><?= icon('settings') ?> Settings</a>
+                            <?php if ($isAdmin): ?><a href="<?= h(page_url('preferences')) ?>"><?= icon('settings') ?> Settings</a><?php endif; ?>
                             <a href="<?= h(page_url($isAdmin ? 'self-service' : 'my-profile')) ?>"><?= icon('user') ?> <?= h($isAdmin ? $pages['self-service'] : 'My profile') ?></a><hr>
                             <a id="open-sign-out" href="<?= h(page_url($page, ['confirmSignOut' => 1] + $query)) ?>" aria-haspopup="dialog"><?= icon('logOut') ?> Sign out</a>
                         </div>
@@ -282,11 +284,11 @@
                     && ((int) ($_GET['id'] ?? 0) === 0 || !empty($_GET['edit']) || !empty($formError['employeeModal']));
                 web_message($hasEmployeeModal && !empty($formError['employeeModal']) ? '' : $error, '');
                 ?>
-                <?php if (!empty($user['mustChangePassword']) && $page !== 'preferences'): ?>
+                <?php if (!empty($user['mustChangePassword']) && $page !== ($isAdmin ? 'preferences' : 'my-profile')): ?>
                     <div class="temp-password-banner" role="status" id="password-reminder">
                         <?= icon('settings', 16) ?>
                         <span><?= $isAdmin ? 'Security reminder: replace the default administrator password.' : 'Security reminder: update your temporary password.' ?></span>
-                        <a class="btn sm primary" href="<?= h(page_url('preferences')) ?>">Update password</a>
+                        <a class="btn sm primary" href="<?= h($isAdmin ? page_url('preferences') : page_url('my-profile', ['changePassword' => 1])) ?>">Update password</a>
                         <button class="temp-password-dismiss" type="button" data-dismiss-password-reminder aria-label="Dismiss password reminder"><?= icon('x', 15) ?></button>
                     </div>
                 <?php endif; ?>

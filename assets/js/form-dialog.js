@@ -277,7 +277,7 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
       if (validate && !validate()) return;
       finishDialog(() => {
         if (['admin.create', 'password.change', 'coe.request', 'profile.personal.save',
-          'profile.emergency.save', 'profile.email.save'].includes(action)) {
+          'profile.emergency.save', 'profile.email.save', 'profile.photo', 'profile.photo.remove'].includes(action)) {
           window.dispatchEvent(new Event('page-loading'));
         }
         form.submit();

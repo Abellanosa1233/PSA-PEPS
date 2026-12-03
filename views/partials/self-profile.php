@@ -14,15 +14,52 @@ function self_value(?string $v, string $empty = 'Not added yet'): string
     return $v !== null && trim($v) !== '' ? h($v) : '<span class="muted">' . h($empty) . '</span>';
 }
 
-function self_profile_header_card(array $me): void
+function self_profile_header_card(array $me, ?string $photo): void
 {
     $active = $me['status'] === 'Active';
-    echo '<section class="card self-id"><div class="card-body">'
-        . '<div class="self-id-top"><div><h2>' . h(employee_name($me)) . '</h2><p class="muted">' . h($me['title'] . ' · ' . $me['department']) . '</p></div>'
-        . '<span class="badge ' . ($active ? 'ok' : 'plain') . '">' . ($active ? 'Active employee' : 'Offboarded') . '</span></div>'
-        . '<dl class="self-id-facts"><div><dt>Employee ID</dt><dd>' . h(self_employee_code($me['id'])) . '</dd></div>'
-        . '<div><dt>Work email</dt><dd>' . h($me['email']) . '</dd></div>'
-        . '<div><dt>Location</dt><dd>' . self_value($me['location'], '—') . '</dd></div></dl></div></section>';
+    $name = employee_name($me);
+    ?>
+    <section class="card self-id">
+        <div class="self-profile-banner" aria-hidden="true"></div>
+        <div class="card-body">
+            <div class="self-id-top">
+                <div class="self-profile-identity">
+                    <?= person_avatar($name, 'self-profile-avatar', $photo, $name . '’s profile photo') ?>
+                    <div>
+                        <h2><?= h($name) ?></h2>
+                        <p class="muted"><?= h($me['title'] . ' · ' . $me['department']) ?></p>
+                        <span class="badge <?= $active ? 'ok' : 'plain' ?>"><?= $active ? 'Active employee' : 'Offboarded' ?></span>
+                    </div>
+                </div>
+                <div class="actions">
+                    <details class="form-disclosure" data-form-dialog="form">
+                        <summary class="btn"><?= $photo ? 'Change profile photo' : 'Add profile photo' ?></summary>
+                        <?php profile_photo_upload_form(); ?>
+                    </details>
+                    <?php if ($photo) confirm_action('profile.photo.remove', 'Remove photo', 'Remove your profile photo?'); ?>
+                </div>
+            </div>
+            <dl class="self-id-facts">
+                <div><dt>Employee ID</dt><dd><?= h(self_employee_code($me['id'])) ?></dd></div>
+                <div><dt>Work email</dt><dd><?= h($me['email']) ?></dd></div>
+                <div><dt>Location</dt><dd><?= self_value($me['location'], '—') ?></dd></div>
+            </dl>
+        </div>
+    </section>
+    <?php
+}
+
+function profile_photo_upload_form(): void
+{
+    post_form('profile.photo', [], false, 'multipart/form-data');
+    ?>
+    <label class="field full">
+        <span>Profile image</span>
+        <input class="input" name="profileImage" type="file" accept="image/jpeg,image/png,image/webp" required>
+        <small class="hint">JPG, PNG, or WebP up to 2 MB and 2048 × 2048 px.</small>
+    </label>
+    <?php
+    end_form('Upload photo');
 }
 
 function self_employment_card(array $me, array $people): void
@@ -109,12 +146,15 @@ function account_password_dialog(bool $open = false): void
     <?php
 }
 
-function self_account_card(array $me, array $user): void
+function self_account_card(array $me, array $user, bool $openPassword): void
 {
     ?>
     <section class="card">
         <div class="card-head"><h3>Account</h3></div>
         <div class="card-body">
+            <?php if (!empty($user['mustChangePassword'])): ?>
+                <p class="temp-password-note">You’re using a temporary password from HR. Choose a new one that only you know.</p>
+            <?php endif; ?>
             <dl class="self-rows">
                 <dt>Sign-in username</dt><dd><?= h($user['username']) ?></dd>
             </dl>
@@ -126,7 +166,7 @@ function self_account_card(array $me, array $user): void
                     <?php field('currentPassword', 'Current password', '', 'password', true, '', ['autocomplete' => 'current-password']); ?>
                     <?php end_form('Save work email'); ?>
                 </details>
-                <?php account_password_dialog(); ?>
+                <?php account_password_dialog($openPassword); ?>
             </div>
         </div>
     </section>
