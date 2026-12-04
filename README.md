@@ -1,121 +1,164 @@
-# HRMS (Human Resource Management System)
+# PSA HRMS (Human Resource Management System)
 
 **Live system: <https://psa-hrms.ct.ws/>** (ask the HR administrator for a login).
 
-People management system built from the Figma file "HRMS · HR management – Overview".
-Requires PHP 7.2 or newer with PDO MySQL and mbstring, plus a MySQL-compatible database. Set a nonempty `SETUP_KEY` in `api/config.php` before making a fresh installation publicly reachable.
+A web-based HRMS for the **Philippine Statistics Authority – Provincial Statistical Office, Misamis Oriental**. It replaces the office's paper-based processes for Certificates of Employment, Special Orders, leave, the employee database (PDS) and attendance (biometrics and DTR).
 
-### Attach a signed COE from a phone
+Plain PHP (7.2 or newer, with PDO MySQL, mbstring and cURL) and MySQL/MariaDB. Pages are rendered on the server; JavaScript only adds enhancements. Philippine defaults: pesos (₱), Asia/Manila time, phone numbers saved as `+63 917 123 4567`, and the nationwide holidays (regular and special non-working days) on the calendar.
 
-In **COE Requests**, open a request and choose **Scan with phone**. The QR code expires after 10 minutes and works for one upload. On the phone, use the same staff credentials as on the desktop, then take a JPG photo of one signed page. On the desktop, preview the attachment and choose **Send to employee** when ready. To send an existing PDF or a certificate with multiple pages, use **Choose PDF** on the desktop.
+## The five modules
 
-Use your PEPS HTTPS address for office use. For local XAMPP testing, connect both devices to the same trusted Wi-Fi. In a localhost-only `api/config.php`, set `COE_SCAN_LAN_ORIGIN` to the computer's current Wi-Fi IPv4 address and Apache port (for example `http://192.168.1.10:8080`). To allow just the phone upload page on that subnet, use `if (empty($localRequest) && (!function_exists('coe_scan_lan_request') || !coe_scan_lan_request(COE_SCAN_LAN_ORIGIN)))` for the existing localhost-only config guard. Use test documents and credentials over HTTP.
+### 1. Certificate of Employment (COE)
 
-## Run it
+1. The employee requests a COE (**Certificate of Employment** in their workspace) with their position, name of project, area of assignment, training dates and the period to certify.
+2. HR reviews it in **Certificate of Employment** and edits the certificate itself: name, designation, assigned location, project, trainings and date issued.
+3. HR prints it for signature, then attaches the signed copy with **Choose PDF** or **Scan with phone** (below) and chooses **Send to employee**. The employee gets it by email and can open the signed copy in the system.
 
-1. Copy this folder to `UniServerZ\www\HRMS` and open `UniServerZ\UniController.exe`. Start **Apache** and **MySQL**.
-2. Create the database and an app user (in phpMyAdmin → SQL, or the MySQL console), choosing your own password:
-   ```sql
-   CREATE DATABASE horizon_hrms CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   CREATE USER 'hrms_app'@'localhost' IDENTIFIED BY 'your-password';
-   CREATE USER 'hrms_app'@'127.0.0.1' IDENTIFIED BY 'your-password';
-   GRANT ALL PRIVILEGES ON horizon_hrms.* TO 'hrms_app'@'localhost', 'hrms_app'@'127.0.0.1';
-   ```
-3. Copy `api/config.example.php` to `api/config.php` and put that password in `DB_PASS`.
-4. Visit <http://localhost/HRMS/> (not the file itself — PHP must serve it). The first visit creates the empty tables and the default administrator account (see below). The system starts with no records; add employees in **Employees** (one by one or with **Import CSV**).
+**Scan with phone.** Open a COE request and choose **Scan with phone**. The QR code expires after 10 minutes and works for one upload. On the phone, sign in with the same staff account as on the desktop and take a JPG photo of the signed page. It becomes a one-page PDF. On the desktop, preview it and choose **Send to employee**. For a certificate with several pages, or an existing PDF, use **Choose PDF**.
 
-### Default administrator account
+Use the HTTPS address for office use. For local XAMPP testing, connect both devices to the same trusted Wi-Fi. In a localhost-only `api/config.php`, set `COE_SCAN_LAN_ORIGIN` to the computer's current Wi-Fi IPv4 address and Apache port (for example `http://192.168.1.10:8080`). To allow just the phone upload page on that subnet, use `if (empty($localRequest) && (!function_exists('coe_scan_lan_request') || !coe_scan_lan_request(COE_SCAN_LAN_ORIGIN)))` for the existing localhost-only config guard. Use test documents and credentials over HTTP.
 
-When the system has no accounts at all (a fresh install, or an empty database was imported), it creates one administrator:
+### 2. Special Order (SO)
 
-* Username: `admin`
-* Password: `admin123`
+The flow follows the office's four steps:
 
-This password is temporary. After signing in you'll be asked to choose your own in **Settings → Change password**. Do this straight away, especially on the live site: the default is public in this repository. The default account is only created when there are no accounts, so it never replaces or resets an existing login.
+1. **Request.** The employee fills in the **Request for Special Order for Authority to Travel**, laid out like the paper form: date of file, name/s of person/s (**Add another person** for each one travelling), purpose, date and place of travel, requested by, and the approving officer. **Request form** prints it like the paper. The request and the SO name up to 3 persons; with 4 or more they read "All concerned PSA Misamis Oriental officials and personnel". Until the SO is prepared, the employee can change their request with **Edit request** instead of filing a new one.
+2. **Generate SO/RTA.** The secretary opens the request (**Prepare SO**) and completes the three-page document on screen: the Special Order, the Request for Travel Authority and the list of official participants. The SO number and reference number are given automatically and run in order per year (2026-0001 → 26PSO43-TO-0001; numbering restarts at 2027-0001). Required parts are checked before saving: with **With official vehicle**, the plate number and driver/s; with **Others**, what the expense is. **Without official vehicle** clears the plate and driver. The SO stays editable until it's signed, and it shows who prepared it.
+3. **Signed and emailed.** The SO is printed for the Chief Statistical Specialist (CSS) to sign. The secretary uploads the scanned signed copy with **Send signed copy**. It is stored and emailed to everyone on the SO.
+4. **On the calendar.** Once signed, the activity and names go on the work calendar. Only a signed SO counts: on the calendar, in the DTR's automatic attendance, in the attendance register and in "out on official business" on the Overview.
 
-### Set up a fresh GitHub checkout on XAMPP
+Every change is recorded in the **System log**.
 
-1. Put the checkout in `C:\xampp\htdocs\PSA-PEPS-main` and start **Apache** and **MySQL** in the XAMPP Control Panel. XAMPP 8.2.12 (64-bit) matches the tested local setup. PHP 7.2.0 also works with this project.
-2. Open phpMyAdmin at `http://localhost/phpmyadmin/` and create an empty database named `horizon_hrms` if it does not exist. Use port `8080` in the browser URL if Apache is configured for it.
-3. When opened from localhost without an `api/config.php` file, HRMS uses MySQL user `root` with a blank password on port `3306`. If your MySQL credentials or port differ, copy `api/config.example.php` to `api/config.php` and update the connection settings.
-4. Open `http://localhost/PSA-PEPS-main/index.php` (or use port `8080` if configured). Click **Install** to create the tables and the default administrator account (see below).
+### 3. Leave management
 
-The installer uses the tracked schema at `api/lib/schema.sql`. The tracked `horizon_hrms.sql` is a database dump for restoring an existing snapshot. For a fresh installation, start with an empty database and let HRMS create the tables. Each machine uses its own database credentials. Keep local passwords out of Git commits.
+* **Employment types:** Regular, Job Order, Contract of Service Worker and Co-Term.
+* **Leave types:** Annual, Personal, Sick, Parental and Unpaid leave. Allowances per year are set in **Settings**.
+* Employees file their own leave (**Request leave**): full or half day, a reason, and an optional supporting document (PDF/JPG/PNG, up to 5 MB). **Check days & balance** recounts working days and the remaining balance.
+* HR approves or declines in **Time off**, which checks the balance and overlapping requests. Approved leave updates the balance and shows on the work calendar. Pending requests aren't deducted until approved.
+* **Leave is HR-only.** Supervisors don't see their team's leave, so nobody learns of a colleague's time off before HR does.
 
-The PHP interface renders pages and processes forms on the server, including sign-in and CSV exports. Apache serves it by default when directory overrides are enabled.
+### 4. Employee database (PDS)
 
-To change a screen, edit its matching PHP template in `views/pages/` and refresh the browser. The sidebar, header, and sign-in markup are in `views/layouts/site.php`. Shared forms are in `views/partials/`. Styles are in `assets/css/app.css` and `assets/css/php.css`.
+* **Employees:** search and filter, add, edit, offboard, delete. Import from CSV (with a downloadable template) and export to Excel.
+* Each employee has a profile with their information, employment details, leave balance and history, attendance, documents and their sign-in access.
+* Employees keep some details up to date themselves in **My profile**: preferred name, personal email, phone, home address and emergency contact. Personal and emergency details are visible only to the employee and HR.
+* HR shares documents with one employee from their profile, or with everyone under **Settings → Company documents**, and sees who has acknowledged them.
 
-Philippine defaults: pesos (₱), Asia/Manila time, phone numbers saved as `+63 917 123 4567`.
-
-## Modules
-
-| Page | What it does |
-| --- | --- |
-| Overview | KPIs, weekly attendance chart, monthly calendar with event previews/details, pending time off, hiring summary |
-| Employees | Search/filter, add, edit, offboard, delete, CSV import, formatted Excel export, profile with leave balance and history; sign-in access is set in the Add/Edit employee form |
-| Attendance | Per-day status (office / remote / away), clock-in/out times, bulk fill, CSV import/export |
-| Time off | Requests with approve/decline/cancel, weekday counting, balance and overlap checks; Special and Travel Order review |
-| Recruitment | Roles, candidate pipeline (Applied → Hired), convert a hire into an employee |
-| Reports | Headcount, turnover, attendance rate, leave by type, salary by department |
-| Supervisor workspace | A manager's team today, leave and Special/Travel Order approvals, and who's out |
-| Employee workspace | Self-service: clock in/out, request time off, Special/Travel Orders |
-| Settings | Company, currency, tax, benefits, leave allowances, profile photo, account password, theme |
-
-## Biometrics and the Daily Time Record (DTR)
+### 5. Attendance and the Daily Time Record (DTR)
 
 Time in and out comes from the office biometric device:
 
 1. On each employee's record, set **Biometric ID** to their user number on the device.
-2. Export the attendance log from the device or its software (the `attlog` .dat/.txt file, or a CSV/text export). Each line needs the user number and the date and time of the punch; `YYYY-MM-DD HH:MM[:SS]` and `MM/DD/YYYY h:mm AM/PM` are both read.
+2. Export the attendance log from the device or its software (the `attlog` .dat/.txt file, or a CSV/text export). Each line needs the user number and the date and time of the punch. `YYYY-MM-DD HH:MM[:SS]` and `MM/DD/YYYY h:mm AM/PM` are both read.
 3. **Attendance → Import biometrics** and upload the file. Punches already imported are skipped, so overlapping exports are safe. Unknown user numbers are listed so HR can add them to the right employee and import again.
 
-The **DTR** (`/dtr`) lays the punches out like the printed time card: Morning IN/OUT, Afternoon IN/OUT, Overtime IN/OUT and Daily Total, for days 1–15, 16–end, or the whole month (front and back of the card side by side), with the certification line and signatures. Punches are placed in order: the first morning punch is Morning IN, the lunch punches are Morning OUT and Afternoon IN, the next is Afternoon OUT, and any later ones are Overtime. Scans within 2 minutes count once; an in/out-only day has the lunch hour deducted. Hours are filled in automatically.
+The **DTR** (`/dtr`) uses **CS Form No. 48**: Morning IN/OUT, Afternoon IN/OUT, Overtime IN/OUT and the daily total, for days 1–15, 16–end, or the whole month, with the certification line and signatures. Late clock-ins show in red. Days on a signed SO or a Travel Order show the order number instead of times, and leave days show the leave type. Punches are placed in order: the first morning punch is Morning IN, the lunch punches are Morning OUT and Afternoon IN, the next is Afternoon OUT, and any later ones are Overtime. Scans within 2 minutes count once. An in/out-only day has the lunch hour deducted.
 
-* Employees: **My workspace → Daily Time Record → View DTR** (their own only), then **Print**.
-* HR: an employee's profile, or **Attendance → Print DTRs** for everyone (one sheet per pair of cards).
+* The DTR stays editable: authorized HR users can correct a day, and employees can **Request correction** for a missing or wrong time from **My attendance**. An approved correction replaces that day's times on the attendance record and the DTR.
+* Employees print their own DTR from **My attendance**. HR prints one from an employee's profile, or everyone's with **Attendance → Print DTRs**.
+* Web clock-ins also count as punches. **Attendance** shows each day's status (office, remote, away, on SO/TO, on leave) with CSV import and export.
 
-Web clock-ins also count as punches. Days without punches fall back to the attendance record's clock-in/out.
+## More in the system
 
-## Accounts and access
+| Page | What it does |
+| --- | --- |
+| Overview | KPIs, weekly attendance chart, calendar with events, pending requests and who is out on official business today. Employees get their own: leave balances, today's attendance and clock in/out, schedule and company updates. |
+| Work calendar | Signed SOs, approved Travel Orders and leave, released COEs, company events and Philippine holidays, by month. |
+| Contact HR / HR requests | Employees send HR a request (topic, subject, message, attachment) and follow the replies. In **HR requests**, one HR member accepts a request; from then on only they can open and work on it, and they can pass it on to another HR member with a reason. The HR Head, Office Head and Super Admin can reassign any request or take it over. The employee always just sees "HR", and internal notes stay hidden from them. |
+| Mail | Internal mail between HR and employees with subjects, attachments, replies and an optional email alert. |
+| Chat | Instant messenger: one-to-one and group chats, pictures and files, emoji, GIFs, reactions, replies, edit/delete, "typing…" and "Seen". Chat stays inside the system; formal messages go through Mail. |
+| Recruitment | Roles, candidate pipeline (Applied → Hired), convert a hire into an employee. |
+| Reports | Headcount, turnover, attendance rate, leave by type and other summaries by employment type. |
+| Supervisor workspace | For anyone someone reports to: their team's attendance today, and the team's Special/Travel Order requests to approve or decline. Teammates also see who is out (on leave, on an SO or TO) without the details. |
+| System log | Every change: who made it, with which role, to whom and when. Filter by area, employee, result and dates; download as CSV. Entries can't be edited or deleted. Message contents are never logged. |
+| Settings | Company details, office hours, leave allowances, company updates and documents, profile photo, password and theme (light/dark). |
+| Help & resources | How-tos for each workspace. Employees reach HR from **Contact HR**. |
 
-There are two kinds of sign-in:
+## Roles and access
 
-* **HR administrator** — the account created at setup. Sees and manages everything.
-* **Employee** — created by HR in the **Add employee** or **Edit employee** form, under **Sign-in access (optional)**: a username and a temporary password (leave both empty for no login). The same fields rename a login, set a new temporary password when someone forgets theirs, or **Remove sign-in access**. If the login can't be created (for example, the username is taken), the employee isn't saved either, so nothing is half-done. The employee is asked to change the temporary password after signing in. Employees see only:
-  * **Overview** — greeting and **Request leave**, leave balances (annual, sick, personal; pending requests aren't deducted until approved), recent leave requests, today's attendance with office hours and clock in/out, today's schedule (only calendar events HR marks "Show on employees' schedule"), and company updates.
-  * **My time off** — balances, request history with a status filter, leave breakdown, Special/Travel Orders, and teammates out of office.
-  * **Request leave** — leave type, dates, full or half day (morning/afternoon), a required reason and an optional supporting document (PDF/JPG/PNG, up to 5 MB, viewable only by HR and the employee). **Check days & balance** recalculates working days and the balance on the server; requests go to HR, and the employee's bell shows when HR approves or declines.
-  * **My attendance** — today's check-in, hours this month, on-time rate (arrival at or before office start) and days present; a weekly attendance log (check-in, check-out, break, total, status); this week's days; the printable DTR; and **Request correction** for a missing or wrong time. Corrections go to HR (**Attendance → Attendance corrections to review**); an approved correction replaces that day's times on the attendance record and the DTR.
-  * **My profile** — employees can edit their personal information, emergency contact, work email, and password, and view employment details maintained by HR. Changing the work email or password requires the current password. Personal and emergency details are visible only to the employee and HR. HR shares documents with one employee from their profile, or with everyone under **Settings → Company documents**, and sees who has acknowledged them.
-  * **Supervisor workspace** — only if they supervise someone (someone's "Reports to" is them): their direct reports' attendance today, and approve/decline their Special/Travel Order requests.
+Everyone signs in with their own account. Someone who holds a role switches between **HR** (the HR screens, limited to their role) and **Personal** (their own records, like any employee).
 
-HR posts **company updates** and sets **office hours** in **Settings**. The next pay date is shown automatically while a pay run is in progress.
+| Role | Who | What they can do |
+| --- | --- | --- |
+| Super Admin | The system's default `admin` account (belongs to no employee) | Everything, including every role below. A fail-safe: it stays out of the lists, role histories and System log that others see. |
+| Office Head | Whoever holds the **Chief Statistical Specialist** position (one person) | Full HR access. Gives or removes every role below, including HR Head, and approves HR Head transfers. Hands the role to a successor with **Hand over Office Head**. |
+| HR Head | One employee at a time | Full HR access. Gives or removes the Admin, Secretary and Temporary roles. Hands the role over with **Transfer** (approved by the Office Head). |
+| Admin / HR | HR staff | Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Can't change roles. |
+| Secretary | e.g. the office secretary | Prepares COEs and Special Orders: generate, print, upload the signed copy and send. No approvals. |
+| Temporary | e.g. OJT trainees in HR | Same as Secretary, until an end date; switches off by itself. |
+| Employee | Everyone else | Only their own records: overview, time off, COE, Special Orders, attendance and DTR, profile, Contact HR, Mail and Chat. |
 
-**Leave is HR-only.** Only HR administrators see and approve leave requests. Supervisors don't see their team's leave at all (not even pending requests), so nobody learns of a colleague's planned time off before HR does.
+Nobody can approve, decide or issue their own requests, and nobody can change their own role. The rules are enforced on the server (`authorize_action()` in `api/lib/dispatch.php`, `api/lib/roles.php` and `scope_state_to_employee()` in `api/lib/state.php`), not only hidden in the menus. Offboarding or deleting an employee stops their sign-in immediately.
 
-**Team out of office.** Once HR approves someone's leave or a supervisor approves a Special/Travel Order, their team sees it on **My workspace → Team out of office** (and on **My team → Team today**) as "On leave", "On travel order" or "On special order" with the dates, today and upcoming. The team is the people who share the same supervisor, the supervisor, and the person's direct reports. The leave type and reason, and an order's purpose and destination, are never shown.
-  * **Settings** (profile photo and password only) and **Help**.
+Employee logins are created by HR in the **Add employee** / **Edit employee** form, under **Sign-in access**: a username and a temporary password, which the employee changes after signing in. Roles are given on the **Employees** page.
 
-The rules are enforced on the server (`authorize_action()` in `api/lib/dispatch.php` and `scope_state_to_employee()` in `api/lib/state.php`), not only hidden in the menus: employee accounts never receive other people's salaries or recruitment data, and any form an employee submits is forced onto their own record. Offboarding or deleting an employee stops their sign-in immediately.
+## Run it locally (XAMPP)
+
+1. Put the project in `C:\xampp\htdocs\PSA-PEPS` and start **Apache** and **MySQL** in the XAMPP Control Panel. XAMPP 8.2.12 (64-bit) matches the tested setup. PHP 7.2 also works.
+2. Open phpMyAdmin (`http://localhost/phpmyadmin/`) and create an empty database named `horizon_hrms`.
+3. On localhost without an `api/config.php` file, the system uses MySQL user `root` with a blank password on port `3306`. If yours differ, or to set up email, copy `api/config.example.php` to `api/config.php` and fill it in.
+4. Open `http://localhost/PSA-PEPS/` and click **Install**. This creates the tables (`api/lib/schema.sql`) and the default administrator account. Add employees in **Employees**, one by one or with **Import CSV**.
+
+`horizon_hrms.sql` is a database dump for restoring an existing snapshot. For a fresh installation, start with an empty database and let the system create the tables. Each machine uses its own database credentials; keep passwords out of Git (`api/config.php` is git-ignored).
+
+### `api/config.php` settings
+
+| Setting | Purpose |
+| --- | --- |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` | Database connection. |
+| `APP_TIMEZONE` | `Asia/Manila`. |
+| `SETUP_KEY` | Required on a public server: a secret phrase asked for at first setup, so nobody else can create the administrator account. Leave empty only on a private computer. |
+| `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD` | Email sender through Gmail (takes precedence over Resend). Used for signed SOs and COEs, onboarding, Mail alerts and HR replies. |
+| `RESEND_API_KEY`, `EMPLOYEE_MAIL_FROM`, `EMPLOYEE_SIGN_IN_URL` | Email sender through Resend, and the sign-in link in onboarding emails. |
+| `GIPHY_API_KEY` | Optional GIF search in Chat. |
+| `COE_SCAN_LAN_ORIGIN` | Optional, local testing of **Scan with phone** over Wi-Fi (see the COE module). |
+
+Without an email sender, everything still works; the system says that email isn't set up when it would have sent one.
+
+### Default administrator account
+
+When the system has no accounts at all (a fresh install, or an empty database was imported), it creates the Super Admin:
+
+* Username: `admin`
+* Password: `admin123`
+
+This password is temporary: you're asked to choose your own after signing in. Do this straight away, especially on the live site, since the default is public in this repository. The account is only created when there are no accounts, so it never replaces or resets an existing login.
+
+## Hosting
+
+The live site runs on InfinityFree and deploys from the `main` branch. InfinityFree blocks web addresses containing "chat", which is why Chat lives at `/messenger`. On a public server, set `SETUP_KEY` before the first visit.
 
 ## Structure
 
 ```
-HRMS/
-  index.php             server-rendered app and form controller
-  views/pages/          one PHP template per screen
-  views/layouts/        shared site layout
-  views/partials/       reusable forms and icons
-  assets/css/app.css    design tokens and styles (light + dark)
-  assets/js/            small enhancements only (location picker, live search, dialogs); every page works as plain PHP forms
-  api/index.php         profile photos (and a JSON API)
-  api/config.php        database connection (git-ignored; copy from config.example.php)
-  api/lib/              schema.sql, seed, state builder, actions (not web-accessible)
+PSA-PEPS/
+  index.php               server-rendered app: routes, form handling, redirects and notices
+  .htaccess               clean page addresses (each page route is listed here)
+  views/pages/            one PHP template per screen
+  views/layouts/site.php  sidebar, header, notifications and sign-in markup
+  views/partials/         shared forms, icons, the SO document and request form
+  assets/css/             app.css (design tokens, light + dark), php.css, special-order.css
+  assets/js/              small enhancements (SO editor, chat, dialogs, live search, phone scan)
+  api/index.php           profile photos and a JSON API
+  api/config.php          settings and database connection (git-ignored; copy from config.example.php)
+  api/lib/                actions and rules (not web-accessible):
+    actions.php, dispatch.php   form actions and who may run them
+    roles.php                   system roles
+    special-orders.php          Special Orders
+    profile.php, coe-scan.php   My profile, COE release and phone scan
+    dtr.php                     biometrics, DTR and automatic attendance
+    hr-requests.php             Contact HR / HR requests
+    messages.php, chat.php      Mail and Chat
+    system-log.php              System log
+    state.php, web.php          data for the pages, shared page helpers
+    schema.sql                  database tables
+  storage/                Mail and Chat attachments (git-ignored, never served directly)
 ```
+
+To change a screen, edit its template in `views/pages/` and refresh the browser.
 
 ## Database
 
-* Database `horizon_hrms`, user `hrms_app` (access to this database only). Credentials are in `api/config.php`.
-* Tables: users, settings, employees, leave_requests, employee_requests, attendance, events, positions, candidates.
-* Back up with phpMyAdmin (<http://localhost/us_opt1/>) or UniServer's `db_backup_restore` folder.
+* Database `horizon_hrms`. Credentials are in `api/config.php`.
+* Main tables: `users`, `employees`, `positions`, `settings`, `leave_requests`, `employee_requests` (COE, Special Order and Travel Order requests), `attendance`, `attendance_punches`, `attendance_corrections`, `events`, `announcements`, `employee_documents`, `document_acknowledgements`, `candidates`, `role_changes`, `role_transfer_requests`, `system_log`, `hr_requests` and `hr_request_messages`, `messages`, the `chat_*` tables, `coe_scans` and `so_branding`. Newer tables and columns are added automatically on first use.
+* Back up with phpMyAdmin (**Export**).
