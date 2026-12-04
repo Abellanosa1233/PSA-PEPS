@@ -44,6 +44,7 @@ function build_state(array $user): array
             // Special Order document (see special-orders.php); the signed file itself is never loaded here
             'soNumber' => $r['so_number'], 'soTitle' => $r['so_title'], 'soOffice' => $r['so_office'], 'soBody' => $r['so_body'], 'soMeta' => special_order_meta($r['so_meta']),
             'signatoryName' => $r['signatory_name'], 'signatoryTitle' => $r['signatory_title'],
+            'preparedBy' => $r['preparer_name'], // who generated the SO/RTA (the secretary); the CSS's signature is the approval
             'generatedAt' => $r['generated_at'], 'signedAt' => $r['signed_at'], 'hasSignedFile' => (bool) $r['has_signed_file'],
             'emailedAt' => $r['emailed_at'], 'emailError' => $r['email_error'], 'calendarAdded' => (bool) $r['calendar_added'],
             'groupId' => $r['so_group_id'] === null ? null : (int) $r['so_group_id'],
@@ -53,8 +54,9 @@ function build_state(array $user): array
                  r.decision_role, r.decided_at, r.created_at, r.so_number, r.so_title, r.so_office, r.so_body, r.so_meta, r.signatory_name, r.signatory_title,
                  r.generated_at, r.signed_at, r.signed_file IS NOT NULL AS has_signed_file, r.emailed_at, r.email_error, r.calendar_added,
                  r.so_group_id, r.so_accommodation, r.so_travel_time,
-                 u.display_name AS reviewer_user_name, e.first_name AS reviewer_first_name, e.last_name AS reviewer_last_name
-          FROM employee_requests r LEFT JOIN users u ON u.id=r.decided_by_user_id
+                 u.display_name AS reviewer_user_name, e.first_name AS reviewer_first_name, e.last_name AS reviewer_last_name,
+                 g.display_name AS preparer_name
+          FROM employee_requests r LEFT JOIN users u ON u.id=r.decided_by_user_id LEFT JOIN users g ON g.id=r.generated_by
           LEFT JOIN employees e ON e.id=r.decided_by_employee_id ORDER BY r.created_at DESC, r.id DESC')->fetchAll());
     $employeeRequests = special_order_share_documents($employeeRequests);
 

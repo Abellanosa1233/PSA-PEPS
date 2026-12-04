@@ -114,7 +114,7 @@ $editFields = function (array $o) {
                 echo '<span class="sub">SO/RTA prepared; awaiting CSS signature</span>';
             } elseif ($stage === 'requested') {
                 if ($o['status'] === 'approved') {
-                    echo '<span class="sub">Approved by ' . h($o['decisionRole'] === 'hr_admin' ? 'HR' : 'supervisor') . ($o['decidedBy'] ? ' · ' . h($o['decidedBy']) : '') . '</span>';
+                    echo '<span class="sub">Accepted by ' . h($o['decisionRole'] === 'hr_admin' ? 'HR' : 'supervisor') . ($o['decidedBy'] ? ' · ' . h($o['decidedBy']) : '') . '</span>';
                     echo '<span class="sub">Ready for SO/RTA preparation</span>';
                 } else {
                     echo '<span class="sub">Awaiting request review</span>';
@@ -169,8 +169,11 @@ $editFields = function (array $o) {
                     <?php if ($o['destination']): ?><span><strong>Venue</strong><span><?= h($o['destination']) ?></span></span><?php endif; ?>
                     <span><strong>Dates</strong><span><?= h(special_order_dates($o['start'], $o['end'])) ?></span></span>
                     <span><strong>Submitted</strong><span><?= h($fmt($o['createdAt'])) ?></span></span>
-                    <?php if ($o['decisionRole'] && $stage !== 'declined'): ?>
-                        <span><strong>Approved by</strong><span><?= h(($o['decisionRole'] === 'hr_admin' ? 'HR' : 'Supervisor') . ($o['decidedBy'] ? ' · ' . $o['decidedBy'] : '')) ?></span></span>
+                    <?php if (in_array($stage, ['for_signature', 'signed'], true) && ($o['preparedBy'] ?? $o['decidedBy'])): ?>
+                        <?php // Preparing the SO isn't its approval: that's the CSS's signature on the printed copy. ?>
+                        <span><strong>Prepared by</strong><span><?= h((string) ($o['preparedBy'] ?? $o['decidedBy'])) ?></span></span>
+                    <?php elseif ($o['decisionRole'] && $stage !== 'declined'): ?>
+                        <span><strong>Accepted by</strong><span><?= h(($o['decisionRole'] === 'hr_admin' ? 'HR' : 'Supervisor') . ($o['decidedBy'] ? ' · ' . $o['decidedBy'] : '')) ?></span></span>
                     <?php elseif ($stage === 'declined'): ?>
                         <span><strong>Declined by</strong><span><?= h(($o['decisionRole'] === 'supervisor' ? 'Supervisor' : 'HR') . ($o['decidedBy'] ? ' · ' . $o['decidedBy'] : '')) ?></span></span>
                     <?php endif; ?>
