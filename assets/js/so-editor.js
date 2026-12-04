@@ -185,6 +185,17 @@
       });
     });
 
+    // "Without official vehicle" clears the plate number and driver/s, so they don't print with it.
+    form.addEventListener('change', function (event) {
+      if (event.target.name !== 'vehicle' || event.target.value !== 'none' || !event.target.checked) return;
+      ['plate', 'driver'].forEach(function (name) {
+        var field = form.querySelector('.so-edit[data-name="' + name + '"]');
+        if (!field || !field.textContent.trim()) return;
+        field.textContent = '';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    });
+
     // Ticking "Others" puts the cursor in "specify" so the expense can be named.
     form.addEventListener('change', function (event) {
       if (event.target.name !== 'othersOn' || !event.target.checked) return;

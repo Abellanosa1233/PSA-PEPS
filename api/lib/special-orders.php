@@ -282,6 +282,7 @@ function special_order_request_draft(array $in, string $purpose, string $destina
         $meta['proposedTravelTime'][$empId] = one_of((string) ($travel[$empId] ?? 'INCLUSIVE'), ['INCLUSIVE', 'EXCLUSIVE'], 'Travel time');
     }
     if (!$meta['toManual'] || $meta['to'] === '') $meta['toManual'] = false;
+    if ($meta['vehicle'] !== 'official') $meta['plate'] = $meta['driver'] = '';
     if ($meta['memoBody'] === '') $meta['memoBody'] = special_order_memo_body([
         'destination' => $destination, 'purpose' => $purpose, 'start' => $start, 'end' => $end,
     ], [[ 'firstName' => $employee['first_name'], 'lastName' => $employee['last_name'] ]]);
@@ -595,6 +596,7 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
         fail('Another Special Order already uses number ' . $numberText . '. The next free number is ' . special_order_next_number((int) $row['id']) . '.', 422, 'soNumber');
     }
     $meta['refNo'] = special_order_matching_reference($meta['refNo'], $numberText);
+    if ($meta['vehicle'] !== 'official') $meta['plate'] = $meta['driver'] = ''; // "Without official vehicle": nothing to print there
 
     if (!empty($in['resetSoLogo'])) {
         q('UPDATE so_branding SET header_logo=NULL, header_logo_type=NULL WHERE id=1');

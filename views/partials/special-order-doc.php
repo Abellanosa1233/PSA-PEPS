@@ -198,7 +198,7 @@ function so_pages(array $doc, bool $edit = false, array $employees = [], bool $e
         <div class="body"><?= $t('memoBody', $m['memoBody'], $edit ? 'div' : 'p', 'para', 'Travel authority request') ?></div>
         <div class="checks vehicle">
             <div class="check"><?= so_box($edit, 'vehicle', $m['vehicle'] === 'official', 'official', 'radio') ?><span>With official vehicle (car/motorcycle)</span></div>
-            <p class="vehicle-note">Plate Number: <?= $t('plate', $edit ? $m['plate'] : ($m['vehicle'] === 'official' ? ($m['plate'] ?: 'see attached list') : ''), 'span', '', 'see attached list') ?><?= $edit ? so_vehicle_picker() : '' ?><br>Driver/s: <?= $t('driver', $edit ? $m['driver'] : ($m['vehicle'] === 'official' ? ($m['driver'] ?: 'see attached list') : ''), 'span', '', 'see attached list') ?><?= $edit ? so_driver_picker() : '' ?></p>
+            <p class="vehicle-note">Plate Number: <?= $t('plate', $edit ? ($m['vehicle'] === 'official' ? $m['plate'] : '') : ($m['vehicle'] === 'official' ? ($m['plate'] ?: 'see attached list') : ''), 'span', '', 'see attached list') ?><?= $edit ? so_vehicle_picker() : '' ?><br>Driver/s: <?= $t('driver', $edit ? ($m['vehicle'] === 'official' ? $m['driver'] : '') : ($m['vehicle'] === 'official' ? ($m['driver'] ?: 'see attached list') : ''), 'span', '', 'see attached list') ?><?= $edit ? so_driver_picker() : '' ?></p>
             <div class="check"><?= so_box($edit, 'vehicle', $m['vehicle'] !== 'official', 'none', 'radio') ?><span>Without official vehicle (car/motorcycle)</span></div>
         </div>
         <p class="para second">It is also requested that the concerned officials/employees be entitled to payment/reimbursement of the following chargeable to the general fund:</p>
