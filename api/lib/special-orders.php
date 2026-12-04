@@ -23,6 +23,10 @@ function official_drivers(): array
 /* Font sizes the SO editor offers (and the only ones kept when the document is saved). */
 const SO_FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24];
 
+/* The SO's TO line names up to 3 persons; with 4 or more it reads "ALL CONCERNED PSA MISAMIS ORIENTAL OFFICIALS
+   AND PERSONNEL" (listing more names would crowd the paper). There is no limit on how many persons an SO lists. */
+const SO_NAMED_PEOPLE = 3;
+
 /* Special Orders (SO / RTA), from request to the employee's inbox:
      1. The employee requests an SO (My workspace → Special Orders).
      2. The secretary (an HR administrator account) generates the SO/RTA document and prints
@@ -360,7 +364,7 @@ function special_order_matching_reference(string $refNo, string $number): string
 
 function special_order_recipient_line(array $participants): string
 {
-    if (count($participants) > 3) return 'ALL CONCERNED PSA MISAMIS ORIENTAL OFFICIALS AND PERSONNEL';
+    if (count($participants) > SO_NAMED_PEOPLE) return 'ALL CONCERNED PSA MISAMIS ORIENTAL OFFICIALS AND PERSONNEL';
     if (!$participants) return 'ALL CONCERNED PSA MISAMIS ORIENTAL OFFICIALS AND PERSONNEL';
     return implode("\n\n", array_map(function ($participant) {
         return mb_strtoupper(trim($participant['firstName'] . ' ' . $participant['lastName'])) . "\n" . $participant['title'];
@@ -505,6 +509,21 @@ function special_order_row(int $id): array
     return $row;
 }
 
+/* The persons on a request, in order: the requester first, then the others they listed on the request
+   form (or, once the secretary has generated the SO, everyone on it). Each is an employee from $state. */
+function special_order_request_people(array $order, array $state): array
+{
+    $people = array_column($state['employees'], null, 'id');
+    $ids = [(int) $order['empId']];
+    foreach ((array) ($order['soMeta']['proposedParticipants'] ?? []) as $id) $ids[] = (int) $id;
+    foreach ($state['employeeRequests'] as $r) {
+        if ($r['type'] === 'special_order' && $r['groupId'] === $order['id']) $ids[] = (int) $r['empId'];
+    }
+    $out = [];
+    foreach (array_unique($ids) as $id) if (isset($people[$id])) $out[] = $people[$id];
+    return $out;
+}
+
 /* The lead and every participant row of one SO, with the employee's name and email. */
 function special_order_participants(int $leadId): array
 {
@@ -641,9 +660,10 @@ function employee_display_name(array $employee): string
     return $employee['first_name'] . ' ' . $employee['last_name'];
 }
 
-/* HR corrects a request's activity, venue, dates or notes before the SO is signed (the "Edit
-   request" button, as on COE requests). Participants added to the SO share these details, so
-   their rows are updated too. */
+/* HR or the employee corrects a request's activity, venue, dates or notes before the SO is signed (the
+   "Edit request" button, as on COE requests). Participants added to the SO share these details, so
+   their rows are updated too. From the request form (persons=1), the employee can also change who is
+   travelling, until the secretary prepares the SO; after that, who is on it is HR's to change. */
 function act_special_order_update(array $in): array
 {
     $row = special_order_row(int_in($in, 'id'));
@@ -654,8 +674,27 @@ function act_special_order_update(array $in): array
     $end = date_in($in, 'end', false, 'End date');
     if ($end !== null && $end < $start) fail('End date must be on or after the start date.', 422, 'end');
     if ($end === $start) $end = null;
+    $meta = null;
+    if (!empty($in['persons'])) {
+        if ($row['generated_at']) fail('HR has already prepared this Special Order, so who is on it can no longer be changed here. Ask HR to change it.', 409);
+        $proposed = [(int) $row['emp_id']];
+        foreach ((array) ($in['p'] ?? []) as $id) if (is_numeric($id) && (int) $id > 0) $proposed[] = (int) $id;
+        $proposed = array_values(array_unique($proposed));
+        if (count($proposed) > 300) fail('A Special Order can list up to 300 participants.');
+        $meta = special_order_meta((string) q('SELECT so_meta FROM employee_requests WHERE id = ?', [$row['id']])->fetchColumn());
+        $meta['proposedParticipants'] = [];
+        foreach ($proposed as $empId) {
+            $person = employee_exists($empId);
+            if ($person['status'] !== 'Active') fail(employee_display_name($person) . ' is no longer active and cannot travel on this Special Order.', 422, 'p');
+            $meta['proposedParticipants'][] = $empId;
+            $meta['proposedAccommodation'][$empId] = $meta['proposedAccommodation'][$empId] ?? 'LIVE-OUT';
+            $meta['proposedTravelTime'][$empId] = $meta['proposedTravelTime'][$empId] ?? 'INCLUSIVE';
+        }
+        foreach (['proposedAccommodation', 'proposedTravelTime'] as $key) $meta[$key] = array_intersect_key($meta[$key], array_flip($proposed));
+    }
     q('UPDATE employee_requests SET purpose=?, destination=?, start_date=?, end_date=?, details=? WHERE id=? OR so_group_id=?',
         [$purpose, $destination, $start, $end, str_in($in, 'details', 1000, false, 'Notes'), $row['id'], $row['id']]);
+    if ($meta !== null) q('UPDATE employee_requests SET so_meta=? WHERE id=?', [json_encode($meta, JSON_UNESCAPED_UNICODE), $row['id']]);
     return ['id' => (int) $row['id']];
 }
 

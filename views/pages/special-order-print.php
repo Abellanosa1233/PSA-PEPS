@@ -16,6 +16,11 @@ if ($order && $order['groupId'] !== null) {
     }
 }
 $isAdmin = is_admin($user);
+if ($order && ($_GET['form'] ?? '') === 'request') {
+    // The employee's request on the office's paper form (Request for Special Order for Authority to Travel).
+    require __DIR__ . '/../partials/special-order-request-form.php';
+    return;
+}
 // A request HR hasn't prepared yet is shown as a DRAFT, like a certificate preview: the employee's
 // details on the office's template, with the number, date and signatory filled in when HR prepares it.
 $draft = $order && !$order['generatedAt'] && special_order_stage($order) === 'requested';

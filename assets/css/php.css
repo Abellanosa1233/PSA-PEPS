@@ -3691,3 +3691,36 @@ dialog.modal:not([open]) { display: none; }
 @media (min-width: 901px) {
   .web-app .sidebar { position: sticky; top: var(--sidebar-top, 0px); align-self: start; height: auto; min-height: 100vh; overflow: visible; }
 }
+
+/* Request for Special Order for Authority to Travel (views/pages/special-order-request.php): the office's paper form on screen. */
+.so-request-paper { max-width: 820px; padding: 28px 32px; }
+.so-request-paper-head { display: flex; align-items: center; gap: 12px; }
+.so-request-paper-head div { display: flex; flex-direction: column; line-height: 1.2; }
+.so-request-paper-head small { color: var(--fg-2); font-size: 12px; font-variant: small-caps; }
+.so-request-paper-head strong { color: var(--psa-blue); font-family: "Times New Roman", serif; font-size: 20px; font-weight: 400; font-variant: small-caps; }
+.so-request-paper-head span { font-family: "Times New Roman", serif; font-variant: small-caps; }
+.so-request-paper h2 { margin: 26px 0 22px; text-align: center; font-size: 15px; letter-spacing: .02em; text-transform: uppercase; }
+.so-request-paper-form { display: grid; gap: 14px; }
+.so-paper-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; align-items: start; }
+.so-paper-label { padding-top: 9px; font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--fg-2); }
+.so-paper-value { width: 100%; }
+span.so-paper-value { padding-top: 9px; font-weight: 600; }
+.so-paper-names { display: grid; gap: 8px; }
+.so-paper-name-self { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2, #f5f7fa); font-weight: 700; }
+.so-paper-name-self small { font-weight: 400; color: var(--fg-3); }
+.so-paper-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.so-paper-dates label { display: grid; gap: 4px; font-size: 12px; color: var(--fg-2); }
+.so-paper-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 10px; padding-top: 18px; border-top: 1px dashed var(--line); }
+.so-paper-sign > div { display: flex; flex-direction: column; gap: 2px; }
+.so-paper-sign .so-paper-label { padding: 0 0 8px; }
+.so-paper-sign > div:last-child { text-align: center; }
+.so-paper-sign > div:last-child strong { text-decoration: underline; }
+.so-paper-sign small { color: var(--fg-2); }
+.so-paper-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+@media (max-width: 700px) {
+  .so-request-paper { padding: 20px; }
+  .so-paper-row, .so-paper-sign, .so-paper-dates { grid-template-columns: minmax(0, 1fr); }
+  .so-paper-row { gap: 4px; }
+  .so-paper-label { padding-top: 0; }
+}
+.so-paper-add { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }

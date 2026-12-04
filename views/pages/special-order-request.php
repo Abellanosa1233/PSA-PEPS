@@ -1,114 +1,149 @@
 <?php
-/* Employee request: the same proposed SO/RTA document HR reviews and prepares for signature.
-   The administration logo remains managed by HR and is not an editable document field. */
+/* Employee request: the office's paper form "Request for Special Order for Authority to Travel"
+   (date of file, the persons travelling, purpose, date and place of travel, requested by and the
+   approving officer). The secretary drafts the full SO/RTA from it (special-order-edit); a printable
+   copy of the request is at special-order-print?id=…&form=request. Any number of persons can travel on one SO.
+   ?id=… opens the employee's own submitted request to edit it (specialorder.update), until the secretary prepares the SO. */
 $me = (int) $user['employeeId'];
 $self = null;
 foreach ($state['employees'] as $e) if ($e['id'] === $me) $self = $e;
 $draft = $_SESSION['so_draft'] ?? [];
-$defaults = special_order_defaults();
-$active = q("SELECT id, first_name AS firstName, last_name AS lastName, location, department, title, emp_type AS type
-             FROM employees WHERE status = 'Active' ORDER BY last_name, first_name")->fetchAll();
-$active = array_map(function ($e) { $e['id'] = (int) $e['id']; return $e; }, $active);
-$activeById = array_column($active, null, 'id');
-$purpose = (string) ($draft['purpose'] ?? '');
-$destination = (string) ($draft['destination'] ?? '');
-$start = (string) ($draft['start'] ?? today());
-$end = (string) ($draft['end'] ?? '');
-$request = ['purpose' => $purpose, 'destination' => $destination, 'start' => $start, 'end' => $end !== '' ? $end : null];
-$participant = [
-    'empId' => $me,
-    'name' => $self ? $self['lastName'] . ', ' . $self['firstName'] : '',
-    'firstName' => $self['firstName'] ?? '', 'lastName' => $self['lastName'] ?? '',
-    'office' => $self ? ($self['location'] ?: $self['department']) : '',
-    'title' => $self['title'] ?? '', 'type' => $self['type'] ?? 'Regular',
-    'accommodation' => $draft['acc'][$me] ?? 'LIVE-OUT', 'travelTime' => $draft['tt'][$me] ?? 'INCLUSIVE',
-    'requester' => true,
-];
-$participants = [$participant];
-$proposedIds = array_values(array_unique(array_map('intval', array_filter((array) ($draft['p'] ?? []), 'is_numeric'))));
-foreach ($proposedIds as $proposedId) {
-    if ($proposedId === $me || !isset($activeById[$proposedId])) continue;
-    $person = $activeById[$proposedId];
-    $participants[] = [
-        'empId' => $proposedId, 'name' => $person['lastName'] . ', ' . $person['firstName'],
-        'firstName' => $person['firstName'], 'lastName' => $person['lastName'],
-        'office' => $person['location'] ?: $person['department'], 'title' => $person['title'], 'type' => $person['type'],
-        'accommodation' => $draft['acc'][$proposedId] ?? 'LIVE-OUT', 'travelTime' => $draft['tt'][$proposedId] ?? 'INCLUSIVE', 'requester' => false,
-    ];
+$editId = (int) ($_GET['id'] ?? 0);
+$editing = null;
+if ($editId) {
+    foreach ($state['employeeRequests'] as $r) {
+        if ($r['id'] === $editId && $r['type'] === 'special_order' && $r['empId'] === $me && $r['groupId'] === null) $editing = $r;
+    }
+    if (!$editing || special_order_stage($editing) !== 'requested'): ?>
+        <div class="page-head"><div><h1>Edit Special Order request</h1></div></div>
+        <p class="card web-message"><?= !$editing ? 'This request was not found.'
+            : (special_order_stage($editing) === 'declined' ? 'This request was declined, so it can no longer be edited.'
+            : 'HR has already prepared the Special Order from this request. Open it in Special Orders to correct the details or edit the SO until it’s signed.') ?>
+            <a href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a></p>
+        <?php return;
+    endif;
+    if (!$draft) {
+        // What was submitted, unless a failed save left what the employee typed.
+        $draft = ['purpose' => $editing['purpose'], 'destination' => (string) $editing['destination'], 'start' => $editing['start'],
+            'end' => (string) ($editing['end'] ?? ''), 'details' => (string) $editing['details'],
+            'p' => array_map('strval', (array) ($editing['soMeta']['proposedParticipants'] ?? []))];
+    }
 }
-$metaDefaults = special_order_meta(null);
-$metaKeys = array_flip(array_keys($metaDefaults));
-$meta = array_merge($metaDefaults, $defaults, array_intersect_key($draft, $metaKeys));
-$meta['to'] = !empty($meta['toManual']) && $meta['to'] !== '' ? $meta['to'] : special_order_recipient_line($participants);
-$number = (string) ($draft['soNumber'] ?? '') ?: special_order_next_number();
-$meta['refNo'] = (string) ($meta['refNo'] ?? '') ?: special_order_reference_number($number);
-$meta['subject'] = (string) ($meta['subject'] ?? '') ?: special_order_subject($request);
-$meta['issueDate'] = (string) ($meta['issueDate'] ?? '') ?: date('F j, Y');
-$meta['memoBody'] = (string) ($meta['memoBody'] ?? '') ?: special_order_memo_body($request, $participants);
-$body = (string) ($draft['soBody'] ?? '') ?: special_order_default_body(array_map(function ($p) { return ['type' => $p['type']]; }, $participants), $request);
-$doc = [
-    'id' => 0, 'generated' => false, 'signed' => false,
-    'company' => $state['settings']['company'] ?? 'Philippine Statistics Authority',
-    'office' => (string) ($draft['soOffice'] ?? '') ?: $defaults['office'],
-    'number' => $number, 'issued' => new DateTimeImmutable(), 'body' => $body,
-    'signatoryName' => (string) ($draft['signatoryName'] ?? '') ?: $defaults['signatoryName'],
-    'signatoryTitle' => (string) ($draft['signatoryTitle'] ?? '') ?: $defaults['signatoryTitle'],
-    'meta' => $meta, 'autoTo' => empty($meta['toManual']),
-    'purpose' => $purpose, 'destination' => $destination, 'start' => $start, 'end' => $end !== '' ? $end : null,
-    'participants' => $participants,
-];
-so_document_assets(true);
+$defaults = special_order_defaults();
+$others = array_values(array_filter($state['employees'], function ($e) use ($me) { return $e['id'] !== $me && $e['status'] === 'Active'; }));
+usort($others, function ($a, $b) { return strcasecmp($a['lastName'] . $a['firstName'], $b['lastName'] . $b['firstName']); });
+$picked = array_values(array_filter(array_map('intval', (array) ($draft['p'] ?? [])), function ($id) use ($me) { return $id > 0 && $id !== $me; }));
+$selfName = $self ? employee_name($self) : (string) $user['name'];
+$value = function (string $key, string $fallback = '') use ($draft): string { return (string) ($draft[$key] ?? $fallback); };
 ?>
-<form method="post" data-so-editor data-so-requester class="so-editor">
-    <?php hidden_inputs(['_action' => 'employee.request.create', '_token' => $_SESSION['web_csrf'], 'empId' => $me, 'type' => 'special_order', 'toManual' => empty($meta['toManual']) ? 0 : 1]); ?>
-    <div class="page-head so-editor-head">
+<div class="employee-dashboard so-request-paper-page">
+    <div class="page-head">
         <div>
-            <h1>Request Special Order</h1>
-            <p>Add the activity and dates in Request details, then edit the proposed SO/RTA in the three-page template below. Use the toolbar for formatting, colors, links, lists, alignment and spacing. HR reviews your request and prepares the final copy.</p>
+            <h1><?= $editing ? 'Edit Special Order request' : 'Request Special Order' ?></h1>
+            <p><?= $editing
+                ? 'Change anything on your request and save it. It stays the same request: there is no need to submit a new one. You can edit it until the secretary prepares the SO.'
+                : 'Fill in the Request for Special Order for Authority to Travel. The secretary prepares the SO/RTA from it for the CSS’s signature; the signed copy is emailed to everyone on it.' ?></p>
         </div>
-        <div class="actions">
-            <a class="btn" href="<?= h(page_url('special-orders', ['clear' => 1])) ?>">Cancel</a>
-            <button class="btn" type="button" data-open-so-request-details aria-haspopup="dialog" aria-controls="so-request-details-dialog">Request details</button>
-            <button class="btn" type="button" data-so-print>Print preview</button>
-            <button class="btn primary" type="submit">Submit request</button>
-        </div>
+        <div class="actions"><a class="btn" href="<?= h(page_url('special-orders', ['clear' => 1])) ?>">Cancel</a></div>
     </div>
-    <dialog class="modal sign-out-dialog wide so-request-details-dialog" id="so-request-details-dialog" aria-labelledby="so-request-details-title" aria-describedby="so-request-details-description">
-        <div class="modal-head">
+
+    <section class="card so-request-paper">
+        <header class="so-request-paper-head">
+            <img src="assets/psa-logo.svg" width="52" height="52" alt="">
             <div>
-                <h2 id="so-request-details-title">Request details</h2>
-                <p id="so-request-details-description">Add the required activity and dates. These details are used to track your request.</p>
+                <small>Republic of the Philippines</small>
+                <strong>Philippine Statistics Authority</strong>
+                <span><?= h(special_order_plain_text((string) $defaults['office']) ?: 'Misamis Oriental') ?></span>
             </div>
-            <button class="sq" type="button" data-close-so-request-details aria-label="Close"><?= icon('x', 14) ?></button>
-        </div>
-        <div class="modal-body">
-            <div class="form-grid so-request-details-grid">
-                <div class="field">
-                    <label for="so-request-purpose">Activity *</label>
-                    <input class="input" id="so-request-purpose" name="purpose" maxlength="160" required value="<?= h($purpose) ?>">
-                </div>
-                <div class="field">
-                    <label for="so-request-destination">Venue</label>
-                    <input class="input" id="so-request-destination" name="destination" maxlength="160" value="<?= h($destination) ?>">
-                </div>
-                <div class="field">
-                    <label for="so-request-start">From *</label>
-                    <input class="input" id="so-request-start" type="date" name="start" required value="<?= h($start) ?>">
-                </div>
-                <div class="field">
-                    <label for="so-request-end">To</label>
-                    <input class="input" id="so-request-end" type="date" name="end" value="<?= h($end) ?>">
-                </div>
-                <div class="field full">
-                    <label for="so-request-details">Notes for HR (optional)</label>
-                    <input class="input" id="so-request-details" name="details" maxlength="1000" value="<?= h((string) ($draft['details'] ?? '')) ?>" placeholder="Organizer, invitation or memo reference">
+        </header>
+        <h2>Request for Special Order for Authority to Travel</h2>
+
+        <form method="post" class="so-request-paper-form">
+            <?php hidden_inputs($editing
+                ? ['_action' => 'specialorder.update', '_token' => $_SESSION['web_csrf'], 'id' => $editing['id'], 'persons' => 1]
+                : ['_action' => 'employee.request.create', '_token' => $_SESSION['web_csrf'], 'empId' => $me, 'type' => 'special_order']); ?>
+            <div class="so-paper-row">
+                <span class="so-paper-label">Date of file</span>
+                <span class="so-paper-value"><?= h(($editing ? new DateTimeImmutable($editing['createdAt']) : new DateTimeImmutable())->format('F j, Y')) ?></span>
+            </div>
+            <div class="so-paper-row">
+                <span class="so-paper-label">Name/s of person/s</span>
+                <div class="so-paper-value so-paper-names">
+                    <span class="so-paper-name-self"><?= h(mb_strtoupper($selfName, 'UTF-8')) ?> <small>(you)</small></span>
+                    <?php foreach (array_merge($picked, $picked ? [] : [0]) as $chosenId): ?>
+                        <select class="input" name="p[]" aria-label="Another person travelling (optional)" data-so-person>
+                            <option value="">Add another person (optional)</option>
+                            <?php foreach ($others as $e): ?>
+                                <option value="<?= (int) $e['id'] ?>"<?= $chosenId === $e['id'] ? ' selected' : '' ?>><?= h(employee_name($e) . ($e['title'] ? ' — ' . $e['title'] : '')) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    <?php endforeach; ?>
+                    <button class="btn sm so-paper-add" type="button" data-so-add-person><?= icon('plus', 14) ?> Add another person</button>
+                    <small class="hint" data-so-people-hint>Up to <?= SO_NAMED_PEOPLE ?> names are written on the request. With <?= SO_NAMED_PEOPLE + 1 ?> or more persons, the printed request and the SO read “All concerned PSA Misamis Oriental officials and personnel” instead; HR still sees everyone you listed.</small>
                 </div>
             </div>
-        </div>
-        <div class="modal-foot">
-            <button class="btn" type="button" data-close-so-request-details>Done</button>
-        </div>
-    </dialog>
-    <?php so_format_toolbar(); ?>
-    <div class="so-desk"><?php so_pages($doc, true, $active, true); ?></div>
-</form>
+            <label class="so-paper-row">
+                <span class="so-paper-label">Purpose of travel *</span>
+                <textarea class="input so-paper-value" name="purpose" rows="3" maxlength="160" required placeholder="e.g. Attend the 2027 Census of Population orientation"><?= h($value('purpose')) ?></textarea>
+            </label>
+            <div class="so-paper-row">
+                <span class="so-paper-label">Date of travel *</span>
+                <div class="so-paper-value so-paper-dates">
+                    <label><span>From</span><input class="input" type="date" name="start" required value="<?= h($value('start', today())) ?>"></label>
+                    <label><span>To <small>(if more than a day)</small></span><input class="input" type="date" name="end" value="<?= h($value('end')) ?>"></label>
+                </div>
+            </div>
+            <label class="so-paper-row">
+                <span class="so-paper-label">Place/places *</span>
+                <input class="input so-paper-value" name="destination" maxlength="160" required value="<?= h($value('destination')) ?>" placeholder="e.g. Cagayan de Oro City; Gingoog City">
+            </label>
+            <label class="so-paper-row">
+                <span class="so-paper-label">Notes for HR</span>
+                <input class="input so-paper-value" name="details" maxlength="1000" value="<?= h($value('details')) ?>" placeholder="Optional: organizer, invitation or memo reference">
+            </label>
+
+            <div class="so-paper-sign">
+                <div>
+                    <span class="so-paper-label">Requested by</span>
+                    <strong><?= h(mb_strtoupper($selfName, 'UTF-8')) ?></strong>
+                    <small><?= h((string) ($self['title'] ?? '')) ?></small>
+                </div>
+                <div>
+                    <span class="so-paper-label">Approved/Authorized by</span>
+                    <strong><?= h(mb_strtoupper(special_order_plain_text((string) $defaults['signatoryName']), 'UTF-8')) ?></strong>
+                    <small><?= h(special_order_plain_text((string) $defaults['signatoryTitle'])) ?></small>
+                    <small><?= h(special_order_plain_text((string) $defaults['signatoryDesignation'])) ?></small>
+                </div>
+            </div>
+
+            <div class="so-paper-actions">
+                <a class="btn" href="<?= h(page_url('special-orders', ['clear' => 1])) ?>">Cancel</a>
+                <button class="btn primary" type="submit"><?= $editing ? 'Save changes' : 'Submit request' ?></button>
+            </div>
+        </form>
+    </section>
+</div>
+<script>
+    // "Add another person" adds one more name picker; a person already chosen is hidden from the other pickers.
+    (function () {
+        var form = document.querySelector('.so-request-paper-form');
+        var add = form.querySelector('[data-so-add-person]');
+        function pickers() { return Array.prototype.slice.call(form.querySelectorAll('[data-so-person]')); }
+        function sync() {
+            var chosen = pickers().map(function (s) { return s.value; }).filter(Boolean);
+            pickers().forEach(function (s) {
+                Array.prototype.forEach.call(s.options, function (o) { if (o.value) o.hidden = o.disabled = o.value !== s.value && chosen.indexOf(o.value) !== -1; });
+            });
+        }
+        add.addEventListener('click', function () {
+            var last = pickers().pop();
+            var next = last.cloneNode(true);
+            next.value = '';
+            last.after(next);
+            sync();
+            next.focus();
+        });
+        form.addEventListener('change', function (event) { if (event.target.matches('[data-so-person]')) sync(); });
+        sync();
+    }());
+</script>

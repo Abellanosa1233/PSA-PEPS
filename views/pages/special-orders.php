@@ -34,7 +34,7 @@ $stage = is_string($_GET['stage'] ?? null) && array_key_exists($_GET['stage'], $
 if ($stage !== '') $orders = array_values(array_filter($orders, function ($o) use ($stage) { return special_order_stage($o) === $stage; }));
 $listQuery = ($archive ? ['archive' => 1] : []) + ($stage !== '' ? ['stage' => $stage] : []) + ($search !== '' ? ['q' => $search] : []);
 $steps = [
-    ['Request', $isAdmin ? 'Employees submit the activity, dates and venue.' : 'Submit the activity, dates and venue.'],
+    ['Request', $isAdmin ? 'Employees fill in the request form: persons travelling, purpose, date and place of travel.' : 'Fill in the request form: persons travelling, purpose, date and place of travel.'],
     ['Generate SO/RTA', 'The secretary completes the SO/RTA, lists the participants and prints it for the CSS’s signature.'],
     ['Signed & emailed', 'The signed copy is stored and emailed to every participant.'],
     ['On the calendar', 'The activity and names are added to the calendar for each day.'],
@@ -62,14 +62,7 @@ $editFields = function (array $o) {
             : 'Request a Special Order, check what you submitted and correct it until it’s signed.' ?></p></div>
         <?php if (!$isAdmin): ?>
             <div class="actions">
-                <a class="btn" href="<?= h(page_url('special-order-request')) ?>" title="Fill in the activity, dates and venue on the Special Order itself">Fill in on the SO</a>
-                <details class="form-disclosure" data-form-dialog="form"><summary class="btn primary">Request Special Order</summary>
-                    <?php
-                    post_form('employee.request.create', ['empId' => $me, 'type' => 'special_order']);
-                    $editFields(['purpose' => '', 'destination' => '', 'start' => today(), 'end' => '', 'details' => '']);
-                    end_form('Submit request');
-                    ?>
-                </details>
+                <a class="btn primary" href="<?= h(page_url('special-order-request')) ?>">Request Special Order</a>
             </div>
         <?php endif; ?>
     </div>
@@ -182,8 +175,10 @@ $editFields = function (array $o) {
                         <span><strong>Declined by</strong><span><?= h(($o['decisionRole'] === 'supervisor' ? 'Supervisor' : 'HR') . ($o['decidedBy'] ? ' · ' . $o['decidedBy'] : '')) ?></span></span>
                     <?php endif; ?>
                     <?php if ($o['details']): ?><span class="so-fact-wide"><strong>Notes</strong><span><?= h($o['details']) ?></span></span><?php endif; ?>
-                    <?php if (count($members) > 1 || $isAdmin): ?>
-                        <span class="so-fact-wide"><strong>Participants</strong><span><?= h(implode(', ', array_map(function ($m) use ($nameOf) { return $nameOf($m['empId']); }, $members))) ?></span></span>
+                    <?php // Before the SO is generated, the persons are the ones listed on the request form.
+                    $persons = $stage === 'requested' && $o['docId'] === $o['id'] ? array_column(special_order_request_people($o, $state), 'id') : array_column($members, 'empId');
+                    if (count($persons) > 1 || $isAdmin): ?>
+                        <span class="so-fact-wide"><strong>Name/s of person/s</strong><span><?= h(implode(', ', array_map($nameOf, $persons))) ?></span></span>
                     <?php endif; ?>
                 </div>
                 <?php if ($stage === 'declined'): ?>
@@ -229,7 +224,10 @@ $editFields = function (array $o) {
                     </div>
                 <?php endif; ?>
 
-                <?php if ($editable): ?>
+                <?php if (!$isAdmin && $stage === 'requested' && $o['docId'] === $o['id'] && $o['empId'] === $me): ?>
+                    <?php // Before the SO is prepared, the employee edits the whole request form (persons included). ?>
+                    <a class="btn" href="<?= h(page_url('special-order-request', ['id' => $o['id']])) ?>">Edit request</a>
+                <?php elseif ($editable): ?>
                     <details class="form-disclosure" data-so-edit>
                         <summary class="btn">Edit request</summary>
                         <?php
@@ -244,6 +242,7 @@ $editFields = function (array $o) {
             </div>
             <div class="modal-foot">
                 <form method="dialog"><button class="btn" autofocus>Close</button></form>
+                <?php if ($stage !== 'declined'): ?><a class="btn" href="<?= h(page_url('special-order-print', ['id' => $o['id'], 'form' => 'request'])) ?>" target="_blank" rel="noopener" title="The request on the office's paper form, to view or print">Request form</a><?php endif; ?>
                 <?php if ($isAdmin): ?>
                     <?php if ($stage === 'requested' && $o['status'] === 'pending' && decision_allowed((int) $o['empId'])) action_button('employee.request.decide', 'Decline', ['id' => $o['id'], 'status' => 'rejected']); ?>
                     <?php if ($stage === 'requested' || $stage === 'for_signature'): ?>

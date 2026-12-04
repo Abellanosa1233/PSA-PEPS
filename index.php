@@ -264,7 +264,7 @@ try {
                 // Keep what was typed so a failed submission (e.g. a missing reason) doesn't clear the form.
                 $_SESSION['leave_draft'] = array_map('strval', array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['type', 'start', 'end', 'dayLength', 'reason'])));
             }
-            if ($action === 'employee.request.create' && $page === 'special-order-request') {
+            if (in_array($action, ['employee.request.create', 'specialorder.update'], true) && $page === 'special-order-request') {
                 // Keep what was typed on the Special Order so a missing field doesn't clear it.
                 $_SESSION['so_draft'] = array_map('strval', array_filter($_POST, 'is_string'));
                 $_SESSION['so_draft']['p'] = array_values(array_map('strval', array_filter((array) ($_POST['p'] ?? []), 'is_scalar')));
@@ -292,7 +292,7 @@ try {
             } else {
                 $handler = action_handler($action);
                 $result = $handler($input, $user);
-                if ($action === 'employee.request.create' && $page === 'special-order-request') unset($_SESSION['so_draft']);
+                if (in_array($action, ['employee.request.create', 'specialorder.update'], true) && $page === 'special-order-request') unset($_SESSION['so_draft']);
             }
             system_log_record($action, $input, $user, $result, $logBefore);
         }
@@ -333,7 +333,7 @@ try {
             $query['date'] = $_POST['date'];
         }
         $destination = $action === 'login' ? 'overview' : ($action === 'employee.save' ? 'employees' : ($action === 'leave.create' && $page === 'request-leave' ? 'my-time-off' : $page));
-        if ($action === 'employee.request.create' && $page === 'special-order-request') $destination = 'special-orders';
+        if (in_array($action, ['employee.request.create', 'specialorder.update'], true) && $page === 'special-order-request') { $destination = 'special-orders'; $query = []; }
         if ($action === 'message.send') { $destination = 'message'; $query = ['id' => $result['thread']]; } // open the conversation
         if (in_array($action, ['hrrequest.send', 'hrrequest.reply', 'hrrequest.close', 'hrrequest.reopen', 'hrrequest.accept', 'hrrequest.transfer'], true)) $query = ['id' => $result['id']]; // open the request
         if ($action === 'hrrequest.transfer' && empty($result['stillOpen'])) $query = []; // passed on: back to the list
