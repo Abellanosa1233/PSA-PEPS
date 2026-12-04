@@ -228,7 +228,8 @@ function sync_assignment_attendance(): void
                        FROM employee_requests r JOIN employees e ON e.id = r.emp_id
                        LEFT JOIN employee_documents d ON d.id = r.coe_document_id AND d.emp_id = r.emp_id
                       WHERE e.status = 'Active' AND r.start_date <= ? AND COALESCE(r.end_date, r.start_date) >= ?
-                        AND ((r.request_type IN ('special_order', 'travel_order') AND r.status = 'approved')
+                        AND ((r.request_type = 'special_order' AND r.status = 'approved' AND r.signed_at IS NOT NULL) -- signed by the CSS
+                             OR (r.request_type = 'travel_order' AND r.status = 'approved')
                              OR (r.request_type = 'coe' AND d.id IS NOT NULL))", [$today, $since])->fetchAll();
     if (!$assignments) return;
     ensure_biometrics();
@@ -370,6 +371,7 @@ function dtr_official_orders(int $empId, string $from, string $to): array
                        COALESCE(lead.so_number, r.so_number) AS so_number
                   FROM employee_requests r LEFT JOIN employee_requests lead ON lead.id = r.so_group_id
                  WHERE r.emp_id = ? AND r.status = 'approved' AND r.request_type IN ('special_order', 'travel_order')
+                   AND (r.request_type <> 'special_order' OR r.signed_at IS NOT NULL) -- an SO counts once signed by the CSS
                    AND r.start_date <= ? AND COALESCE(r.end_date, r.start_date) >= ?
                  ORDER BY r.start_date, r.id", [$empId, $to, $from])->fetchAll() as $r) {
         $number = trim(special_order_plain_text((string) $r['so_number']));

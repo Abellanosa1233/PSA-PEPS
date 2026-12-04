@@ -36,7 +36,9 @@ $activities = q("SELECT r.id AS request_id, CONCAT(e.first_name, ' ', e.last_nam
                     FROM employee_requests r JOIN employees e ON e.id = r.emp_id
                     LEFT JOIN employee_documents d ON d.id = r.coe_document_id AND d.emp_id = r.emp_id
                    WHERE r.start_date <= ? AND COALESCE(r.end_date, r.start_date) >= ?
-                     AND ((r.request_type IN ('special_order', 'travel_order', 'employment_memo') AND r.status = 'approved')
+                     -- An SO shows once it's signed by the CSS (signed copy uploaded); a TO or memo once approved; a COE once released.
+                     AND ((r.request_type = 'special_order' AND r.status = 'approved' AND r.signed_at IS NOT NULL)
+                          OR (r.request_type IN ('travel_order', 'employment_memo') AND r.status = 'approved')
                           OR (r.request_type = 'coe' AND d.id IS NOT NULL))
                    UNION ALL
                   SELECT l.id, CONCAT(e.first_name, ' ', e.last_name), 'leave', l.start_date, l.end_date, NULL, NULL, NULL, 'approved'

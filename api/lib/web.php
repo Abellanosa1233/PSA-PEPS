@@ -381,12 +381,13 @@ function employee_list(array $state, ?array $todayStatuses = null): array
 }
 
 /* Who is out of the office on official business that day: empId => 'special_order' | 'travel_order'
-   (approved SO/TO covering the date). Their attendance is filled in automatically, but they aren't in the office. */
+   (a signed SO or an approved TO covering the date). Their attendance is filled in automatically, but they aren't in the office. */
 function attendance_assignments(array $state, string $date): array
 {
     $out = [];
     foreach ($state['employeeRequests'] ?? [] as $r) {
         if (!in_array($r['type'], ['special_order', 'travel_order'], true) || $r['status'] !== 'approved') continue;
+        if ($r['type'] === 'special_order' && empty($r['signedAt'])) continue; // an SO counts once signed by the CSS
         if ($r['start'] <= $date && ($r['end'] ?: $r['start']) >= $date) $out[$r['empId']] = $r['type'];
     }
     return $out;
