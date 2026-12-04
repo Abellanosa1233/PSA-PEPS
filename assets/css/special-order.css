@@ -193,3 +193,9 @@
   .so-sheet.participants-sheet { height: auto; min-height: 297mm; overflow: visible; }
   .so-sheet:last-child { page-break-after: auto; }
 }
+
+/* Required parts left blank (assets/js/so-editor.js): a red outline on the field and a note above the pages. */
+.so-validation { position: sticky; top: 64px; z-index: 6; max-width: 900px; margin: 0 auto 12px; padding: 10px 14px; border: 1px solid #f1b4b4; border-radius: 8px; background: #fff1f1; color: #8a1c1c; font: 13px/1.45 "Segoe UI", Arial, sans-serif; box-shadow: 0 2px 8px rgba(138, 28, 28, .08); }
+.so-sheet .so-invalid { outline: 2px solid #d93025 !important; outline-offset: 2px; background: #fff1f1 !important; border-radius: 2px; }
+.so-sheet span.so-invalid { display: inline-block; min-width: 60px; min-height: 1em; }
+@media print { .so-validation { display: none !important; } .so-sheet .so-invalid { outline: none !important; background: none !important; } }

@@ -597,6 +597,7 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
     }
     $meta['refNo'] = special_order_matching_reference($meta['refNo'], $numberText);
     if ($meta['vehicle'] !== 'official') $meta['plate'] = $meta['driver'] = ''; // "Without official vehicle": nothing to print there
+    special_order_check_rta($meta);
 
     if (!empty($in['resetSoLogo'])) {
         q('UPDATE so_branding SET header_logo=NULL, header_logo_type=NULL WHERE id=1');
@@ -655,6 +656,18 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
     ]);
     db()->commit();
     return ['id' => $leadId, 'participants' => count($chosen)];
+}
+
+/* Parts of the RTA that depend on a choice: "With official vehicle" needs the vehicle (plate number) and
+   driver/s, and a ticked "Others" needs what the expense is. Without them the SO could be signed with blanks.
+   The editor checks the same before saving (assets/js/so-editor.js). */
+function special_order_check_rta(array $meta): void
+{
+    if ($meta['vehicle'] === 'official') {
+        if (special_order_plain_text((string) $meta['plate']) === '') fail('“With official vehicle” is ticked: choose the vehicle (Plate Number), or tick “Without official vehicle”.', 422, 'plate');
+        if (special_order_plain_text((string) $meta['driver']) === '') fail('“With official vehicle” is ticked: add the driver/s, or tick “Without official vehicle”.', 422, 'driver');
+    }
+    if (!empty($meta['othersOn']) && special_order_plain_text((string) $meta['others']) === '') fail('“Others” is ticked: specify the other expense, or untick it.', 422, 'others');
 }
 
 function employee_display_name(array $employee): string

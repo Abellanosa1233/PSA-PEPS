@@ -287,7 +287,57 @@
       syncPicker();
     }
 
-    form.addEventListener('submit', function () {
+    // Required parts are checked before saving, so nothing typed is lost to an error from the server
+    // (which checks the same: special_order_check_rta and the required fields in act_special_order_generate).
+    var labels = { soBody: 'Order text', signatoryName: 'Name of the signatory', signatoryTitle: 'Position of the signatory', to: 'TO',
+      subject: 'Subject', issueDate: 'Date', memoBody: 'Travel authority request', plate: 'Plate Number (vehicle)', driver: 'Driver/s', others: 'Others, specify' };
+    function fieldOf(name) { return form.querySelector('.so-edit[data-name="' + name + '"], [contenteditable][data-name="' + name + '"]'); }
+    function blank(field) { return !!field && !field.textContent.replace(/ /g, ' ').trim(); }
+    function checked(name, value) { return !!form.querySelector('input[name="' + name + '"]' + (value ? '[value="' + value + '"]' : '') + ':checked'); }
+    function missingFields() {
+      var missing = ['soBody', 'signatoryName', 'signatoryTitle', 'to', 'subject', 'issueDate', 'memoBody'].filter(function (name) { return blank(fieldOf(name)); });
+      if (checked('vehicle', 'official')) ['plate', 'driver'].forEach(function (name) { if (blank(fieldOf(name))) missing.push(name); });
+      if (checked('othersOn') && blank(fieldOf('others'))) missing.push('others');
+      return missing;
+    }
+    var notice = document.createElement('div');
+    notice.className = 'so-validation';
+    notice.setAttribute('role', 'alert');
+    notice.hidden = true;
+    var controls = form.querySelector('.so-editor-controls');
+    if (controls) controls.after(notice);
+    function clearMarks() {
+      form.querySelectorAll('.so-invalid').forEach(function (field) { field.classList.remove('so-invalid'); });
+      notice.hidden = true;
+    }
+    // Fixing a field (or changing the choice that needs it) takes its mark away.
+    form.addEventListener('input', function (event) {
+      var field = event.target.closest && event.target.closest('.so-invalid');
+      if (field && !blank(field)) field.classList.remove('so-invalid');
+      if (!form.querySelector('.so-invalid')) notice.hidden = true;
+    });
+    form.addEventListener('change', function (event) {
+      if (!['vehicle', 'othersOn'].includes(event.target.name) || !form.querySelector('.so-invalid')) return;
+      var still = missingFields();
+      form.querySelectorAll('.so-invalid').forEach(function (field) { if (still.indexOf(field.dataset.name) === -1) field.classList.remove('so-invalid'); });
+      if (!form.querySelector('.so-invalid')) notice.hidden = true;
+    });
+
+    form.addEventListener('submit', function (event) {
+      clearMarks();
+      var missing = missingFields();
+      if (missing.length) {
+        event.preventDefault();
+        missing.forEach(function (name) { var field = fieldOf(name); if (field) field.classList.add('so-invalid'); });
+        var vehicleNote = missing.indexOf('plate') !== -1 || missing.indexOf('driver') !== -1
+          ? ' “With official vehicle” is ticked: choose the vehicle and driver/s, or tick “Without official vehicle”.' : '';
+        var othersNote = missing.indexOf('others') !== -1 ? ' “Others” is ticked: specify the expense, or untick it.' : '';
+        notice.textContent = 'Not saved. Fill in the parts marked in red: ' + missing.map(function (name) { return labels[name] || name; }).join(', ') + '.' + vehicleNote + othersNote;
+        notice.hidden = false;
+        var first = fieldOf(missing[0]);
+        if (first) { first.scrollIntoView({ block: 'center', behavior: 'smooth' }); first.focus({ preventScroll: true }); }
+        return;
+      }
       form.querySelectorAll('.so-generated').forEach(function (input) { input.remove(); });
       function add(name, value) {
         var input = document.createElement('input');
