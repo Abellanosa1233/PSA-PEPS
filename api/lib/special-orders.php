@@ -690,13 +690,15 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
 }
 
 /* Parts of the RTA that depend on a choice: "With official vehicle" needs the vehicle (plate number) and
-   driver/s, and a ticked "Others" needs what the expense is. Without them the SO could be signed with blanks.
+   driver/s, "Without official vehicle" needs the mode of transportation, and a ticked "Others" needs what the expense is. Without them the SO could be signed with blanks.
    The editor checks the same before saving (assets/js/so-editor.js). */
 function special_order_check_rta(array $meta): void
 {
     if ($meta['vehicle'] === 'official') {
         if (special_order_plain_text((string) $meta['plate']) === '') fail('“With official vehicle” is ticked: choose the vehicle (Plate Number), or tick “Without official vehicle”.', 422, 'plate');
         if (special_order_plain_text((string) $meta['driver']) === '') fail('“With official vehicle” is ticked: add the driver/s, or tick “Without official vehicle”.', 422, 'driver');
+    } elseif (special_order_plain_text((string) ($meta['transport'] ?? '')) === '') {
+        fail('“Without official vehicle” is ticked: fill in the mode of transportation, or tick “With official vehicle”.', 422, 'transport');
     }
     if (!empty($meta['othersOn']) && special_order_plain_text((string) $meta['others']) === '') fail('“Others” is ticked: specify the other expense, or untick it.', 422, 'others');
 }

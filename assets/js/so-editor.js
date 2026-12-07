@@ -298,13 +298,14 @@
     // Required parts are checked before saving, so nothing typed is lost to an error from the server
     // (which checks the same: special_order_check_rta and the required fields in act_special_order_generate).
     var labels = { soBody: 'Order text', signatoryName: 'Name of the signatory', signatoryTitle: 'Position of the signatory', to: 'TO',
-      subject: 'Subject', issueDate: 'Date', memoBody: 'Travel authority request', plate: 'Plate Number (vehicle)', driver: 'Driver/s', others: 'Others, specify' };
+      subject: 'Subject', issueDate: 'Date', memoBody: 'Travel authority request', plate: 'Plate Number (vehicle)', driver: 'Driver/s', transport: 'Mode of transportation', others: 'Others, specify' };
     function fieldOf(name) { return form.querySelector('.so-edit[data-name="' + name + '"], [contenteditable][data-name="' + name + '"]'); }
     function blank(field) { return !!field && !field.textContent.replace(/ /g, ' ').trim(); }
     function checked(name, value) { return !!form.querySelector('input[name="' + name + '"]' + (value ? '[value="' + value + '"]' : '') + ':checked'); }
     function missingFields() {
       var missing = ['soBody', 'signatoryName', 'signatoryTitle', 'to', 'subject', 'issueDate', 'memoBody'].filter(function (name) { return blank(fieldOf(name)); });
       if (checked('vehicle', 'official')) ['plate', 'driver'].forEach(function (name) { if (blank(fieldOf(name))) missing.push(name); });
+      else if (blank(fieldOf('transport'))) missing.push('transport');
       if (checked('othersOn') && blank(fieldOf('others'))) missing.push('others');
       return missing;
     }
@@ -339,6 +340,7 @@
         missing.forEach(function (name) { var field = fieldOf(name); if (field) field.classList.add('so-invalid'); });
         var vehicleNote = missing.indexOf('plate') !== -1 || missing.indexOf('driver') !== -1
           ? ' “With official vehicle” is ticked: choose the vehicle and driver/s, or tick “Without official vehicle”.' : '';
+        if (missing.indexOf('transport') !== -1) vehicleNote += ' “Without official vehicle” is ticked: fill in the mode of transportation, or tick “With official vehicle”.';
         var othersNote = missing.indexOf('others') !== -1 ? ' “Others” is ticked: specify the expense, or untick it.' : '';
         notice.textContent = 'Not saved. Fill in the parts marked in red: ' + missing.map(function (name) { return labels[name] || name; }).join(', ') + '.' + vehicleNote + othersNote;
         notice.hidden = false;
