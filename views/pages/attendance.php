@@ -69,12 +69,12 @@ $orderLabel = function (int $empId) use ($date): string {
                     <small>Maximum 2 MB and 5,000 records. Past dates are read-only. The import is all-or-nothing.</small>
                 </div>
             </details>
-            <details class="attendance-import">
+            <details class="attendance-import attendance-biometric-import">
                 <summary class="btn primary"><?= icon('clock') ?> Import biometrics</summary>
                 <div class="attendance-import-panel">
                     <strong>Import the biometric device log</strong>
-                    <p>Upload the attendance log exported from the biometric device: the <em>attlog</em> .dat/.txt file, or the CSV/text export from its software. Each line needs the device user number and the date and time of the punch.</p>
-                    <p>People are matched by the <strong>Biometric ID</strong> on their employee record. Punches already imported are skipped, so you can import overlapping files safely.</p>
+                    <p>Accepted formats: biometric .dat/.txt or CSV/text exports. Each record needs a device user number and punch date/time.</p>
+                    <p class="attendance-import-match">Matched by employee <strong>Biometric ID</strong>. Duplicate punches are skipped, so overlapping exports are safe.</p>
                     <?php post_form('attendance.biometrics', [], false, 'multipart/form-data'); ?>
                     <div class="field"><label for="biometricLog">Device log file</label><input class="input" id="biometricLog" name="biometricLog" type="file" accept=".dat,.txt,.csv,.log,text/plain,text/csv" required></div>
                     <?php end_form('Import punches'); ?>

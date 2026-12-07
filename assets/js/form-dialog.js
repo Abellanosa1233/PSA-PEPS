@@ -201,6 +201,7 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
     const submit = form.querySelector('button[type="submit"]');
     const isConfirmation = disclosure.dataset.formDialog === 'confirm';
     dialog.classList.toggle('wide', !isConfirmation);
+    dialog.classList.toggle('profile-photo-dialog', action === 'profile.photo');
     if (!isConfirmation) {
       const marker = document.createElement('input');
       marker.type = 'hidden';
@@ -214,7 +215,20 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
     const title = document.createElement('h2');
     title.id = 'shared-form-title';
     title.textContent = trigger.textContent.trim();
-    header.append(title);
+    if (action === 'profile.photo') {
+      const icon = document.createElement('span');
+      icon.className = 'profile-photo-dialog-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'profile-photo-dialog-title';
+      const description = document.createElement('p');
+      description.textContent = 'Add a clear, recent photo to personalize your account.';
+      titleGroup.append(title, description);
+      header.append(icon, titleGroup);
+    } else {
+      header.append(title);
+    }
 
     const body = document.createElement('div');
     body.className = 'modal-body';

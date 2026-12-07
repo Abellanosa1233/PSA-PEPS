@@ -13,7 +13,7 @@ function employees_view(array $state): void
         echo '<div class="employee-profile-heading-actions"><button class="btn primary" type="button" data-open-leave-history>View leave history</button>';
         if ($employee['status'] === 'Active') leave_form([$id => employee_name($employee)], true);
         echo '</div></div>';
-        echo '<div class="employee-profile-grid">';
+        echo '<div class="employee-profile-primary">';
         card('Employee details', 'employee-profile-details-card');
         $account = ((array) ($state['accounts'] ?? []))[$id] ?? null;
         echo '<div class="card-body"><dl class="self-rows">';
@@ -30,6 +30,10 @@ function employees_view(array $state): void
         echo '</dl>';
         link_to('employees', 'Edit details', ['id' => $id, 'edit' => $id], 'btn primary');
         echo '</div></section>';
+        hr_personal_details_card($employee);
+        echo '</div>';
+        echo '<details class="employee-profile-more"><summary><span class="employee-profile-more-copy"><strong>Additional information and actions</strong><small>Employment status, system access, time records, documents and leave balance</small></span></summary>';
+        echo '<div class="employee-profile-grid employee-profile-more-grid">';
         echo '<div class="employee-profile-side">';
         card('Employment status', 'employee-profile-status');
         if ($employee['status'] === 'Active') {
@@ -41,15 +45,14 @@ function employees_view(array $state): void
         }
         confirm_action('employee.delete', 'Delete employee', 'This also deletes the employee’s attendance and leave records, and their sign-in access.', ['id' => $id]);
         echo '</section>';
-        system_access_card($state, $employee);
-        dtr_card_form($id, false);
-        hr_personal_details_card($employee);
         hr_employee_documents_card($state, $employee);
+        dtr_card_form($id, false);
+        system_access_card($state, $employee);
         card('Leave balance', 'employee-profile-balances');
         leave_balances($state, $id);
-        echo '</section></div>';
+        echo '</section></div></div></details>';
         $employeeLeaves = array_values(array_filter($state['leaves'], function ($l) use ($id) { return $l['empId'] === $id; }));
-        echo '</div></div>';
+        echo '</div>';
 
         $leaveSearch = trim((string) ($_GET['leaveSearch'] ?? ''));
         $leaveFrom = trim((string) ($_GET['leaveFrom'] ?? ''));

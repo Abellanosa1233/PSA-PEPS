@@ -47,45 +47,6 @@ function self_week_label(DateTimeImmutable $mon): string
     return $mon->format('M j') . ' – ' . ($mon->format('M') === $fri->format('M') ? $fri->format('j') : $fri->format('M j')) . ', ' . $fri->format('Y');
 }
 
-/* The four summary cards and the schedule line. */
-function self_attendance_summary(array $state, int $id): void
-{
-    $people = array_column($state['employees'], null, 'id');
-    $today = new DateTimeImmutable($state['today']);
-    $start = $state['settings']['workStart'] ?? '08:00';
-    $month = dtr_card($people[$id], $today->modify('first day of this month'), $today, $state['today']);
-    $minutes = 0;
-    $completed = 0;
-    $onTime = 0;
-    $through = null;
-    foreach ($month['rows'] as $row) {
-        $d = self_day_summary($row, $start);
-        if ($row['total'] !== '') {
-            [$h, $m] = explode(':', $row['total']);
-            $minutes += (int) $h * 60 + (int) $m;
-        }
-        if ($d['in'] !== null && ($d['out'] !== null || $row['date'] < $state['today'])) {
-            $completed++;
-            if ($d['status'] === 'On time') $onTime++;
-            if ($d['out'] !== null) $through = $row['date'];
-        }
-    }
-    $present = $month['totals']['daysPresent'];
-    $cards = [
-        ['Hours this month', intdiv($minutes, 60) . 'h ' . str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT) . 'm',
-            $through ? 'Through ' . (new DateTimeImmutable($through))->format('F j') : $today->format('F Y')],
-        ['On-time rate', $completed ? round(100 * $onTime / $completed) . '%' : '—',
-            $completed ? "$onTime of $completed completed day" . ($completed === 1 ? '' : 's') : 'No completed days yet'],
-        ['Attendance', $present . ' day' . ($present === 1 ? '' : 's'), $today->format('F Y')],
-    ];
-    echo '<div class="grid kpis self-attendance-kpis">';
-    foreach ($cards as [$label, $value, $note]) {
-        echo '<section class="card kpi"><div class="kpi-top"><span>' . h($label) . '</span></div><div class="kpi-value">' . h($value)
-            . '</div><div class="kpi-foot"><span>' . h($note) . '</span></div></section>';
-    }
-    echo '</div>';
-}
-
 /* Weekly log (Mon–Fri), picked with a plain GET form. */
 function self_attendance_log(array $state, int $id): void
 {
