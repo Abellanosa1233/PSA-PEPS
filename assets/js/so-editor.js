@@ -185,9 +185,12 @@
       });
     });
 
-    // "Without official vehicle" clears the plate number and driver/s, so they don't print with it.
+    // Plate Number and Driver/s are asked for only with "With official vehicle"; "Without official
+    // vehicle" hides them and clears them, so they don't print with it.
     form.addEventListener('change', function (event) {
-      if (event.target.name !== 'vehicle' || event.target.value !== 'none' || !event.target.checked) return;
+      if (event.target.name !== 'vehicle' || !event.target.checked) return;
+      form.querySelectorAll('[data-vehicle-fields]').forEach(function (box) { box.hidden = event.target.value !== 'official'; });
+      if (event.target.value !== 'none') return;
       ['plate', 'driver'].forEach(function (name) {
         var field = form.querySelector('.so-edit[data-name="' + name + '"]');
         if (!field || !field.textContent.trim()) return;
