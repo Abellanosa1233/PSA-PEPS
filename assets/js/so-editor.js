@@ -185,15 +185,23 @@
       });
     });
 
-    // "Without official vehicle" clears the plate number and driver/s, so they don't print with it.
+    // "Without official vehicle" clears the plate number and driver/s, so they don't print with it;
+    // "With official vehicle" clears the mode of transportation the same way.
     form.addEventListener('change', function (event) {
-      if (event.target.name !== 'vehicle' || event.target.value !== 'none' || !event.target.checked) return;
-      ['plate', 'driver'].forEach(function (name) {
+      if (event.target.name !== 'vehicle' || !event.target.checked) return;
+      (event.target.value === 'none' ? ['plate', 'driver'] : ['transport']).forEach(function (name) {
         var field = form.querySelector('.so-edit[data-name="' + name + '"]');
         if (!field || !field.textContent.trim()) return;
         field.textContent = '';
         field.dispatchEvent(new Event('input', { bubbles: true }));
       });
+    });
+
+    // Typing a mode of transportation ticks "Without official vehicle".
+    form.addEventListener('input', function (event) {
+      if (!event.target.closest || !event.target.closest('[data-name="transport"]') || !event.target.closest('[data-name="transport"]').textContent.trim()) return;
+      var none = form.querySelector('input[name="vehicle"][value="none"]');
+      if (none && !none.checked) { none.checked = true; none.dispatchEvent(new Event('change', { bubbles: true })); }
     });
 
     // Ticking "Others" puts the cursor in "specify" so the expense can be named.

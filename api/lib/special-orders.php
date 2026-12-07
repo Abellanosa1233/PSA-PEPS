@@ -262,6 +262,7 @@ function special_order_request_draft(array $in, string $purpose, string $destina
         'footer' => special_order_fixed_footer(),
         'vehicle' => one_of((string) ($in['vehicle'] ?? 'none'), ['none', 'official'], 'Vehicle'),
         'plate' => special_order_rich_input($in, 'plate', 40, false, 'Plate number'), 'driver' => special_order_rich_input($in, 'driver', 120, false, 'Driver'),
+        'transport' => special_order_rich_input($in, 'transport', 120, false, 'Mode of transportation'),
         'allowances' => !empty($in['allowances']), 'meals' => !empty($in['meals']), 'incidental' => !empty($in['incidental']), 'lodging' => !empty($in['lodging']),
         'expenses' => !empty($in['expenses']), 'terminal' => !empty($in['terminal']), 'fuel' => !empty($in['fuel']),
         'othersOn' => !empty($in['othersOn']),
@@ -285,6 +286,7 @@ function special_order_request_draft(array $in, string $purpose, string $destina
     }
     if (!$meta['toManual'] || $meta['to'] === '') $meta['toManual'] = false;
     if ($meta['vehicle'] !== 'official') $meta['plate'] = $meta['driver'] = '';
+    else $meta['transport'] = '';
     if ($meta['memoBody'] === '') $meta['memoBody'] = special_order_memo_body([
         'destination' => $destination, 'purpose' => $purpose, 'start' => $start, 'end' => $end,
     ], [[ 'firstName' => $employee['first_name'], 'lastName' => $employee['last_name'] ]]);
@@ -511,7 +513,7 @@ function special_order_meta(?string $json): array
     return array_merge([
         'refNo' => '', 'to' => '', 'toManual' => false, 'subject' => '', 'issueDate' => '', 'memoBody' => '', 'forLine' => '',
         'signatoryDesignation' => '', 'initials' => '', 'footer' => '', 'routing' => '',
-        'vehicle' => 'none', 'plate' => '', 'driver' => '',
+        'vehicle' => 'none', 'plate' => '', 'driver' => '', 'transport' => '',
         'allowances' => true, 'meals' => true, 'incidental' => true, 'lodging' => false,
         'expenses' => false, 'terminal' => false, 'fuel' => false, 'others' => '',
         'preparedName' => '', 'preparedTitle' => '',
@@ -585,6 +587,7 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
         'vehicle' => one_of((string) ($in['vehicle'] ?? 'none'), ['none', 'official'], 'Vehicle'),
         'plate' => special_order_rich_input($in, 'plate', 40, false, 'Plate number'),
         'driver' => special_order_rich_input($in, 'driver', 120, false, 'Driver'),
+        'transport' => special_order_rich_input($in, 'transport', 120, false, 'Mode of transportation'),
         'allowances' => !empty($in['allowances']), 'meals' => !empty($in['meals']), 'incidental' => !empty($in['incidental']), 'lodging' => !empty($in['lodging']),
         'expenses' => !empty($in['expenses']), 'terminal' => !empty($in['terminal']), 'fuel' => !empty($in['fuel']),
         'othersOn' => !empty($in['othersOn']),
@@ -624,6 +627,7 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
     }
     $meta['refNo'] = special_order_matching_reference($meta['refNo'], $numberText);
     if ($meta['vehicle'] !== 'official') $meta['plate'] = $meta['driver'] = ''; // "Without official vehicle": nothing to print there
+    else $meta['transport'] = ''; // and "With official vehicle": no other transport
     special_order_check_rta($meta);
 
     if (!empty($in['resetSoLogo'])) {
