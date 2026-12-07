@@ -60,6 +60,15 @@ function save_employee(array $in, bool $importing = false): array
         'department' => $department,
         'location' => str_in($in, 'location', 80, false),
         'emp_type' => $type,
+    ];
+    // Branch assignment: kept when the form doesn't send it (e.g. an import); new employees start at this system's office.
+    if (array_key_exists('branch', $in) || !$id) {
+        ensure_employee_branch();
+        $branch = (string) ($in['branch'] ?? '') ?: system_office();
+        if (!isset(PSA_BRANCHES[$branch])) fail('Choose the branch the employee is assigned to.', 422, 'branch');
+        $f['branch'] = $branch;
+    }
+    $f += [
         'start_date' => date_in($in, 'startDate', true, 'Start date'),
         'salary' => $salary,
         'manager_id' => $manager,
@@ -434,6 +443,7 @@ function act_employee_request_create(array $in): array
     $details = str_in($in, 'details', 1000, false);
     if ($type === 'special_order') {
         ensure_special_orders();
+        if (!special_order_type_allowed($employee)) fail('Only ' . special_order_types_text() . ' employees can request a Special Order.');
         $draft = special_order_request_draft($in, $purpose, $destination, $start, $end, $employee);
         q('INSERT INTO employee_requests (emp_id, request_type, purpose, destination, start_date, end_date, details,
              so_number, so_office, so_body, so_meta, signatory_name, signatory_title)
@@ -645,22 +655,35 @@ function act_attendance_clock(array $in): array
 }
 
 /* ---------- Schedule ---------- */
-function act_event_save(array $in): array
+function act_event_save(array $in, array $user = []): array
 {
     $id = int_in($in, 'id', false);
     $start = time_in($in, 'start') ?? fail('Start time is required.', 422, 'start');
     $end = time_in($in, 'end') ?? fail('End time is required.', 422, 'end');
     if ($end <= $start) fail('The event must end after it starts.', 422, 'end');
     ensure_announcements(); // adds events.for_employees on older databases
-    $vals = [date_in($in, 'date'), $start, $end, str_in($in, 'title', 160, true, 'Title'), str_in($in, 'detail', 255, false), empty($in['forEmployees']) ? 0 : 1];
-    if ($id) q('UPDATE events SET event_date=?, start_time=?, end_time=?, title=?, detail=?, for_employees=? WHERE id = ?', array_merge($vals, [$id]));
-    else q('INSERT INTO events (event_date,start_time,end_time,title,detail,for_employees) VALUES (?,?,?,?,?,?)', $vals);
+    if ($id) event_editable($id);
+    $importance = one_of(str_in($in, 'importance', 10, false) ?: 'normal', array_keys(EVENT_IMPORTANCE), 'Importance');
+    $vals = [date_in($in, 'date'), $start, $end, str_in($in, 'title', 160, true, 'Title'), str_in($in, 'detail', 255, false), empty($in['forEmployees']) ? 0 : 1, $importance];
+    if ($id) q('UPDATE events SET event_date=?, start_time=?, end_time=?, title=?, detail=?, for_employees=?, importance=? WHERE id = ?', array_merge($vals, [$id]));
+    else q('INSERT INTO events (event_date,start_time,end_time,title,detail,for_employees,importance,created_at,created_by) VALUES (?,?,?,?,?,?,?,NOW(),?)', array_merge($vals, [($user['id'] ?? 0) ?: null])); // everyone else is notified of it (calendar_event_updates)
     return [];
+}
+
+/* Only events HR added can be changed here; the ones a Special Order put on the calendar follow the SO. */
+function event_editable(int $id): void
+{
+    $source = q('SELECT source FROM events WHERE id = ?', [$id])->fetch();
+    if (!$source) fail('That event no longer exists.', 404);
+    if ($source['source'] !== null) fail('This event was added by a Special Order, so it can’t be edited or deleted here. Change the Special Order instead.', 422);
 }
 
 function act_event_delete(array $in): array
 {
-    q('DELETE FROM events WHERE id = ?', [int_in($in, 'id')]);
+    ensure_announcements();
+    $id = int_in($in, 'id');
+    event_editable($id);
+    q('DELETE FROM events WHERE id = ?', [$id]);
     return [];
 }
 
@@ -754,6 +777,10 @@ function act_settings_save(array $in): array
 {
     set_setting('company', str_in($in, 'company', 80, true, 'Company name'));
     set_setting('workspace', str_in($in, 'workspace', 80, true, 'Workspace name'));
+    if (array_key_exists('systemOffice', $in)) {
+        if (!isset(PSA_BRANCHES[(string) $in['systemOffice']])) fail('Choose the office this system serves.', 422, 'systemOffice');
+        set_setting('systemOffice', (string) $in['systemOffice']);
+    }
     $allow = [];
     foreach (LEAVE_TYPES as $t) {
         $v = (int) ($in['allowances'][$t] ?? 0);

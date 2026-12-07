@@ -11,7 +11,7 @@ function build_state(array $user): array
         return [
             'id' => (int) $e['id'], 'firstName' => $e['first_name'], 'lastName' => $e['last_name'],
             'email' => $e['email'], 'phone' => $e['phone'], 'title' => $e['title'], 'department' => $e['department'],
-            'location' => $e['location'], 'type' => $e['emp_type'], 'startDate' => $e['start_date'], 'endDate' => $e['end_date'],
+            'location' => $e['location'], 'branch' => $e['branch'] ?? null, 'type' => $e['emp_type'], 'startDate' => $e['start_date'], 'endDate' => $e['end_date'],
             'salary' => (float) $e['salary'], 'managerId' => $e['manager_id'] === null ? null : (int) $e['manager_id'], 'status' => $e['status'],
             'biometricId' => $e['biometric_id'] ?? null,
             // Personal and emergency details: blanked for everyone except the employee and HR (see scope_state_to_employee)
@@ -71,6 +71,9 @@ function build_state(array $user): array
         return [
             'id' => (int) $e['id'], 'date' => $e['event_date'], 'start' => $hm($e['start_time']), 'end' => $hm($e['end_time']),
             'title' => $e['title'], 'detail' => $e['detail'], 'forEmployees' => !empty($e['for_employees']),
+            'importance' => isset(EVENT_IMPORTANCE[$e['importance'] ?? '']) ? $e['importance'] : 'normal',
+            'source' => $e['source'] ?? null, // null: added by HR, so editable
+            'createdAt' => $e['created_at'] ?? null,
         ];
     }, q('SELECT * FROM events ORDER BY event_date, start_time')->fetchAll());
 

@@ -409,7 +409,14 @@ function self_before_you_request_card(): void
         . '</ol><a class="link-btn" href="' . h(page_url('help')) . '">Read the leave policy ' . icon('arrowRight', 14) . '</a></div></section>';
 }
 
-/* An employee's own leave and orders that were approved or declined in the last 14 days (for the bell). */
+/* The Special Orders page with this request's details open (signed and declined ones are under Archive). */
+function special_order_link(array $request): string
+{
+    return page_url('special-orders', ['open' => $request['id']] + (in_array(special_order_stage($request), ['signed', 'declined'], true) ? ['archive' => 1] : []));
+}
+
+/* An employee's own leave and orders that were approved or declined in the last 14 days, and new events on the
+   work calendar (calendar_event_updates), for the bell. */
 function employee_updates(array $state, int $me): array
 {
     $since = date('Y-m-d H:i:s', strtotime('-14 days'));
@@ -423,8 +430,31 @@ function employee_updates(array $state, int $me): array
             'title' => 'Your ' . ($kinds[$item['type']] ?? strtolower($item['type'])) . ' was ' . ($item['status'] === 'approved' ? 'approved' : 'declined'),
             'detail' => self_date_range($item['start'], $item['end'] ?: $item['start']) . ' · ' . date('M j', strtotime($item['decidedAt'])),
             'ok' => $item['status'] === 'approved', 'when' => $item['decidedAt'],
+            'href' => $item['type'] === 'special_order' ? special_order_link($item)
+                : ($item['type'] === 'correction' ? page_url('my-attendance') : page_url('my-time-off')), // leave, travel orders and memos are listed there
         ];
     }
+    $updates = array_merge($updates, calendar_event_updates(false, (int) ($state['user']['id'] ?? 0)));
     usort($updates, function ($a, $b) { return strcmp($b['when'], $a['when']); });
     return array_slice($updates, 0, 5);
+}
+
+/* New events on the work calendar, for the bell of everyone but the person who added them: added in the last
+   7 days and not yet over. Employees hear of the ones shown on employee schedules; HR and admins of all of them. */
+function calendar_event_updates(bool $allEvents, int $userId): array
+{
+    ensure_announcements(); // events.created_at / created_by on older databases
+    $updates = [];
+    $rows = q('SELECT id, event_date, start_time, title, importance, created_at FROM events
+                WHERE created_at >= ? AND event_date >= CURDATE() AND source IS NULL' . ($allEvents ? '' : ' AND for_employees = 1') . '
+                  AND (created_by IS NULL OR created_by <> ?) ORDER BY created_at DESC LIMIT 5', [date('Y-m-d H:i:s', strtotime('-7 days')), $userId])->fetchAll();
+    foreach ($rows as $e) {
+        $updates[] = [
+            'title' => ($e['importance'] === 'urgent' ? 'Urgent event: ' : ($e['importance'] === 'important' ? 'Important event: ' : 'New event: ')) . $e['title'],
+            'detail' => date('D, M j', strtotime($e['event_date'])) . ' · ' . date('g:i A', strtotime($e['start_time'])),
+            'ok' => true, 'class' => $e['importance'] === 'urgent' ? 'is-bad' : ($e['importance'] === 'important' ? 'is-warn' : 'is-ok'), 'icon' => 'calendar', 'when' => $e['created_at'],
+            'href' => page_url('work-calendar', ['date' => $e['event_date']]),
+        ];
+    }
+    return $updates;
 }

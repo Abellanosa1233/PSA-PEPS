@@ -165,7 +165,8 @@
         $pendingCount++;
     }
     $notifications = array_slice($notifications, 0, 8);
-    $myUpdates = $isAdmin ? [] : employee_updates($state, (int) $user['employeeId']);
+    // New calendar events reach everyone (calendar_event_updates); an employee also hears of their own requests.
+    $myUpdates = $isAdmin ? calendar_event_updates(true, (int) $user['id']) : employee_updates($state, (int) $user['employeeId']);
     // Contact HR: employees hear when HR replied; HR sees what's waiting for them.
     $hrWaiting = 0;
     if (!$isAdmin) {
@@ -297,7 +298,9 @@
                                     $label = $kind === 'transfer' ? 'To become HR Head (from ' . $item['from'] . ') · needs your approval' : ($kind === 'leave' ? 'Requested ' . strtolower($item['type'])
                                         : ($kind === 'correction' ? 'Attendance correction' : employee_request_label($item['type']) . ' · ' . $item['purpose']));
                                 ?>
-                                    <a class="notification-item is-warn" href="<?= h($kind === 'transfer' ? page_url('preferences') : ($kind === 'correction' ? page_url('attendance') : page_url($reviewPage, $reviewQuery))) ?>">
+                                    <a class="notification-item is-warn" href="<?= h($kind === 'transfer' ? page_url('preferences') : ($kind === 'correction' ? page_url('attendance')
+                                        : ($kind === 'request' && $isAdmin && $item['type'] === 'special_order' ? special_order_link($item)
+                                        : ($kind === 'request' && $isAdmin ? page_url('time-off', ['section' => 'employee']) : page_url($reviewPage, $reviewQuery))))) ?>">
                                         <span class="avatar sm notification-status"><?= h(initials($name)) ?></span>
                                         <span><strong><?= h($name) ?></strong><small><?= h($label) ?> · <?= h($item['start']) ?></small></span>
                                     </a>

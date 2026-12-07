@@ -58,7 +58,6 @@ function system_log_view(array $state): void
                             <?php if ($r['target_emp_id'] && isset($employees[(int) $r['target_emp_id']])): ?>
                                 <a class="sub" href="<?= h(page_url('system-log', ['emp' => (int) $r['target_emp_id']])) ?>">History of <?= h($employees[(int) $r['target_emp_id']]) ?></a>
                             <?php endif; ?>
-                            <?php if ($r['ip']): ?><span class="sub">From <?= h($r['ip']) ?></span><?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>

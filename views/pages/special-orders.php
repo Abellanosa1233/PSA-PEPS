@@ -13,6 +13,12 @@ if (($_GET['view'] ?? '') === 'classic') {
 $isAdmin = is_admin($user);
 $me = $isAdmin ? 0 : (int) $user['employeeId'];
 $people = array_column($state['employees'], null, 'id');
+if (!$isAdmin) {
+    // An employee's state only holds their team; the people on their SOs can be anyone in the office (names only).
+    foreach (q('SELECT id, first_name, last_name FROM employees')->fetchAll() as $row) {
+        if (!isset($people[(int) $row['id']])) $people[(int) $row['id']] = ['firstName' => $row['first_name'], 'lastName' => $row['last_name']];
+    }
+}
 $allOrders = array_values(array_filter($state['employeeRequests'], function ($r) { return $r['type'] === 'special_order'; }));
 $groups = [];
 foreach ($allOrders as $r) $groups[$r['docId']][] = $r;
@@ -45,6 +51,14 @@ if ($search !== '') {
         return mb_stripos($haystack, $search) !== false;
     }));
 }
+// A notification's link (special_order_link): ?open=<request id> shows that SO's details, on its page of the list.
+$openIndex = null;
+$openId = (int) ($_GET['open'] ?? 0);
+if ($openId) {
+    foreach ($orders as $i => $o) {
+        if ((int) $o['id'] === $openId || (int) $o['docId'] === $openId) { $_GET['p'] = (string) (intdiv($i, 10) + 1); $openIndex = $i % 10; break; }
+    }
+}
 $pageRows = paginate($orders, 'p', 10);
 $rows = $pageRows['rows'];
 $editFields = function (array $o) {
@@ -62,7 +76,11 @@ $editFields = function (array $o) {
             : 'Request a Special Order, check what you submitted and correct it until it’s signed.' ?></p></div>
         <?php if (!$isAdmin): ?>
             <div class="actions">
-                <a class="btn primary" href="<?= h(page_url('special-order-request')) ?>">Request Special Order</a>
+                <?php if (isset($people[$me]['type']) && !special_order_type_allowed($people[$me])): // Job Order: special_order_type_allowed ?>
+                    <span class="muted">Only <?= h(special_order_types_text()) ?> employees can request a Special Order.</span>
+                <?php else: ?>
+                    <a class="btn primary" href="<?= h(page_url('special-order-request')) ?>">Request Special Order</a>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
     </div>
@@ -182,7 +200,13 @@ $editFields = function (array $o) {
                     <?php endif; ?>
                     <?php if ($o['details']): ?><span class="so-fact-wide"><strong>Notes</strong><span><?= h($o['details']) ?></span></span><?php endif; ?>
                     <?php // Before the SO is generated, the persons are the ones listed on the request form.
-                    $persons = $stage === 'requested' && $o['docId'] === $o['id'] ? array_column(special_order_request_people($o, $state), 'id') : array_column($members, 'empId');
+                    if ($stage === 'requested' && $o['docId'] === $o['id']) {
+                        $persons = array_values(array_unique(array_merge([(int) $o['empId']], array_map('intval', (array) ($o['soMeta']['proposedParticipants'] ?? [])))));
+                    } elseif (!$isAdmin) { // other participants' rows aren't in an employee's state
+                        $persons = array_map('intval', q("SELECT emp_id FROM employee_requests WHERE (id = ? OR so_group_id = ?) AND request_type = 'special_order' ORDER BY id", [$o['docId'], $o['docId']])->fetchAll(PDO::FETCH_COLUMN));
+                    } else {
+                        $persons = array_column($members, 'empId');
+                    }
                     if (count($persons) > 1 || $isAdmin): ?>
                         <span class="so-fact-wide"><strong>Name/s of person/s</strong><span><?= h(implode(', ', array_map($nameOf, $persons))) ?></span></span>
                     <?php endif; ?>
@@ -230,8 +254,8 @@ $editFields = function (array $o) {
                     </div>
                 <?php endif; ?>
 
-                <?php if (!$isAdmin && $stage === 'requested' && $o['docId'] === $o['id'] && $o['empId'] === $me): ?>
-                    <?php // Before the SO is prepared, the employee edits the whole request form (persons included). ?>
+                <?php if (!$isAdmin && in_array($stage, ['requested', 'for_signature'], true) && $o['docId'] === $o['id'] && $o['empId'] === $me): ?>
+                    <?php // The requester edits the whole request form (persons included); once the SO is prepared, people can only be added. ?>
                     <a class="btn" href="<?= h(page_url('special-order-request', ['id' => $o['id']])) ?>">Edit request</a>
                 <?php elseif ($editable): ?>
                     <details class="form-disclosure" data-so-edit>
@@ -339,5 +363,9 @@ $editFields = function (array $o) {
             dialog.showModal();
             dialog.addEventListener('close', function () { trigger.focus(); }, { once: true });
         });
+        <?php if ($openIndex !== null): ?>
+        var opened = document.getElementById(<?= json_encode('so-details-' . $openIndex) ?>);
+        if (opened) opened.showModal();
+        <?php endif; ?>
     }());
 </script>

@@ -47,7 +47,13 @@ $activities = q("SELECT r.id AS request_id, CONCAT(e.first_name, ' ', e.last_nam
                    ORDER BY employee, starts", [$through, $from, $through, $from])->fetchAll();
 $byDay = [];
 $entryDetails = [];
-foreach ($state['events'] as $event) {
+// Urgent, then important events come first in a day, so they stay in view when a day shows only its first entries.
+$rank = array_flip(array_keys(EVENT_IMPORTANCE));
+$calendarEvents = $state['events'];
+usort($calendarEvents, function ($a, $b) use ($rank) {
+    return [$a['date'], -($rank[$a['importance'] ?? 'normal'] ?? 0), $a['start']] <=> [$b['date'], -($rank[$b['importance'] ?? 'normal'] ?? 0), $b['start']];
+});
+foreach ($calendarEvents as $event) {
     if (($isAdmin || $event['forEmployees']) && $event['date'] >= $from && $event['date'] <= $through) {
         $timeRange = date('g:i A', strtotime($event['start'])) . '–' . date('g:i A', strtotime($event['end']));
         $detail = trim((string) $event['detail']);
@@ -56,13 +62,23 @@ foreach ($state['events'] as $event) {
             ['label' => 'Date', 'value' => (new DateTimeImmutable($event['date']))->format('F j, Y')],
             ['label' => 'Time', 'value' => $timeRange],
         ];
+        $importance = $event['importance'] ?? 'normal';
+        $level = $importance !== 'normal' ? EVENT_IMPORTANCE[$importance] . ' · ' : ''; // said in words too, not by color alone
+        $facts[] = ['label' => 'Importance', 'value' => EVENT_IMPORTANCE[$importance]];
         if ($detail !== '') $facts[] = ['label' => 'Details', 'value' => $detail];
-        $entryDetails[$detailId] = ['heading' => 'Company event details', 'name' => $event['title'], 'facts' => $facts, 'notes' => ''];
+        $entryDetails[$detailId] = ['heading' => 'Company event details', 'name' => $event['title'], 'facts' => $facts, 'notes' => '',
+            // HR's own events can be edited (event_editable); ones a Special Order added follow the SO.
+            'event' => ($event['source'] ?? null) === null ? [
+                'id' => (int) $event['id'], 'date' => $event['date'], 'start' => $event['start'], 'end' => $event['end'], 'title' => $event['title'],
+                'detail' => (string) $event['detail'], 'importance' => $importance, 'forEmployees' => (bool) $event['forEmployees'],
+            ] : null,
+            'source' => $event['source'] ?? null];
         $byDay[$event['date']][] = [
             'label' => $event['title'],
-            'detail' => $timeRange . ($detail !== '' ? ' · ' . $detail : ''),
-            'tooltip' => $event['title'] . ' · ' . $timeRange . ($detail !== '' ? ' · ' . $detail : ''),
+            'detail' => $level . $timeRange . ($detail !== '' ? ' · ' . $detail : ''),
+            'tooltip' => $level . $event['title'] . ' · ' . $timeRange . ($detail !== '' ? ' · ' . $detail : ''),
             'category' => 'event',
+            'importance' => $importance,
             'detailDialogId' => $detailId,
         ];
     }
@@ -185,6 +201,8 @@ $visibleCount = 2;
     </div>
     <div class="work-calendar-legend" aria-label="Calendar event types">
         <span><i class="work-calendar-key is-event" aria-hidden="true"></i> Company event</span>
+        <span><i class="work-calendar-key is-important" aria-hidden="true"></i> Important event</span>
+        <span><i class="work-calendar-key is-urgent" aria-hidden="true"></i> Urgent event</span>
         <span><i class="work-calendar-key is-leave" aria-hidden="true"></i> Approved leave</span>
         <span><i class="work-calendar-key is-assignment" aria-hidden="true"></i> Work assignment</span>
         <span><i class="work-calendar-key is-holiday" aria-hidden="true"></i> Philippine holiday</span>
@@ -215,7 +233,7 @@ $visibleCount = 2;
                                     <?php if ($entries): ?>
                                         <ul>
                                             <?php foreach (array_slice($entries, 0, $visibleCount) as $item): ?>
-                                                <li class="work-calendar-item<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?>"
+                                                <li class="work-calendar-item<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?>"
                                                     role="button" tabindex="0" data-work-calendar-entry="<?= h($item['detailDialogId']) ?>"
                                                     aria-haspopup="dialog" aria-controls="<?= h($item['detailDialogId']) ?>"
                                                     aria-label="<?= h('View details for ' . $item['label']) ?>"
@@ -253,7 +271,7 @@ $visibleCount = 2;
             <?php if ($entries): ?>
                 <ul>
                     <?php foreach ($entries as $item): ?>
-                        <li class="work-calendar-day-entry<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?>"<?= !empty($item['detailDialogId'])
+                        <li class="work-calendar-day-entry<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?>"<?= !empty($item['detailDialogId'])
                             ? ' role="button" tabindex="0" data-work-calendar-entry="' . h($item['detailDialogId']) . '" aria-haspopup="dialog" aria-controls="' . h($item['detailDialogId']) . '" aria-label="' . h('View details for ' . $item['label']) . '"'
                             : '' ?>>
                             <strong><?= h($item['label']) ?></strong>
@@ -294,14 +312,25 @@ $visibleCount = 2;
                 </section>
             <?php endif; ?>
         </div>
-        <form method="dialog" class="modal-foot"><button type="submit" class="btn" autofocus>Close</button></form>
+        <?php if ($isAdmin && !empty($entryDetail['source'])): ?>
+            <p class="muted work-calendar-entry-source">Added by a Special Order. To change it, edit the Special Order.</p>
+        <?php endif; ?>
+        <div class="modal-foot work-calendar-entry-actions">
+            <?php if ($isAdmin && !empty($entryDetail['event'])): ?>
+                <?php post_form('event.delete', ['id' => $entryDetail['event']['id']], true); ?>
+                    <button type="submit" class="btn danger" data-delete-work-calendar-event>Delete</button>
+                </form>
+                <button type="button" class="btn" data-edit-work-calendar-event="<?= h(json_encode($entryDetail['event'])) ?>">Edit</button>
+            <?php endif; ?>
+            <form method="dialog"><button type="submit" class="btn" autofocus>Close</button></form>
+        </div>
     </dialog>
 <?php endforeach; ?>
 <?php if ($isAdmin): ?>
     <dialog class="schedule-event-modal work-calendar-event-modal" id="work-calendar-event-modal" aria-labelledby="work-calendar-event-title">
-        <?php post_form('event.save'); hidden_inputs(['_shared_form' => 'event.save']); ?>
+        <?php post_form('event.save'); hidden_inputs(['_shared_form' => 'event.save', 'id' => (string) ($eventFormValues['id'] ?? '')]); ?>
         <div class="modal-head">
-            <div><h2 id="work-calendar-event-title">Add company event</h2><p id="work-calendar-event-date"></p></div>
+            <div><h2 id="work-calendar-event-title"><?= !empty($eventFormValues['id']) ? 'Edit company event' : 'Add company event' ?></h2><p id="work-calendar-event-date"></p></div>
             <button class="icon-btn" type="button" data-close-work-calendar-event aria-label="Close">×</button>
         </div>
         <div class="modal-body">
@@ -316,6 +345,15 @@ $visibleCount = 2;
                 field('start', 'Start time', $eventFormValues['start'] ?? '', 'time', true, $eventErrorField === 'start' ? $eventErrorMessage : '');
                 field('end', 'End time', $eventFormValues['end'] ?? '', 'time', true, $eventErrorField === 'end' ? $eventErrorMessage : '');
                 ?>
+                <?php $chosenImportance = isset(EVENT_IMPORTANCE[$eventFormValues['importance'] ?? '']) ? $eventFormValues['importance'] : 'normal'; ?>
+                <fieldset class="full event-importance">
+                    <legend>Importance</legend>
+                    <div class="event-importance-options">
+                        <?php foreach (EVENT_IMPORTANCE as $value => $label): ?>
+                            <label class="event-importance-option is-<?= h($value) ?>"><input type="radio" name="importance" value="<?= h($value) ?>"<?= $value === $chosenImportance ? ' checked' : '' ?>><i aria-hidden="true"></i><?= h($label) ?></label>
+                        <?php endforeach; ?>
+                    </div>
+                </fieldset>
                 <label class="check full"><input type="checkbox" name="forEmployees" value="1"<?= (!$eventFormError || isset($eventFormValues['forEmployees'])) ? ' checked' : '' ?>> Show on employee schedules</label>
             </div>
         </div>
@@ -380,8 +418,36 @@ document.querySelectorAll('[data-close-work-calendar-entry]').forEach(function (
 
     setEventDate(eventDate.value);
     eventDate.addEventListener('change', function () { setEventDate(eventDate.value); });
+    var eventHeading = document.getElementById('work-calendar-event-title');
+    var eventId = eventForm.elements.namedItem('id');
+    // One form adds and edits events: Edit fills it with the event, Add empties it.
+    function fillEvent(values) {
+        eventId.value = values.id || '';
+        eventHeading.textContent = values.id ? 'Edit company event' : 'Add company event';
+        eventForm.elements.namedItem('title').value = values.title || '';
+        eventForm.elements.namedItem('detail').value = values.detail || '';
+        eventStart.value = values.start || '';
+        eventEnd.value = values.end || '';
+        var level = eventForm.querySelector('input[name="importance"][value="' + (values.importance || 'normal') + '"]');
+        if (level) level.checked = true;
+        eventForm.elements.namedItem('forEmployees').checked = values.forEmployees !== false;
+        setEventDate(values.date);
+    }
+    document.querySelectorAll('[data-edit-work-calendar-event]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            fillEvent(JSON.parse(button.dataset.editWorkCalendarEvent));
+            button.closest('dialog').close();
+            eventModal.showModal();
+        });
+    });
+    document.querySelectorAll('[data-delete-work-calendar-event]').forEach(function (button) {
+        button.form.addEventListener('submit', function (event) {
+            if (!window.confirm('Delete this event from the calendar? This can’t be undone.')) event.preventDefault();
+        });
+    });
     document.querySelectorAll('[data-open-work-calendar-event]').forEach(function (button) {
         button.addEventListener('click', function () {
+            if (eventId.value) fillEvent({ date: button.dataset.eventDate }); // after an edit, start empty
             setEventDate(button.dataset.eventDate);
             button.closest('dialog').close();
             eventModal.showModal();

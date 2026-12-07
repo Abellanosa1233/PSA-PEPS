@@ -32,13 +32,17 @@ if (empty($order['generatedAt'])) {
     }
 }
 $doc = special_order_document($soData, $order, $suggested);
-$active = array_values(array_filter($soData['employees'], function ($e) { return $e['status'] === 'Active'; }));
+// Who can be added: active Regular, Co-Term and COSW employees (special_order_type_allowed), and anyone already on it.
+$onDoc = array_map('strval', array_column($doc['participants'], 'empId'));
+$active = array_values(array_filter($soData['employees'], function ($e) use ($onDoc) {
+    return $e['status'] === 'Active' && (special_order_type_allowed($e) || in_array((string) $e['id'], $onDoc, true));
+}));
 usort($active, function ($a, $b) { return [$a['lastName'], $a['firstName']] <=> [$b['lastName'], $b['firstName']]; });
 $signed = $doc['signed'];
 so_document_assets(!$signed);
 ?>
 <form method="post" enctype="multipart/form-data" data-so-editor class="so-editor">
-    <?php hidden_inputs(['_action' => 'specialorder.generate', '_token' => $_SESSION['web_csrf'], 'id' => $doc['id'], 'toManual' => empty($doc['autoTo']) ? 1 : 0]); ?>
+    <?php hidden_inputs(['_action' => 'specialorder.generate', '_token' => $_SESSION['web_csrf'], 'id' => $doc['id'], 'toManual' => 0]); ?>
     <div class="page-head so-editor-head">
         <div class="so-editor-copy">
             <h1><?= $doc['generated'] ? 'Special Order ' . h(special_order_plain_text((string) $doc['number'])) : 'Generate SO/RTA' ?></h1>
@@ -46,7 +50,7 @@ so_document_assets(!$signed);
                 ? 'This Special Order is signed and can no longer be changed.'
                 : ($isAdmin
                     ? 'Prepare the official three-page SO/RTA below. Format its content, update participants, and select the required RTA options. Font size and family follow the template.'
-                    : 'Edit your Special Order below until it’s signed: format its content and select the required RTA options. The SO number and the list of participants are set by HR.') ?></p>
+                    : 'Edit your Special Order below until it’s signed: format its content, add or remove participants on the list (the person who requested it always stays) and select the required RTA options. The SO number is set by HR.') ?></p>
             <?php if ($suggested): ?>
                 <p class="so-editor-suggestion" role="status"><?= count($suggested) ?> other employee<?= count($suggested) === 1 ? '' : 's' ?> requested the same activity and <?= count($suggested) === 1 ? 'is' : 'are' ?> already included in the participant list.</p>
             <?php endif; ?>
@@ -59,6 +63,11 @@ so_document_assets(!$signed);
             <?php if (!$signed): ?><button class="btn" type="button" data-so-print>Print current view</button><?php endif; ?>
         </div>
         <?php if (!$signed): ?>
+            <?php // The travel dates: past ones too, for an SO made after the trip (act_special_order_generate). ?>
+            <div class="so-editor-dates" title="Past dates are allowed, e.g. when the SO is made after the trip. The SO text follows the dates when you save, unless it was rewritten.">
+                <label><span>Travel from</span><input class="input" type="date" name="start" required value="<?= h($doc['start']) ?>" data-so-date="start"></label>
+                <label><span>to</span><input class="input" type="date" name="end" value="<?= h((string) ($doc['end'] ?? '')) ?>" data-so-date="end" aria-label="Last day of travel (if more than one day)"></label>
+            </div>
             <?php if ($isAdmin): ?><div class="so-editor-branding">
                 <label class="so-logo-control"><span>Header logo (all SOs)</span><input type="file" name="soHeaderLogo" accept="image/png,image/jpeg"></label>
                 <label class="so-logo-reset"><input type="checkbox" name="resetSoLogo" value="1"> Restore default</label>
@@ -67,5 +76,5 @@ so_document_assets(!$signed);
         <?php endif; ?>
     </div>
     <?php if (!$signed) so_format_toolbar(); ?>
-    <div class="so-desk"><?php so_pages($doc, !$signed, $isAdmin ? $active : [], $isAdmin); ?></div>
+    <div class="so-desk"><?php so_pages($doc, !$signed, $active, true); // HR and the employees on the SO add/remove people (never the requester) ?></div>
 </form>

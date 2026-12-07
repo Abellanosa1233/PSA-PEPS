@@ -47,7 +47,111 @@ const LEAVE_TYPES = ['Annual leave', 'Personal leave', 'Sick leave', 'Parental l
 const DEPARTMENTS = ['Design', 'Engineering', 'People', 'Product', 'Marketing', 'Sales', 'Finance', 'Operations'];
 const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired'];
 const EMP_TYPES = ['Full-time', 'Part-time', 'Contract'];
+// How important a work calendar event is; each has its own color on the calendar (php.css .is-important / .is-urgent).
+const EVENT_IMPORTANCE = ['normal' => 'Normal', 'important' => 'Important', 'urgent' => 'Urgent'];
 const EMPLOYEE_TYPES = ['Regular', 'Job Order', 'Contract of Service Worker', 'Co-Term'];
+
+/* The offices of PSA Region X (RSSO 10), as written on the regional list of participants. Each
+   employee is assigned to one ("Branch assignment"); the system itself serves one (Settings → "This
+   system's office"), which is the default branch and decides the SO's "ALL CONCERNED …" line. */
+// As written on PSA RSSO 10's own list of participants (SO No. 2026-530): the Regional Office and its two
+// divisions, then the provincial offices.
+const PSA_BRANCHES = [
+    'RSSO 10 R.O.' => 'Regional Office (RSSO 10 R.O.)',
+    'RSSO 10 CRASD' => 'Regional Office – CRASD (RSSO 10 CRASD)',
+    'RSSO 10 SOCD' => 'Regional Office – SOCD (RSSO 10 SOCD)',
+    'RSSO 10 Bukidnon' => 'Bukidnon',
+    'RSSO 10 Camiguin' => 'Camiguin',
+    'RSSO 10 Lanao del Norte' => 'Lanao del Norte',
+    'RSSO 10 Misamis Occidental' => 'Misamis Occidental',
+    'RSSO 10 Misamis Oriental' => 'Misamis Oriental',
+];
+const DEFAULT_SYSTEM_OFFICE = 'RSSO 10 Misamis Oriental';
+const PSA_REGIONAL_OFFICES = ['RSSO 10 R.O.', 'RSSO 10 CRASD', 'RSSO 10 SOCD'];
+
+/* PSA positions from the highest to the lowest, for lists that should read by rank (the employee
+   form's positions, the SO's "Add someone from another office"). It holds the positions of this
+   office and those on the regional list of participants; a position not here (one HR added in
+   Settings) comes after them, A–Z. */
+const PSA_POSITION_RANK = [
+    'Director II',
+    'Chief Administrative Officer', 'Chief Statistical Specialist',
+    'Supervising Statistical Specialist',
+    'Senior Statistical Specialist', 'Accountant III',
+    'Administrative Officer IV', 'Registration Officer IV',
+    'Information Systems Analyst II', 'Statistical Specialist II', 'Statistical Specialist',
+    'Administrative Officer III', 'Registration Officer III',
+    'Registration Officer II', 'Registration Officer', 'Accountant I',
+    'Information Systems Analyst I', 'Information Officer I', 'Statistical Analyst',
+    'Administrative Officer I', 'Registration Officer I', 'Assistant Statistician',
+    'Administrative Assistant III', 'Administrative Assistant II', 'Administrative Assistant', 'Administrative Assistant I',
+    'Administrative Aide VI', 'Administrative Aide IV - Driver', 'Administrative Aide III',
+    'Birth Registration Coordinator',
+];
+
+/* Sort position names (array values) by rank: PSA_POSITION_RANK first, the rest A–Z after them. */
+function sort_positions_by_rank(array $names): array
+{
+    $rank = array_flip(PSA_POSITION_RANK);
+    usort($names, function ($a, $b) use ($rank) {
+        return [$rank[$a] ?? PHP_INT_MAX, strtolower($a)] <=> [$rank[$b] ?? PHP_INT_MAX, strtolower($b)];
+    });
+    return $names;
+}
+
+/* Every position for people from other offices: the ranked list plus this office's own, by rank. */
+function psa_positions_by_rank(): array
+{
+    $names = PSA_POSITION_RANK;
+    foreach (employee_position_options() as $group) foreach (array_keys($group) as $name) $names[] = $name;
+    return sort_positions_by_rank(array_values(array_unique($names)));
+}
+
+function system_office(): string
+{
+    static $office = null;
+    if ($office === null) {
+        $saved = (string) (settings()['systemOffice'] ?? '');
+        $office = isset(PSA_BRANCHES[$saved]) ? $saved : DEFAULT_SYSTEM_OFFICE;
+    }
+    return $office;
+}
+
+/* "Misamis Oriental" for a provincial office; "" for the Regional Office. */
+function system_office_area(string $office = ''): string
+{
+    $office = $office ?: system_office();
+    return in_array($office, PSA_REGIONAL_OFFICES, true) ? '' : trim(preg_replace('/^RSSO 10\s+/', '', $office));
+}
+
+/* An employee's branch: their assignment, or for someone saved before branches existed, a "Location"
+   that already names an office ("RSSO 10 Camiguin" in the sample data), else this system's office.
+   ("Location" is otherwise a home address.) Used by the SO's OFFICE/PSO and the employee form. */
+function employee_branch(array $employee): string
+{
+    $branch = (string) ($employee['branch'] ?? '');
+    if (isset(PSA_BRANCHES[$branch])) return $branch;
+    $location = strtolower(trim(preg_replace('/\s+/', ' ', (string) ($employee['location'] ?? ''))));
+    foreach (array_keys(PSA_BRANCHES) as $code) if ($location === strtolower($code)) return $code;
+    return system_office();
+}
+
+/* The office line under "Philippine Statistics Authority" on letterheads (SO/RTA): the province, or
+   "Region X - Northern Mindanao" for the Regional Office, as on the PSA templates. */
+function system_office_letterhead(): string
+{
+    return system_office_area() ?: 'Region X - Northern Mindanao';
+}
+
+/* Branch assignment of employees (added on existing databases). */
+function ensure_employee_branch(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    $has = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'employees' AND column_name = 'branch'", [DB_NAME])->fetchColumn();
+    if (!$has) q('ALTER TABLE employees ADD COLUMN branch VARCHAR(60) NULL AFTER location');
+    $checked = true;
+}
 
 function employee_position_options(): array
 {
@@ -79,6 +183,7 @@ function employee_position_options(): array
     foreach ($positions as &$group) {
         foreach ($group as $name => &$code) $code = $code === '' ? $name : "$code – $name";
         unset($code);
+        $group = array_replace(array_flip(sort_positions_by_rank(array_keys($group))), $group); // highest rank first
     }
     unset($group);
     return $positions;
@@ -269,6 +374,7 @@ function current_user(): ?array
     ensure_profile_image_columns();
     ensure_employee_requests_table();
     ensure_biometrics();
+    ensure_employee_branch();
     ensure_announcements();
     ensure_leave_extras();
     ensure_attendance_corrections();
@@ -342,6 +448,20 @@ function ensure_announcements(): void
     // Calendar events are HR-only unless HR ticks "Show on employees' schedule".
     $col = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'for_employees'", [DB_NAME])->fetchColumn();
     if (!$col) q('ALTER TABLE events ADD COLUMN for_employees TINYINT(1) NOT NULL DEFAULT 0');
+    // When an event was added, so employees are told of new ones (employee_updates). Older events have none.
+    $col = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'created_at'", [DB_NAME])->fetchColumn();
+    if (!$col) q('ALTER TABLE events ADD COLUMN created_at DATETIME NULL');
+    $col = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'importance'", [DB_NAME])->fetchColumn();
+    if (!$col) q("ALTER TABLE events ADD COLUMN importance VARCHAR(10) NOT NULL DEFAULT 'normal'");
+    // What made the event: NULL = HR added it (editable), 'special_order' = a signed SO (special_order_add_to_calendar).
+    $col = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'source'", [DB_NAME])->fetchColumn();
+    if (!$col) {
+        q('ALTER TABLE events ADD COLUMN source VARCHAR(30) NULL');
+        q("UPDATE events SET source = 'special_order' WHERE created_at IS NULL AND title LIKE 'SO %'"); // SO events made before the column
+    }
+    // Who added it: they aren't notified of their own event (calendar_event_updates).
+    $col = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'created_by'", [DB_NAME])->fetchColumn();
+    if (!$col) q('ALTER TABLE events ADD COLUMN created_by INT NULL');
     $checked = true;
 }
 
@@ -509,6 +629,7 @@ function default_settings(): array
         'allowances' => ['Annual leave' => 20, 'Personal leave' => 5, 'Sick leave' => 10, 'Parental leave' => 60, 'Unpaid leave' => 30],
         'selfEmpId' => null,
         'supervisorId' => null,
+        'systemOffice' => DEFAULT_SYSTEM_OFFICE, // the PSA office this system serves (PSA_BRANCHES)
         'workStart' => '08:00', // office hours, shown as each employee's schedule
         'workEnd' => '17:00',
     ];

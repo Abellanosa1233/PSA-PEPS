@@ -761,6 +761,10 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .work-calendar-entry-facts dd { margin: 3px 0 0; color: var(--fg); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .work-calendar-entry-detail .modal-body { display: grid; gap: 14px; }
 .work-calendar-entry-detail .work-calendar-entry-facts { margin: 0; }
+.work-calendar-entry-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.work-calendar-entry-actions form { display: flex; margin: 0; }
+.work-calendar-entry-actions .web-inline { margin-right: auto; }
+.work-calendar-entry-source { margin: 0; padding: 0 20px 12px; font-size: 12px; }
 .work-calendar-entry-notes { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
 .work-calendar-entry-notes h3 { margin: 0 0 5px; color: var(--fg-2); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .work-calendar-entry-notes p { margin: 0; color: var(--fg); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -792,6 +796,23 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .work-calendar-key.is-leave { --work-calendar-key-color: var(--ok); }
 .work-calendar-key.is-assignment { --work-calendar-key-color: var(--info); }
 .work-calendar-key.is-holiday { --work-calendar-key-color: var(--bad); }
+/* Event importance (EVENT_IMPORTANCE): Normal keeps the event blue; Important is amber, Urgent red. */
+.work-calendar-key.is-important { --work-calendar-key-color: var(--warn); }
+.work-calendar-key.is-urgent { --work-calendar-key-color: var(--bad); box-shadow: 0 0 0 2px var(--bad-bg); }
+.work-calendar .work-calendar-item.is-event.is-important { border-left-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
+.work-calendar .work-calendar-item.is-event.is-urgent { border-left-color: var(--bad); border-left-width: 4px; background: var(--bad-bg); color: var(--bad); }
+.work-calendar-day li.is-event.is-important { border-left-color: var(--warn); background: var(--warn-bg); }
+.work-calendar-day li.is-event.is-urgent { border-left-color: var(--bad); border-left-width: 4px; background: var(--bad-bg); }
+.event-importance { margin: 0; padding: 0; border: 0; min-width: 0; }
+.event-importance legend { margin-bottom: 6px; padding: 0; color: var(--fg-2); font-size: 12px; font-weight: 600; }
+.event-importance-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.event-importance-option { --importance: var(--primary); display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--fg); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.event-importance-option.is-important { --importance: var(--warn); }
+.event-importance-option.is-urgent { --importance: var(--bad); }
+.event-importance-option input { position: absolute; opacity: 0; pointer-events: none; }
+.event-importance-option i { width: 10px; height: 10px; border-radius: 50%; background: var(--importance); }
+.event-importance-option:has(input:checked) { border-color: var(--importance); box-shadow: inset 0 0 0 1px var(--importance); background: color-mix(in srgb, var(--importance) 10%, var(--surface)); }
+.event-importance-option:has(input:focus-visible) { outline: 2px solid var(--importance); outline-offset: 2px; }
 .work-calendar-wrap { overflow-x: auto; padding: 0 12px 12px; scrollbar-gutter: stable; }
 .work-calendar-scroll-note { display: none; margin: 0; padding: 8px 14px 0; color: var(--fg-3); font-size: 10.5px; }
 .work-date-picker { position: relative; }

@@ -33,6 +33,7 @@ function employee_fields(array $state, array $employee, ?int $employeeId = null,
     if ($employeeId !== null && !empty($employee['type']) && !in_array($employee['type'], $types, true)) $types[] = $employee['type'];
     choice('type', 'Employment type', options($types), $employee['type'] ?? '');
     employee_position_field($employee, $errors['title'] ?? '', $employeeId !== null);
+    choice('branch', 'Branch assignment', PSA_BRANCHES, employee_branch($employee));
     field('location', 'Location', $employee['location'] ?? '', 'text', false, $errors['location'] ?? '');
     field('startDate', 'Start date', $employee['startDate'] ?? $state['today'], 'date', true, $errors['startDate'] ?? '');
     field('biometricId', 'Biometric ID', $employee['biometricId'] ?? '', 'text', false, $errors['biometricId'] ?? '', ['maxlength' => '30', 'pattern' => '[A-Za-z0-9_-]+']);

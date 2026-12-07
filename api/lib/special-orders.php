@@ -214,35 +214,82 @@ function special_order_document(array $state, array $order, array $suggested = [
     $participants = [];
     foreach ($rows as $empId => $r) {
         $e = $people[$empId];
-        $participants[] = ['empId' => $empId, 'name' => $e['lastName'] . ', ' . $e['firstName'], 'firstName' => $e['firstName'], 'lastName' => $e['lastName'], 'office' => $e['location'] ?: $e['department'],
+        $participants[] = ['empId' => $empId, 'name' => $e['lastName'] . ', ' . $e['firstName'], 'firstName' => $e['firstName'], 'lastName' => $e['lastName'], 'office' => special_order_employee_office($e),
             'title' => $e['title'], 'type' => $e['type'], 'accommodation' => $r['accommodation'], 'travelTime' => $r['travelTime'],
             'requester' => $empId === $order['empId']];
     }
-    usort($participants, function ($a, $b) { return $a['name'] <=> $b['name']; });
+    foreach ((array) ($m['guests'] ?? []) as $g) if (!empty($g['key']) && !empty($g['name'])) $participants[] = special_order_guest_participant($g);
+    usort($participants, function ($a, $b) { return strcasecmp($a['name'], $b['name']); }); // the list on page 3: alphabetical
+    // TO and the RTA's request paragraph speak for the requester: they come first, then the others A–Z.
+    $named = $participants;
+    usort($named, function ($a, $b) { return [!$a['requester'], $a['name']] <=> [!$b['requester'], $b['name']]; });
     $employees = array_map(function ($p) { return ['type' => $p['type']]; }, $participants);
     return [
         'id' => $order['id'], 'generated' => $generated, 'signed' => !empty($order['signedAt']),
         'company' => $state['settings']['company'] ?? 'Philippine Statistics Authority',
-        'office' => !empty($order['soOffice']) && $order['soOffice'] !== 'REGION X - NORTHERN MINDANAO' ? (string) $order['soOffice'] : $defaults['office'],
+        // The letterhead's office line follows Settings → "This system's office"; a signed SO keeps the one it was signed with.
+        'office' => !empty($order['signedAt']) && !empty($order['soOffice']) ? (string) $order['soOffice'] : $defaults['office'],
         'number' => $order['soNumber'] ?: ($generated ? '' : special_order_next_number()),
         'issued' => $generated ? new DateTimeImmutable($order['generatedAt']) : new DateTimeImmutable(),
-        'body' => !$order['soBody'] || ($generated && empty($order['signedAt']) && $order['soBody'] === special_order_legacy_default_body($employees ?: [['type' => '']], $order))
-            ? special_order_default_body($employees ?: [['type' => '']], $order) : $order['soBody'],
+        'body' => !$order['soBody'] || (empty($order['signedAt']) && special_order_body_is_auto((string) $order['soBody'], $order))
+            ? special_order_default_body($employees ?: [['type' => '']], $order, special_order_requester_travel_time($participants)) : $order['soBody'],
         // Locked to the CSS; a signed SO keeps the signatory it was signed with.
         'signatoryName' => empty($order['signedAt']) || !$order['signatoryName'] ? $defaults['signatoryName'] : $order['signatoryName'],
         'signatoryTitle' => empty($order['signedAt']) || !$order['signatoryTitle'] ? $defaults['signatoryTitle'] : $order['signatoryTitle'],
         'meta' => array_merge($m, [
             'signatoryDesignation' => empty($order['signedAt']) || ($m['signatoryDesignation'] ?? '') === '' ? $defaults['signatoryDesignation'] : $m['signatoryDesignation'],
             'refNo' => $generated ? ($m['refNo'] ?: special_order_reference_number((string) $order['soNumber'])) : special_order_matching_reference((string) $m['refNo'], special_order_next_number()),
-            'to' => !empty($m['toManual']) && $m['to'] !== '' ? $m['to'] : special_order_recipient_line($participants),
+            // TO is not typed: it lists the participants (up to 3, else "ALL CONCERNED …"), so removing or
+            // adding someone is done on the list. A signed SO keeps the TO it was signed with.
+            'to' => !empty($order['signedAt']) && !empty($m['toManual']) && $m['to'] !== '' ? $m['to'] : special_order_recipient_line($named),
             'subject' => !$m['subject'] || $m['subject'] === 'Authority to Attend the ' . $order['purpose'] ? special_order_subject($order) : $m['subject'],
             'issueDate' => $m['issueDate'] ?: ($generated ? (new DateTimeImmutable($order['generatedAt']))->format('F j, Y') : date('F j, Y')),
-            'memoBody' => $m['memoBody'] ?: special_order_memo_body($order, $participants),
+            'memoBody' => !$m['memoBody'] || (empty($order['signedAt']) && $participants && special_order_memo_is_auto((string) $m['memoBody'], $order, $named))
+                ? special_order_memo_body($order, $named) : $m['memoBody'],
         ]),
-        'autoTo' => empty($m['toManual']),
+        'autoTo' => empty($order['signedAt']) || empty($m['toManual']),
+        'days' => special_order_document_days((array) ($m['days'] ?? []), $participants),
         'purpose' => $order['purpose'], 'destination' => $order['destination'], 'start' => $order['start'], 'end' => $order['end'],
         'participants' => $participants,
     ];
+}
+
+/* What can differ from one day group to the next for a person: accommodation and travel time. */
+const SO_DAY_CHOICES = ['acc' => ['LIVE-OUT', 'LIVE-IN'], 'tt' => ['INCLUSIVE', 'EXCLUSIVE']];
+
+/* The requester's travel time (their row: the first day they travel, with day groups), which the SO's
+   effect line follows (special_order_default_body). */
+function special_order_requester_travel_time(array $participants): string
+{
+    foreach ($participants as $p) if (!empty($p['requester'])) return (string) ($p['travelTime'] ?? 'INCLUSIVE');
+    return 'INCLUSIVE';
+}
+
+/* The stored day groups for the people now on the SO: someone added since (e.g. on the request form)
+   is on every day until HR says otherwise; a group nobody is left on is dropped. */
+function special_order_document_days(array $stored, array $participants): array
+{
+    $ids = array_map('strval', array_column($participants, 'empId'));
+    $placed = [];
+    $days = [];
+    foreach ($stored as $g) {
+        $people = array_values(array_intersect(array_map('strval', (array) ($g['people'] ?? [])), $ids));
+        foreach ($people as $id) $placed[$id] = true;
+        // acc / tt: accommodation and travel time on this day, per person (e.g. LIVE-IN, EXCLUSIVE on day 2).
+        $choices = [];
+        foreach (SO_DAY_CHOICES as $kind => $values) {
+            $choices[$kind] = [];
+            foreach ((array) ($g[$kind] ?? []) as $id => $value) {
+                if (in_array((string) $id, $people, true) && in_array($value, $values, true)) $choices[$kind][(string) $id] = $value;
+            }
+        }
+        if (!empty($g['start'])) $days[] = ['start' => (string) $g['start'], 'end' => $g['end'] ?? null, 'people' => $people] + $choices;
+    }
+    $unplaced = array_values(array_filter($ids, function ($id) use ($placed) { return !isset($placed[$id]); }));
+    foreach ($days as &$g) $g['people'] = array_values(array_unique(array_merge($g['people'], $unplaced)));
+    unset($g);
+    $days = array_values(array_filter($days, function ($g) { return $g['people']; }));
+    return count($days) > 1 ? $days : [];
 }
 
 /* Validate the employee's proposed editable SO/RTA content. HR reviews it before generating. */
@@ -252,7 +299,7 @@ function special_order_request_draft(array $in, string $purpose, string $destina
     $number = special_order_rich_input($in, 'soNumber', 40, false, 'SO number') ?: special_order_next_number();
     $meta = [
         'refNo' => special_order_rich_input($in, 'refNo', 60, false, 'Reference No.') ?: special_order_reference_number($number),
-        'to' => special_order_rich_input($in, 'to', 500, false, 'TO'), 'toManual' => !empty($in['toManual']),
+        'to' => '', 'toManual' => false, // TO follows the participants (special_order_document)
         'subject' => special_order_rich_input($in, 'subject', 255, false, 'Subject') ?: special_order_subject(['destination' => $destination, 'purpose' => $purpose]),
         'issueDate' => special_order_rich_input($in, 'issueDate', 80, false, 'Date') ?: date('F j, Y'),
         'memoBody' => special_order_rich_input($in, 'memoBody', 2000, false, 'Travel authority request'),
@@ -263,8 +310,10 @@ function special_order_request_draft(array $in, string $purpose, string $destina
         'vehicle' => one_of((string) ($in['vehicle'] ?? 'none'), ['none', 'official'], 'Vehicle'),
         'plate' => special_order_rich_input($in, 'plate', 40, false, 'Plate number'), 'driver' => special_order_rich_input($in, 'driver', 120, false, 'Driver'),
         'transport' => special_order_rich_input($in, 'transport', 120, false, 'Mode of transportation'),
+        'personalPlate' => special_order_rich_input($in, 'personalPlate', 40, false, 'Plate number (personal vehicle)'),
+        'personalDriver' => special_order_rich_input($in, 'personalDriver', 120, false, 'Driver (personal vehicle)'),
         'allowances' => !empty($in['allowances']), 'meals' => !empty($in['meals']), 'incidental' => !empty($in['incidental']), 'lodging' => !empty($in['lodging']),
-        'expenses' => !empty($in['expenses']), 'terminal' => !empty($in['terminal']), 'fuel' => !empty($in['fuel']),
+        'expenses' => !empty($in['expenses']), 'otherExpenses' => !empty($in['otherExpenses']), 'terminal' => !empty($in['terminal']), 'fuel' => !empty($in['fuel']),
         'othersOn' => !empty($in['othersOn']),
         'others' => special_order_rich_input($in, 'others', 120, false, 'Other expenses'),
         'preparedName' => special_order_rich_input($in, 'preparedName', 120, false, 'Prepared by'),
@@ -280,22 +329,24 @@ function special_order_request_draft(array $in, string $purpose, string $destina
     foreach ($proposed as $empId) {
         $person = employee_exists($empId);
         if ($person['status'] !== 'Active') fail('Only active employees can be proposed as participants.');
+        special_order_check_type($person);
         $meta['proposedParticipants'][] = $empId;
         $meta['proposedAccommodation'][$empId] = one_of((string) ($acc[$empId] ?? 'LIVE-OUT'), ['LIVE-OUT', 'LIVE-IN'], 'Accommodation');
         $meta['proposedTravelTime'][$empId] = one_of((string) ($travel[$empId] ?? 'INCLUSIVE'), ['INCLUSIVE', 'EXCLUSIVE'], 'Travel time');
     }
     if (!$meta['toManual'] || $meta['to'] === '') $meta['toManual'] = false;
     if ($meta['vehicle'] !== 'official') $meta['plate'] = $meta['driver'] = '';
-    else $meta['transport'] = '';
+    else $meta['transport'] = $meta['personalPlate'] = $meta['personalDriver'] = '';
     if ($meta['memoBody'] === '') $meta['memoBody'] = special_order_memo_body([
         'destination' => $destination, 'purpose' => $purpose, 'start' => $start, 'end' => $end,
     ], [[ 'firstName' => $employee['first_name'], 'lastName' => $employee['last_name'] ]]);
-    $office = special_order_rich_input($in, 'soOffice', 160, false, 'Region / office line') ?: $defaults['office'];
+    $office = $defaults['office']; // the letterhead follows the system's office (special_order_defaults)
     $signatoryName = $defaults['signatoryName']; // locked to the CSS (special_order_locked_signatory)
     $signatoryTitle = $defaults['signatoryTitle'];
     $meta['signatoryDesignation'] = $defaults['signatoryDesignation'];
     $body = special_order_rich_input($in, 'soBody', 4000, false, 'Order text');
-    if ($body === '') $body = special_order_default_body([['type' => $employee['emp_type'] ?? '']], ['purpose' => $purpose, 'destination' => $destination, 'start' => $start, 'end' => $end]);
+    if ($body === '') $body = special_order_default_body([['type' => $employee['emp_type'] ?? '']], ['purpose' => $purpose, 'destination' => $destination, 'start' => $start, 'end' => $end],
+        $meta['proposedTravelTime'][(int) $employee['id']] ?? 'INCLUSIVE');
     return ['number' => $number, 'office' => $office, 'body' => $body, 'signatoryName' => $signatoryName, 'signatoryTitle' => $signatoryTitle, 'meta' => $meta];
 }
 
@@ -368,10 +419,25 @@ function special_order_matching_reference(string $refNo, string $number): string
     return $refNo;
 }
 
+/* TO with more than 3 people: this office's personnel, or, when anyone is from another office (a joint
+   activity, e.g. a typed-in participant from Camiguin), the whole region's, as on the regional SO. */
+const SO_ALL_CONCERNED_REGION = 'ALL CONCERNED PSA RSSO 10 OFFICIALS AND EMPLOYEES';
+/* "ALL CONCERNED PSA MISAMIS ORIENTAL OFFICIALS AND PERSONNEL" for a provincial office (system_office);
+   the Regional Office's SOs read the region's line. */
+function special_order_all_concerned(): string
+{
+    $area = system_office_area();
+    return $area === '' ? SO_ALL_CONCERNED_REGION : 'ALL CONCERNED PSA ' . mb_strtoupper($area, 'UTF-8') . ' OFFICIALS AND PERSONNEL';
+}
 function special_order_recipient_line(array $participants): string
 {
-    if (count($participants) > SO_NAMED_PEOPLE) return 'ALL CONCERNED PSA MISAMIS ORIENTAL OFFICIALS AND PERSONNEL';
-    if (!$participants) return 'ALL CONCERNED PSA MISAMIS ORIENTAL OFFICIALS AND PERSONNEL';
+    if (count($participants) > SO_NAMED_PEOPLE || !$participants) {
+        $home = system_office();
+        foreach ($participants as $p) {
+            if (isset($p['office']) && strcasecmp(trim((string) $p['office']), $home) !== 0) return SO_ALL_CONCERNED_REGION;
+        }
+        return special_order_all_concerned();
+    }
     return implode("\n\n", array_map(function ($participant) {
         return mb_strtoupper(trim($participant['firstName'] . ' ' . $participant['lastName'])) . "\n" . $participant['title'];
     }, $participants));
@@ -385,7 +451,24 @@ function special_order_subject(array $order): string
     return $subject . '.';
 }
 
+/* "Respectfully requesting … of MARITES N. GOMEZ, LYN S. SANTOS and GRACE G. MANGCO to …" (names bold). */
 function special_order_memo_body(array $order, array $participants): string
+{
+    $name = function ($p) { return '<b>' . htmlspecialchars(mb_strtoupper(trim($p['firstName'] . ' ' . $p['lastName']), 'UTF-8')) . '</b>'; };
+    if (count($participants) > 3) {
+        $names = 'the PSA Officials and Personnel in the attached list';
+    } else {
+        $last = array_pop($participants);
+        $names = ($participants ? implode(', ', array_map($name, $participants)) . ' and ' : '') . ($last ? $name($last) : '');
+    }
+    $where = $order['destination'] !== '' ? ' to ' . htmlspecialchars($order['destination']) : '';
+    $purpose = $order['purpose'] !== '' ? ' to Conduct ' . htmlspecialchars($order['purpose']) : '';
+    return 'Respectfully requesting for the authority to travel of ' . $names . $where . $purpose . ' from '
+        . htmlspecialchars(special_order_dates_text($order['start'], $order['end'])) . '.';
+}
+
+/* The request paragraph before names were capitalised and bold; recognises untouched drafts. */
+function special_order_previous_memo_body(array $order, array $participants): string
 {
     $names = count($participants) > 3
         ? 'the PSA Officials and Personnel listed in the attached list'
@@ -411,8 +494,143 @@ function special_order_dates_text(string $start, ?string $end): string
     return $a->format('F j, Y') . ' - ' . $b->format('F j, Y');
 }
 
-/* Default SO text from the Misamis Oriental sample, with expense wording matched to employment type. */
-function special_order_default_body(array $participants, array $request): string
+/* OFFICE/PSO on the list of participants: the employee's branch (employee_branch). */
+function special_order_employee_office(array $employee): string
+{
+    return employee_branch($employee);
+}
+
+/* People from other offices (a joint activity with another province), typed in on the list of
+   participants: name as it should read on the list ("Galagar, Francisco Jr. C."), office (PSA_BRANCHES) and
+   position, with their own accommodation and travel time. They have no account, so they are kept
+   on the SO itself (so_meta "guests"), keyed x1, x2 …; nothing is emailed to them. */
+function special_order_guest_inputs(array $in): array
+{
+    $guests = [];
+    foreach ((array) ($in['guest'] ?? []) as $key => $g) {
+        $key = (string) $key;
+        if (!preg_match('/^x\d{1,6}$/', $key) || !is_array($g)) continue;
+        $name = trim(preg_replace('/\s+/u', ' ', (string) ($g['name'] ?? '')));
+        if ($name === '') fail('Type the name of every participant from another office, or remove the row.', 422, 'guest');
+        $label = 'the participant “' . $name . '”';
+        if (mb_strlen($name) > 120) fail("The name of $label must be 120 characters or fewer.", 422, 'guest');
+        $office = trim((string) ($g['office'] ?? ''));
+        $title = trim((string) ($g['title'] ?? ''));
+        // A PSA office of the region, or ("Other") an office or agency outside PSA, typed in.
+        if ($office === '') fail("Choose or type the office/PSO of $label (✎ on their row).", 422, 'guest');
+        if (mb_strlen($office) > 120) fail("The office of $label must be 120 characters or fewer.", 422, 'guest');
+        if ($title === '') fail("Choose or type the position of $label (✎ on their row).", 422, 'guest');
+        if (mb_strlen($title) > 120) fail("The position of $label must be 120 characters or fewer.", 422, 'guest');
+        $type = ''; // not asked: their employment type isn't known here, so they don't change the expense paragraphs
+        $guests[$key] = [
+            'key' => $key, 'name' => $name, 'office' => $office, 'title' => $title, 'type' => $type,
+            'accommodation' => one_of((string) ($in['acc'][$key] ?? 'LIVE-OUT'), ['LIVE-OUT', 'LIVE-IN'], 'Accommodation'),
+            'travelTime' => one_of((string) ($in['tt'][$key] ?? 'INCLUSIVE'), ['INCLUSIVE', 'EXCLUSIVE'], 'Travel time'),
+        ];
+    }
+    return array_values($guests);
+}
+
+/* A typed-in participant as a row of the list: "Last, First" splits into the parts the TO line and the
+   RTA use ("FIRST LAST"); a name without a comma is used as typed. */
+function special_order_guest_participant(array $g): array
+{
+    $parts = array_map('trim', explode(',', (string) $g['name'], 2));
+    [$last, $first] = count($parts) === 2 ? $parts : ['', $parts[0]];
+    return ['empId' => (string) $g['key'], 'guest' => true, 'name' => (string) $g['name'], 'firstName' => $first, 'lastName' => $last,
+        'office' => (string) $g['office'], 'title' => (string) $g['title'], 'type' => (string) ($g['type'] ?? ''),
+        'accommodation' => (string) ($g['accommodation'] ?? 'LIVE-OUT'), 'travelTime' => (string) ($g['travelTime'] ?? 'INCLUSIVE'), 'requester' => false];
+}
+
+/* "DAY 1 – DECEMBER 1, 2026" / "DAYS 2–3 – DECEMBER 2–3, 2026": a day group's heading on the list of
+   participants, numbered from the SO's first day (as on the regional SO No. 2026-530). */
+function special_order_day_label(string $soStart, string $start, ?string $end): string
+{
+    $first = new DateTimeImmutable($soStart);
+    $a = (int) $first->diff(new DateTimeImmutable($start))->format('%r%a') + 1;
+    $b = $end ? (int) $first->diff(new DateTimeImmutable($end))->format('%r%a') + 1 : $a;
+    $days = $a === $b ? 'DAY ' . $a : 'DAYS ' . $a . '–' . $b;
+    return $days . ' – ' . mb_strtoupper(str_replace('-', '–', special_order_dates_text($start, $end)), 'UTF-8');
+}
+
+/* The day groups HR set on the list of participants (Edit SO): dayStart[] / dayEnd[] per group, and
+   days[empId][] = the groups each person attends. One group (or none) means everyone travels for the
+   whole SO and the list prints as one table: nothing is stored. With two or more, every participant
+   must be on at least one day, and every group must fall within the SO's dates. */
+function special_order_day_groups(array $in, array $names, string $soStart, ?string $soEnd): array
+{
+    // $names: participant key (employee id or guest key) => name, for the messages.
+    $chosen = array_map('strval', array_keys($names));
+    $starts = array_values((array) ($in['dayStart'] ?? []));
+    $ends = array_values((array) ($in['dayEnd'] ?? []));
+    $picks = (array) ($in['days'] ?? []);
+    $last = $soEnd ?: $soStart;
+    if (count($starts) < 2) return []; // one group: everyone travels on all the SO's dates
+    $groups = [];
+    foreach ($starts as $i => $start) {
+        $start = trim((string) $start);
+        $end = trim((string) ($ends[$i] ?? ''));
+        $n = $i + 1;
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start)) fail("Choose the first date of day group $n.", 422, 'dayStart');
+        if ($end !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end)) fail("Choose a valid last date for day group $n.", 422, 'dayEnd');
+        if ($end === '' || $end === $start) $end = null;
+        if ($start < $soStart || $start > $last || ($end !== null && ($end < $start || $end > $last))) {
+            fail("Day group $n must fall within the dates of the SO (" . special_order_dates_text($soStart, $soEnd) . ').', 422, 'dayStart');
+        }
+        $people = [];
+        foreach ($chosen as $id) {
+            if (in_array((string) $i, array_map('strval', (array) ($picks[$id] ?? [])), true)) $people[] = $id;
+        }
+        // accDay[empId][group] / ttDay[empId][group]: that person's accommodation and travel time on this day group.
+        $choices = [];
+        foreach (SO_DAY_CHOICES as $kind => $values) {
+            $choices[$kind] = [];
+            foreach ($people as $id) {
+                $value = trim((string) (((array) ($in[$kind . 'Day'] ?? []))[$id][$i] ?? ''));
+                if ($value !== '') $choices[$kind][$id] = one_of($value, $values, $kind === 'acc' ? 'Accommodation' : 'Travel time');
+            }
+        }
+        if ($people) $groups[] = ['start' => $start, 'end' => $end, 'people' => $people] + $choices;
+    }
+    if (count($groups) < 2) return [];
+    usort($groups, function ($a, $b) { return [$a['start'], $a['end'] ?? $a['start']] <=> [$b['start'], $b['end'] ?? $b['start']]; });
+    foreach ($chosen as $id) {
+        $on = false;
+        foreach ($groups as $g) if (in_array($id, $g['people'], true)) $on = true;
+        if (!$on) fail($names[$id] . ' is not on any day. Tick at least one day for them, or remove them from the SO.', 422, 'days');
+    }
+    return $groups;
+}
+
+/* Default SO text from the Misamis Oriental sample (SO No. 2026-279A), with expense wording matched to
+   employment type: the EO No. 298 paragraph for Regular and Co-Term, the OM 2025-175 one for JO/COS.
+   One participant is addressed directly ("You are hereby authorized …"). The effect line is INCLUSIVE or
+   EXCLUSIVE of travel time as the requester chose for themself (their first day, with day groups); how a
+   list with both should read is still to be settled with HR. */
+function special_order_default_body(array $participants, array $request, string $travelTime = 'INCLUSIVE'): string
+{
+    if (!in_array($travelTime, ['INCLUSIVE', 'EXCLUSIVE'], true)) $travelTime = 'INCLUSIVE';
+    $where = $request['destination'] !== '' ? ' to ' . $request['destination'] : '';
+    $event = $request['purpose'] !== '' ? ' to Conduct ' . $request['purpose'] : '';
+    $who = count($participants) === 1 ? 'You are' : 'The PSA Officials and Personnel in the attached list are';
+    $paragraphs = [$who . ' hereby authorized to travel' . $where . $event
+        . ' from ' . special_order_dates_text($request['start'], $request['end']) . '.'];
+    $eligibleForEo298 = array_filter($participants, function ($employee) { return in_array($employee['type'] ?? '', ['Regular', 'Co-Term'], true); });
+    if ($eligibleForEo298) {
+        $paragraphs[] = 'Payment/reimbursement of allowable traveling expenses based on EO No. 298 series of 2004 and resulting differential pursuant to EO No. 77 series of 2019 is chargeable to general fund, subject to the usual accounting and auditing rules and regulations.';
+    }
+    $jobOrder = array_filter($participants, function ($e) { return in_array($e['type'] ?? '', ['Job Order', 'Contract of Service Worker'], true); });
+    if ($jobOrder) {
+        $paragraphs[] = 'Job Order/Contract of Service Worker shall be entitled to payment of travelling expenses following Office Memorandum 2025-175 subject to the usual accounting and auditing rules and regulations.';
+    }
+    $paragraphs[] = 'THIS SPECIAL ORDER IS TO TAKE EFFECT ON ' . mb_strtoupper((new DateTimeImmutable($request['start']))->format('j F Y'), 'UTF-8')
+        . ' ' . $travelTime . ' OF TRAVEL TIME AND IS TO REMAIN IN FORCE UNTIL SOONER REVOKED OR MODIFIED.';
+    return implode("\n\n", $paragraphs);
+}
+
+/* The default text before the 2026-279A sample (always "The PSA Officials …", the date range in the
+   effect line). Kept only to recognise untouched drafts, which then take the current default. */
+function special_order_previous_default_body(array $participants, array $request): string
 {
     $where = $request['destination'] !== '' ? ' to ' . $request['destination'] : '';
     $event = $request['purpose'] !== '' ? ' to Conduct ' . $request['purpose'] : '';
@@ -428,6 +646,55 @@ function special_order_default_body(array $participants, array $request): string
     }
     $paragraphs[] = 'THIS SPECIAL ORDER IS TO TAKE EFFECT ON ' . special_order_dates_text($request['start'], $request['end']) . ' INCLUSIVE OF TRAVEL TIME AND IS TO REMAIN IN FORCE UNTIL SOONER REVOKED OR MODIFIED.';
     return implode("\n\n", $paragraphs);
+}
+
+/* Text compared the way it reads: tags, entities and spacing (the editor sends HTML) don't matter. */
+function special_order_same_text(string $a, string $b): bool
+{
+    $norm = function (string $v) { return preg_replace('/\s+/u', ' ', str_replace("\xC2\xA0", ' ', special_order_plain_text(preg_replace('/<(?:br|\/p|\/div)\b[^>]*>/i', ' ', $v)))); };
+    return $norm($a) === $norm($b);
+}
+
+/* True when the SO text is still one the system wrote (current, previous or legacy default, for any
+   mix of employment types and for one or several participants), so nobody edited it. Such text is
+   rewritten from the current participants, e.g. after HR adds people to an employee's request. */
+function special_order_body_is_auto(string $body, array $request): bool
+{
+    // The effect line may say EXCLUSIVE (the requester's travel time): compared as INCLUSIVE.
+    $body = str_replace('EXCLUSIVE OF TRAVEL TIME', 'INCLUSIVE OF TRAVEL TIME', $body);
+    foreach ([[''], ['Regular'], ['Co-Term'], ['Job Order'], ['Contract of Service Worker'], ['Regular', 'Job Order'], ['Regular', 'Contract of Service Worker'], ['Co-Term', 'Job Order']] as $types) {
+        $people = array_map(function ($t) { return ['type' => $t]; }, $types);
+        foreach ([$people, array_merge($people, [['type' => '']])] as $set) {
+            foreach (['special_order_default_body', 'special_order_previous_default_body', 'special_order_legacy_default_body'] as $template) {
+                if (special_order_same_text($body, $template($set, $request))) return true;
+            }
+        }
+    }
+    return false;
+}
+
+/* Text as one line: tags, entities, non-breaking and repeated spaces don't matter. */
+function special_order_flat_text(string $v): string
+{
+    return preg_replace('/\s+/u', ' ', str_replace("\xC2\xA0", ' ', trim(special_order_plain_text(preg_replace('/<(?:br|\/p|\/div)\b[^>]*>/i', ' ', $v)))));
+}
+
+/* The RTA's request sentence around the names: ["Respectfully requesting … of ", " to CDO … 2026."]. The
+   editor (so-editor.js) rewrites the names between them as people are added or removed. */
+function special_order_memo_parts(array $order): array
+{
+    return explode("\x01", special_order_flat_text(special_order_memo_body($order, [['firstName' => '', 'lastName' => "\x01"]])), 2) + ['', ''];
+}
+
+/* Same for the RTA's request paragraph: the sentence the system writes, whatever names it lists (so a
+   paragraph written for an earlier list of participants follows the current one). */
+function special_order_memo_is_auto(string $memo, array $order, array $participants): bool
+{
+    // Any names, as the list changes: "Respectfully requesting … of <names> to <place> to Conduct <activity> from <dates>."
+    [$before, $after] = special_order_memo_parts($order);
+    $text = special_order_flat_text($memo);
+    return strncmp($text, $before, strlen($before)) === 0 && strlen($text) > strlen($before) + strlen($after)
+        && substr($text, -strlen($after)) === $after;
 }
 
 /* Exact prior auto-generated copy only. This lets an unsigned old draft adopt the new template
@@ -452,7 +719,6 @@ function special_order_legacy_default_body(array $participants, array $request):
    "Chief Statistical Specialist" of the Provincial Statistical Office. Nobody types it on an SO.
    $saved: the remembered defaults, whose spelling of the name (e.g. with a middle initial) is
    kept while it is still the same person. */
-const SO_SIGNATORY_DESIGNATION = 'Provincial Statistical Office - Misamis Oriental';
 function special_order_locked_signatory(array $saved = []): array
 {
     $name = 'MARIA LIZA M. BIGORNIA';
@@ -466,7 +732,8 @@ function special_order_locked_signatory(array $saved = []): array
     return [
         'signatoryName' => mb_strtoupper($name, 'UTF-8'),
         'signatoryTitle' => defined('OFFICE_HEAD_POSITION') ? OFFICE_HEAD_POSITION : 'Chief Statistical Specialist',
-        'signatoryDesignation' => SO_SIGNATORY_DESIGNATION,
+        // "Provincial Statistical Office - Misamis Oriental", from this system's office.
+        'signatoryDesignation' => system_office_area() !== '' ? 'Provincial Statistical Office - ' . system_office_area() : 'Regional Statistical Services Office 10',
     ];
 }
 
@@ -488,6 +755,7 @@ function special_order_defaults(): array
     // First-time values follow the marked Misamis Oriental PSO sample.
     $saved['footer'] = special_order_fixed_footer();
     $saved = array_merge($saved, special_order_locked_signatory($saved));
+    $saved['office'] = system_office_letterhead(); // Settings → "This system's office", not typed on the SO
     return array_merge([
         'office' => 'Misamis Oriental', 'to' => '', 'forLine' => '',
         'signatoryName' => 'MARIA LIZA M. BIGORNIA', 'signatoryTitle' => 'Chief Statistical Specialist', 'signatoryDesignation' => 'Provincial Statistical Office - Misamis Oriental',
@@ -513,9 +781,9 @@ function special_order_meta(?string $json): array
     return array_merge([
         'refNo' => '', 'to' => '', 'toManual' => false, 'subject' => '', 'issueDate' => '', 'memoBody' => '', 'forLine' => '',
         'signatoryDesignation' => '', 'initials' => '', 'footer' => '', 'routing' => '',
-        'vehicle' => 'none', 'plate' => '', 'driver' => '', 'transport' => '',
+        'vehicle' => 'none', 'plate' => '', 'driver' => '', 'transport' => '', 'personalPlate' => '', 'personalDriver' => '',
         'allowances' => true, 'meals' => true, 'incidental' => true, 'lodging' => false,
-        'expenses' => false, 'terminal' => false, 'fuel' => false, 'others' => '',
+        'expenses' => false, 'otherExpenses' => false, 'terminal' => false, 'fuel' => false, 'others' => '',
         'preparedName' => '', 'preparedTitle' => '',
         'accommodation' => 'LIVE-OUT', 'travelTime' => 'INCLUSIVE',
     ], $meta);
@@ -569,14 +837,14 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
     if ($row['status'] === 'rejected') fail('This request was declined, so no Special Order can be generated.');
     if ($row['signed_at']) fail('This Special Order is already signed. Upload a new signed copy instead of editing it.');
     $number = special_order_rich_input($in, 'soNumber', 40, false, 'SO number'); // left blank: the next number (or, once generated, the current one)
-    $office = special_order_rich_input($in, 'soOffice', 160, false, 'Region / office line');
+    $office = special_order_defaults()['office']; // the letterhead follows the system's office, not typed
     $body = special_order_rich_input($in, 'soBody', 4000, true, 'Order text');
     $locked = special_order_defaults(); // the signatory block is locked to the CSS, not typed
     $signatory = $locked['signatoryName'];
     $signatoryTitle = $locked['signatoryTitle'];
     $meta = [
         'refNo' => special_order_rich_input($in, 'refNo', 60, false, 'Reference No.'),
-        'to' => special_order_rich_input($in, 'to', 500, true, 'TO'), 'toManual' => !empty($in['toManual']),
+        'to' => '', 'toManual' => false, // TO follows the participants (special_order_document)
         'subject' => special_order_rich_input($in, 'subject', 255, true, 'Subject'),
         'issueDate' => special_order_rich_input($in, 'issueDate', 80, true, 'Date'),
         'memoBody' => special_order_rich_input($in, 'memoBody', 2000, true, 'Travel authority request'),
@@ -588,8 +856,10 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
         'plate' => special_order_rich_input($in, 'plate', 40, false, 'Plate number'),
         'driver' => special_order_rich_input($in, 'driver', 120, false, 'Driver'),
         'transport' => special_order_rich_input($in, 'transport', 120, false, 'Mode of transportation'),
+        'personalPlate' => special_order_rich_input($in, 'personalPlate', 40, false, 'Plate number (personal vehicle)'),
+        'personalDriver' => special_order_rich_input($in, 'personalDriver', 120, false, 'Driver (personal vehicle)'),
         'allowances' => !empty($in['allowances']), 'meals' => !empty($in['meals']), 'incidental' => !empty($in['incidental']), 'lodging' => !empty($in['lodging']),
-        'expenses' => !empty($in['expenses']), 'terminal' => !empty($in['terminal']), 'fuel' => !empty($in['fuel']),
+        'expenses' => !empty($in['expenses']), 'otherExpenses' => !empty($in['otherExpenses']), 'terminal' => !empty($in['terminal']), 'fuel' => !empty($in['fuel']),
         'othersOn' => !empty($in['othersOn']),
         'others' => special_order_rich_input($in, 'others', 120, false, 'Other expenses'),
         'preparedName' => special_order_rich_input($in, 'preparedName', 120, false, 'Prepared by'),
@@ -599,7 +869,8 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
     // Participants: the requester always, plus everyone ticked. Each has their own accommodation and travel time.
     $chosen = array_values(array_unique(array_map('intval', array_filter((array) ($in['p'] ?? []), 'is_numeric'))));
     if (!in_array((int) $row['emp_id'], $chosen, true)) array_unshift($chosen, (int) $row['emp_id']);
-    if (count($chosen) > 300) fail('A Special Order can list up to 300 participants.');
+    $meta['guests'] = special_order_guest_inputs($in);
+    if (count($chosen) + count($meta['guests']) > 300) fail('A Special Order can list up to 300 participants.');
     $accommodation = (array) ($in['acc'] ?? []);
     $travelTime = (array) ($in['tt'] ?? []);
     $columns = function (int $empId) use ($accommodation, $travelTime): array {
@@ -608,10 +879,27 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
             one_of((string) ($travelTime[$empId] ?? 'INCLUSIVE'), ['INCLUSIVE', 'EXCLUSIVE'], 'Travel time'),
         ];
     };
+    $names = [];
+    // Already on this SO or proposed by the requester: kept whatever their type (special_order_check_type).
+    $listed = array_map('intval', q('SELECT emp_id FROM employee_requests WHERE id = ? OR so_group_id = ?', [$row['id'], $row['id']])->fetchAll(PDO::FETCH_COLUMN));
+    $listed = array_merge($listed, array_map('intval', (array) (special_order_meta((string) q('SELECT so_meta FROM employee_requests WHERE id = ?', [$row['id']])->fetchColumn())['proposedParticipants'] ?? [])));
     foreach ($chosen as $empId) {
         $employee = employee_exists($empId);
         if ($employee['status'] !== 'Active') fail(employee_display_name($employee) . ' is no longer active and cannot be a participant.');
+        if (!in_array((int) $empId, $listed, true)) special_order_check_type($employee);
+        $names[(string) $empId] = employee_display_name($employee);
     }
+    foreach ($meta['guests'] as $g) $names[$g['key']] = $g['name'];
+    // The travel dates can be set here too (e.g. the SO is made after the trip, when the employee forgot to
+    // request it in time): past dates are allowed. Every participant's row takes them (below).
+    $oldDetails = ['purpose' => $row['purpose'], 'destination' => (string) $row['destination'], 'start' => $row['start_date'], 'end' => $row['end_date'] ?: null];
+    if (array_key_exists('start', $in)) {
+        $row['start_date'] = date_in($in, 'start', true, 'Start date');
+        $row['end_date'] = date_in($in, 'end', false, 'End date');
+        if ($row['end_date'] !== null && $row['end_date'] < $row['start_date']) fail('End date must be on or after the start date.', 422, 'end');
+        if ($row['end_date'] === $row['start_date']) $row['end_date'] = null;
+    }
+    $meta['days'] = special_order_day_groups($in, $names, (string) $row['start_date'], $row['end_date'] ? (string) $row['end_date'] : null);
     // The SO number. Only generated SOs hold one (requests don't), so only those are compared.
     $used = special_order_used_numbers((int) $row['id']);
     $numberText = special_order_plain_text($number);
@@ -627,7 +915,7 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
     }
     $meta['refNo'] = special_order_matching_reference($meta['refNo'], $numberText);
     if ($meta['vehicle'] !== 'official') $meta['plate'] = $meta['driver'] = ''; // "Without official vehicle": nothing to print there
-    else $meta['transport'] = ''; // and "With official vehicle": no other transport
+    else $meta['transport'] = $meta['personalPlate'] = $meta['personalDriver'] = ''; // and "With official vehicle": no other transport
     special_order_check_rta($meta);
 
     if (!empty($in['resetSoLogo'])) {
@@ -650,6 +938,8 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
          decision_role=IF(status='pending', 'hr_admin', decision_role), decided_by_user_id=IF(status='pending', ?, decided_by_user_id),
          decided_at=IF(status='pending', NOW(), decided_at), status='approved' WHERE id=?",
         [$number, $office, $body, $signatory, $signatoryTitle, json_encode($meta), $acc, $tt, $user['id'], $user['id'], $leadId]);
+    q('UPDATE employee_requests SET start_date=?, end_date=? WHERE id=? OR so_group_id=?', [$row['start_date'], $row['end_date'], $leadId, $leadId]);
+    special_order_follow_details($leadId, $oldDetails, ['start' => $row['start_date'], 'end' => $row['end_date']] + $oldDetails);
     $members = [];
     foreach (q('SELECT id, emp_id, so_added_by_hr FROM employee_requests WHERE so_group_id = ?', [$leadId])->fetchAll() as $m) $members[(int) $m['emp_id']] = $m;
     // Taken off the list: rows HR added are removed; an employee's own request goes back to "To generate".
@@ -708,6 +998,30 @@ function employee_display_name(array $employee): string
     return $employee['first_name'] . ' ' . $employee['last_name'];
 }
 
+/* Who can request a Special Order or travel on one: Regular, Co-Term and Contract of Service Worker
+   employees. Job Order workers are left out for now, until the office settles how a running contract is
+   checked. People already on an SO stay on it; the rule applies to whoever is added or requests. */
+const SO_EMPLOYEE_TYPES = ['Regular', 'Co-Term', 'Contract of Service Worker'];
+
+function special_order_type_allowed(array $employee): bool
+{
+    // A database row (emp_type) or an employee from the state (type).
+    return in_array((string) ($employee['emp_type'] ?? $employee['type'] ?? ''), SO_EMPLOYEE_TYPES, true);
+}
+
+function special_order_types_text(): string
+{
+    return 'Regular, Co-Term and Contract of Service Worker';
+}
+
+/* Fails when a database employee row may not travel on a Special Order. */
+function special_order_check_type(array $employee): void
+{
+    if (special_order_type_allowed($employee)) return;
+    fail(employee_display_name($employee) . ' is ' . ($employee['emp_type'] === 'Job Order' ? 'a Job Order worker' : ($employee['emp_type'] ?: 'not a regular employee'))
+        . '. Only ' . special_order_types_text() . ' employees can travel on a Special Order.', 422, 'p');
+}
+
 /* HR or the employee corrects a request's activity, venue, dates or notes before the SO is signed (the
    "Edit request" button, as on COE requests). Participants added to the SO share these details, so
    their rows are updated too. From the request form (persons=1), the employee can also change who is
@@ -723,17 +1037,54 @@ function act_special_order_update(array $in): array
     if ($end !== null && $end < $start) fail('End date must be on or after the start date.', 422, 'end');
     if ($end === $start) $end = null;
     $meta = null;
+    if (!empty($in['persons']) && $row['generated_at']) {
+        // The SO is prepared but not signed yet: the requester can still add people who decided to
+        // come along. They join like people HR adds (LIVE-OUT, INCLUSIVE; HR can change or remove them
+        // in Edit SO). Nobody is taken off here, since HR prepared the list. Untouched SO text, TO line
+        // and RTA request paragraph follow the new list (special_order_document).
+        $members = array_map('intval', q('SELECT emp_id FROM employee_requests WHERE id = ? OR so_group_id = ?', [$row['id'], $row['id']])->fetchAll(PDO::FETCH_COLUMN));
+        $added = [];
+        foreach ((array) ($in['p'] ?? []) as $id) if (is_numeric($id) && (int) $id > 0 && !in_array((int) $id, $members, true)) $added[] = (int) $id;
+        $added = array_values(array_unique($added));
+        if (count($members) + count($added) > 300) fail('A Special Order can list up to 300 participants.');
+        foreach ($added as $empId) {
+            $person = employee_exists($empId);
+            if ($person['status'] !== 'Active') fail(employee_display_name($person) . ' is no longer active and cannot travel on this Special Order.', 422, 'p');
+            special_order_check_type($person);
+        }
+        db()->beginTransaction();
+        foreach ($added as $empId) {
+            // Their own request for the same activity joins this SO; otherwise a row is added for them.
+            $own = q("SELECT id FROM employee_requests WHERE emp_id = ? AND request_type = 'special_order' AND so_group_id IS NULL
+                      AND generated_at IS NULL AND status <> 'rejected' AND id <> ? AND start_date = ? ORDER BY id LIMIT 1",
+                [$empId, $row['id'], $row['start_date']])->fetchColumn();
+            if ($own) {
+                q("UPDATE employee_requests SET so_group_id=?, so_accommodation='LIVE-OUT', so_travel_time='INCLUSIVE', status='approved',
+                     decision_role=COALESCE(decision_role, 'hr_admin'), decided_at=COALESCE(decided_at, NOW()) WHERE id=?", [$row['id'], $own]);
+            } else {
+                q("INSERT INTO employee_requests (emp_id, request_type, purpose, destination, start_date, end_date, details, status,
+                     decision_role, decided_at, so_group_id, so_accommodation, so_travel_time, so_added_by_hr)
+                   VALUES (?, 'special_order', ?, ?, ?, ?, ?, 'approved', 'hr_admin', NOW(), ?, 'LIVE-OUT', 'INCLUSIVE', 1)",
+                    [$empId, $row['purpose'], $row['destination'], $row['start_date'], $row['end_date'], $row['details'], $row['id']]);
+            }
+        }
+        q('UPDATE employee_requests SET purpose=?, destination=?, start_date=?, end_date=?, details=? WHERE id=? OR so_group_id=?',
+            [$purpose, $destination, $start, $end, str_in($in, 'details', 1000, false, 'Notes'), $row['id'], $row['id']]);
+        db()->commit();
+        return ['id' => (int) $row['id'], 'added' => count($added)];
+    }
     if (!empty($in['persons'])) {
-        if ($row['generated_at']) fail('HR has already prepared this Special Order, so who is on it can no longer be changed here. Ask HR to change it.', 409);
         $proposed = [(int) $row['emp_id']];
         foreach ((array) ($in['p'] ?? []) as $id) if (is_numeric($id) && (int) $id > 0) $proposed[] = (int) $id;
         $proposed = array_values(array_unique($proposed));
         if (count($proposed) > 300) fail('A Special Order can list up to 300 participants.');
         $meta = special_order_meta((string) q('SELECT so_meta FROM employee_requests WHERE id = ?', [$row['id']])->fetchColumn());
+        $wasProposed = array_map('intval', (array) ($meta['proposedParticipants'] ?? []));
         $meta['proposedParticipants'] = [];
         foreach ($proposed as $empId) {
             $person = employee_exists($empId);
             if ($person['status'] !== 'Active') fail(employee_display_name($person) . ' is no longer active and cannot travel on this Special Order.', 422, 'p');
+            if (!in_array($empId, $wasProposed, true)) special_order_check_type($person);
             $meta['proposedParticipants'][] = $empId;
             $meta['proposedAccommodation'][$empId] = $meta['proposedAccommodation'][$empId] ?? 'LIVE-OUT';
             $meta['proposedTravelTime'][$empId] = $meta['proposedTravelTime'][$empId] ?? 'INCLUSIVE';
@@ -743,7 +1094,36 @@ function act_special_order_update(array $in): array
     q('UPDATE employee_requests SET purpose=?, destination=?, start_date=?, end_date=?, details=? WHERE id=? OR so_group_id=?',
         [$purpose, $destination, $start, $end, str_in($in, 'details', 1000, false, 'Notes'), $row['id'], $row['id']]);
     if ($meta !== null) q('UPDATE employee_requests SET so_meta=? WHERE id=?', [json_encode($meta, JSON_UNESCAPED_UNICODE), $row['id']]);
+    special_order_follow_details((int) $row['id'],
+        ['purpose' => $row['purpose'], 'destination' => (string) $row['destination'], 'start' => $row['start_date'], 'end' => $row['end_date'] ?: null],
+        ['purpose' => $purpose, 'destination' => $destination, 'start' => $start, 'end' => $end]);
     return ['id' => (int) $row['id']];
+}
+
+/* After the activity, venue or dates change (e.g. an SO made after the trip, when the employee forgot to
+   request it in time): the SO text and the RTA request paragraph the system wrote follow the new details;
+   text someone rewrote is kept. Day groups that no longer fit the dates are dropped (everyone travels on
+   every day again, until the groups are set anew in Edit SO). */
+function special_order_follow_details(int $leadId, array $old, array $new): void
+{
+    $keys = ['purpose', 'destination', 'start', 'end'];
+    if (array_intersect_key($old, array_flip($keys)) == array_intersect_key($new, array_flip($keys))) return;
+    $r = q('SELECT r.so_body, r.so_meta, r.signed_at, e.first_name, e.last_name FROM employee_requests r JOIN employees e ON e.id = r.emp_id WHERE r.id = ?', [$leadId])->fetch();
+    if (!$r || $r['signed_at']) return;
+    $body = (string) $r['so_body'];
+    if ($body !== '' && special_order_body_is_auto($body, $old)) {
+        $travelTime = strpos(special_order_flat_text($body), 'EXCLUSIVE OF TRAVEL TIME') !== false ? 'EXCLUSIVE' : 'INCLUSIVE';
+        $body = special_order_default_body([['type' => 'Regular']], $new, $travelTime); // shown for the actual participants (special_order_document)
+    }
+    $meta = special_order_meta((string) $r['so_meta']);
+    if (($meta['memoBody'] ?? '') !== '' && special_order_memo_is_auto((string) $meta['memoBody'], $old, [])) {
+        $meta['memoBody'] = special_order_memo_body($new, [['firstName' => $r['first_name'], 'lastName' => $r['last_name']]]);
+    }
+    $last = $new['end'] ?: $new['start'];
+    foreach ((array) ($meta['days'] ?? []) as $g) {
+        if (($g['start'] ?? '') < $new['start'] || ($g['end'] ?? $g['start'] ?? '') > $last) { $meta['days'] = []; break; }
+    }
+    q('UPDATE employee_requests SET so_body = ?, so_meta = ? WHERE id = ?', [$body, json_encode($meta, JSON_UNESCAPED_UNICODE), $leadId]);
 }
 
 /* Step 3 and 4: the signed copy is stored on the SO, emailed to every participant and put on the calendar. */
@@ -795,7 +1175,7 @@ function special_order_add_to_calendar(int $leadId): int
     $last = new DateTimeImmutable($r['end_date'] ?: $r['start_date']);
     $n = 0;
     while ($day <= $last && $n < 31) {
-        q('INSERT INTO events (event_date, start_time, end_time, title, detail, for_employees) VALUES (?,?,?,?,?,0)',
+        q("INSERT INTO events (event_date, start_time, end_time, title, detail, for_employees, source) VALUES (?,?,?,?,?,0,'special_order')",
             [$day->format('Y-m-d'), $settings['workStart'] ?: '08:00', $settings['workEnd'] ?: '17:00', $title, $detail]);
         $day = $day->modify('+1 day');
         $n++;

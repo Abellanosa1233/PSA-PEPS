@@ -75,6 +75,7 @@ function settings_view(array $state): void
                                 <?php
                                 field('company', 'Company name', $settings['company']);
                                 field('workspace', 'Workspace name', $settings['workspace']);
+                                choice('systemOffice', 'This system’s office', PSA_BRANCHES, $settings['systemOffice'] ?? DEFAULT_SYSTEM_OFFICE);
                                 ?>
                             </div>
                         </fieldset>

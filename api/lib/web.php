@@ -634,10 +634,10 @@ function export_page(string $page, array $state): void
     switch ($page) {
         case 'system-log':
             if (!can_view_system_log($state['user'] ?? current_user() ?? [])) return;
-            $rows = [['Date', 'Time', 'Who', 'Role', 'Area', 'Result', 'What happened', 'IP address']];
+            $rows = [['Date', 'Time', 'Who', 'Role', 'Area', 'Result', 'What happened']];
             foreach (system_log_rows(system_log_filters(), 20000) as $r) {
                 $at = new DateTimeImmutable($r['created_at']);
-                $rows[] = [$at->format('Y-m-d'), $at->format('H:i:s'), $r['actor_name'], $r['actor_role'], $r['category'], $r['outcome'], $r['summary'], (string) $r['ip']];
+                $rows[] = [$at->format('Y-m-d'), $at->format('H:i:s'), $r['actor_name'], $r['actor_role'], $r['category'], $r['outcome'], $r['summary']];
             }
             break;
         case 'employees':

@@ -3,22 +3,30 @@
    (date of file, the persons travelling, purpose, date and place of travel, requested by and the
    approving officer). The secretary drafts the full SO/RTA from it (special-order-edit); a printable
    copy of the request is at special-order-print?id=…&form=request. Any number of persons can travel on one SO.
-   ?id=… opens the employee's own submitted request to edit it (specialorder.update), until the secretary prepares the SO. */
+   ?id=… opens the employee's own submitted request to edit it (specialorder.update). Before the secretary prepares the SO
+   everything can change; after, until the CSS signs it, the details can be corrected and more people added. */
 $me = (int) $user['employeeId'];
 $self = null;
 foreach ($state['employees'] as $e) if ($e['id'] === $me) $self = $e;
 $draft = $_SESSION['so_draft'] ?? [];
+if (!(int) ($_GET['id'] ?? 0) && $self && !special_order_type_allowed($self)): ?>
+    <div class="page-head"><div><h1>Request Special Order</h1></div></div>
+    <p class="card web-message">Only <?= h(special_order_types_text()) ?> employees can request a Special Order. Contact your HR administrator if you need to travel on one.
+        <a href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a></p>
+    <?php return;
+endif;
 $editId = (int) ($_GET['id'] ?? 0);
 $editing = null;
 if ($editId) {
     foreach ($state['employeeRequests'] as $r) {
         if ($r['id'] === $editId && $r['type'] === 'special_order' && $r['empId'] === $me && $r['groupId'] === null) $editing = $r;
     }
-    if (!$editing || special_order_stage($editing) !== 'requested'): ?>
+    $editStage = $editing ? special_order_stage($editing) : '';
+    if (!$editing || !in_array($editStage, ['requested', 'for_signature'], true)): ?>
         <div class="page-head"><div><h1>Edit Special Order request</h1></div></div>
         <p class="card web-message"><?= !$editing ? 'This request was not found.'
-            : (special_order_stage($editing) === 'declined' ? 'This request was declined, so it can no longer be edited.'
-            : 'HR has already prepared the Special Order from this request. Open it in Special Orders to correct the details or edit the SO until it’s signed.') ?>
+            : ($editStage === 'declined' ? 'This request was declined, so it can no longer be edited.'
+            : 'This Special Order is already signed, so it can no longer be edited. Contact your HR administrator for changes.') ?>
             <a href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a></p>
         <?php return;
     endif;
@@ -26,13 +34,26 @@ if ($editId) {
         // What was submitted, unless a failed save left what the employee typed.
         $draft = ['purpose' => $editing['purpose'], 'destination' => (string) $editing['destination'], 'start' => $editing['start'],
             'end' => (string) ($editing['end'] ?? ''), 'details' => (string) $editing['details'],
-            'p' => array_map('strval', (array) ($editing['soMeta']['proposedParticipants'] ?? []))];
+            'p' => $editStage === 'requested' ? array_map('strval', (array) ($editing['soMeta']['proposedParticipants'] ?? [])) : []];
     }
 }
+// On a prepared SO the people already on it are fixed (HR changes them in Edit SO); more can be added.
+// Read from the database: an employee's own state only holds their team (scope_state_to_employee),
+// but anyone in the office can travel with them. Only names and positions are used here.
+$onSo = [];
+if ($editing && $editStage === 'for_signature') {
+    $onSo = array_map('intval', q("SELECT emp_id FROM employee_requests WHERE so_group_id = ? AND request_type = 'special_order' AND emp_id <> ?", [$editing['id'], $me])->fetchAll(PDO::FETCH_COLUMN));
+}
 $defaults = special_order_defaults();
-$others = array_values(array_filter($state['employees'], function ($e) use ($me) { return $e['id'] !== $me && $e['status'] === 'Active'; }));
-usort($others, function ($a, $b) { return strcasecmp($a['lastName'] . $a['firstName'], $b['lastName'] . $b['firstName']); });
+$byId = [];
+foreach (q("SELECT id, first_name, last_name, title, status, emp_type FROM employees ORDER BY last_name, first_name")->fetchAll() as $row) {
+    $byId[(int) $row['id']] = ['id' => (int) $row['id'], 'firstName' => $row['first_name'], 'lastName' => $row['last_name'], 'title' => (string) $row['title'], 'status' => $row['status'], 'type' => $row['emp_type']];
+}
 $picked = array_values(array_filter(array_map('intval', (array) ($draft['p'] ?? [])), function ($id) use ($me) { return $id > 0 && $id !== $me; }));
+// Who can travel with them: active Regular, Co-Term and COSW employees (special_order_type_allowed), and anyone already proposed.
+$others = array_values(array_filter($byId, function ($e) use ($me, $onSo, $picked) {
+    return $e['id'] !== $me && $e['status'] === 'Active' && !in_array($e['id'], $onSo, true) && (special_order_type_allowed($e) || in_array($e['id'], $picked, true));
+}));
 $selfName = $self ? employee_name($self) : (string) $user['name'];
 $value = function (string $key, string $fallback = '') use ($draft): string { return (string) ($draft[$key] ?? $fallback); };
 ?>
@@ -41,7 +62,9 @@ $value = function (string $key, string $fallback = '') use ($draft): string { re
         <div>
             <h1><?= $editing ? 'Edit Special Order request' : 'Request Special Order' ?></h1>
             <p><?= $editing
-                ? 'Change anything on your request and save it. It stays the same request: there is no need to submit a new one. You can edit it until the secretary prepares the SO.'
+                ? ($editStage === 'for_signature'
+                    ? 'HR has prepared the SO from this request. Until the CSS signs it you can still correct the details and add people who will travel with you; they are added to the SO. To take someone off, ask HR.'
+                    : 'Change anything on your request and save it. It stays the same request: there is no need to submit a new one. You can edit it until the secretary prepares the SO.')
                 : 'Fill in the Request for Special Order for Authority to Travel. The secretary prepares the SO/RTA from it for the CSS’s signature; the signed copy is emailed to everyone on it.' ?></p>
         </div>
         <div class="actions"><a class="btn" href="<?= h(page_url('special-orders', ['clear' => 1])) ?>">Cancel</a></div>
@@ -70,6 +93,9 @@ $value = function (string $key, string $fallback = '') use ($draft): string { re
                 <span class="so-paper-label">Name/s of person/s</span>
                 <div class="so-paper-value so-paper-names">
                     <span class="so-paper-name-self"><?= h(mb_strtoupper($selfName, 'UTF-8')) ?> <small>(you)</small></span>
+                    <?php foreach ($onSo as $id): if (!isset($byId[$id])) continue; ?>
+                        <span class="so-paper-name-self"><?= h(mb_strtoupper(employee_name($byId[$id]), 'UTF-8')) ?> <small>(on the SO)</small></span>
+                    <?php endforeach; ?>
                     <?php foreach (array_merge($picked, $picked ? [] : [0]) as $chosenId): ?>
                         <select class="input" name="p[]" aria-label="Another person travelling (optional)" data-so-person>
                             <option value="">Add another person (optional)</option>
@@ -79,7 +105,7 @@ $value = function (string $key, string $fallback = '') use ($draft): string { re
                         </select>
                     <?php endforeach; ?>
                     <button class="btn sm so-paper-add" type="button" data-so-add-person><?= icon('plus', 14) ?> Add another person</button>
-                    <small class="hint" data-so-people-hint>Up to <?= SO_NAMED_PEOPLE ?> names are written on the request. With <?= SO_NAMED_PEOPLE + 1 ?> or more persons, the printed request and the SO read “All concerned PSA Misamis Oriental officials and personnel” instead; HR still sees everyone you listed.</small>
+                    <small class="hint" data-so-people-hint>Up to <?= SO_NAMED_PEOPLE ?> names are written on the request. With <?= SO_NAMED_PEOPLE + 1 ?> or more persons, the printed request and the SO read “<?= h(mb_convert_case(special_order_all_concerned(), MB_CASE_LOWER, "UTF-8")) ?>” instead; HR still sees everyone you listed.</small>
                 </div>
             </div>
             <label class="so-paper-row">
