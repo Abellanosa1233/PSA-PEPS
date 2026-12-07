@@ -228,9 +228,11 @@ function special_order_document(array $state, array $order, array $suggested = [
         'issued' => $generated ? new DateTimeImmutable($order['generatedAt']) : new DateTimeImmutable(),
         'body' => !$order['soBody'] || ($generated && empty($order['signedAt']) && $order['soBody'] === special_order_legacy_default_body($employees ?: [['type' => '']], $order))
             ? special_order_default_body($employees ?: [['type' => '']], $order) : $order['soBody'],
-        'signatoryName' => $order['signatoryName'] ?: $defaults['signatoryName'],
-        'signatoryTitle' => !$order['signatoryTitle'] || $order['signatoryTitle'] === 'Senior Statistical Specialist' ? $defaults['signatoryTitle'] : $order['signatoryTitle'],
+        // Locked to the CSS; a signed SO keeps the signatory it was signed with.
+        'signatoryName' => empty($order['signedAt']) || !$order['signatoryName'] ? $defaults['signatoryName'] : $order['signatoryName'],
+        'signatoryTitle' => empty($order['signedAt']) || !$order['signatoryTitle'] ? $defaults['signatoryTitle'] : $order['signatoryTitle'],
         'meta' => array_merge($m, [
+            'signatoryDesignation' => empty($order['signedAt']) || ($m['signatoryDesignation'] ?? '') === '' ? $defaults['signatoryDesignation'] : $m['signatoryDesignation'],
             'refNo' => $generated ? ($m['refNo'] ?: special_order_reference_number((string) $order['soNumber'])) : special_order_matching_reference((string) $m['refNo'], special_order_next_number()),
             'to' => !empty($m['toManual']) && $m['to'] !== '' ? $m['to'] : special_order_recipient_line($participants),
             'subject' => !$m['subject'] || $m['subject'] === 'Authority to Attend the ' . $order['purpose'] ? special_order_subject($order) : $m['subject'],
@@ -287,8 +289,9 @@ function special_order_request_draft(array $in, string $purpose, string $destina
         'destination' => $destination, 'purpose' => $purpose, 'start' => $start, 'end' => $end,
     ], [[ 'firstName' => $employee['first_name'], 'lastName' => $employee['last_name'] ]]);
     $office = special_order_rich_input($in, 'soOffice', 160, false, 'Region / office line') ?: $defaults['office'];
-    $signatoryName = special_order_rich_input($in, 'signatoryName', 120, false, 'Name of the signatory') ?: $defaults['signatoryName'];
-    $signatoryTitle = special_order_rich_input($in, 'signatoryTitle', 120, false, 'Position of the signatory') ?: $defaults['signatoryTitle'];
+    $signatoryName = $defaults['signatoryName']; // locked to the CSS (special_order_locked_signatory)
+    $signatoryTitle = $defaults['signatoryTitle'];
+    $meta['signatoryDesignation'] = $defaults['signatoryDesignation'];
     $body = special_order_rich_input($in, 'soBody', 4000, false, 'Order text');
     if ($body === '') $body = special_order_default_body([['type' => $employee['emp_type'] ?? '']], ['purpose' => $purpose, 'destination' => $destination, 'start' => $start, 'end' => $end]);
     return ['number' => $number, 'office' => $office, 'body' => $body, 'signatoryName' => $signatoryName, 'signatoryTitle' => $signatoryTitle, 'meta' => $meta];
@@ -443,6 +446,28 @@ function special_order_legacy_default_body(array $participants, array $request):
     return implode("\n\n", $paragraphs);
 }
 
+/* The SO signatory block is locked to the role: whoever holds the CSS position signs, as
+   "Chief Statistical Specialist" of the Provincial Statistical Office. Nobody types it on an SO.
+   $saved: the remembered defaults, whose spelling of the name (e.g. with a middle initial) is
+   kept while it is still the same person. */
+const SO_SIGNATORY_DESIGNATION = 'Provincial Statistical Office - Misamis Oriental';
+function special_order_locked_signatory(array $saved = []): array
+{
+    $name = 'MARIA LIZA M. BIGORNIA';
+    $head = function_exists('office_head_employee') ? office_head_employee() : null;
+    if ($head) {
+        $savedName = special_order_plain_text((string) ($saved['signatoryName'] ?? ''));
+        $last = trim((string) $head['last_name']);
+        $name = $savedName !== '' && $last !== '' && mb_stripos($savedName, $last, 0, 'UTF-8') !== false
+            ? $savedName : trim($head['first_name'] . ' ' . $last);
+    }
+    return [
+        'signatoryName' => mb_strtoupper($name, 'UTF-8'),
+        'signatoryTitle' => defined('OFFICE_HEAD_POSITION') ? OFFICE_HEAD_POSITION : 'Chief Statistical Specialist',
+        'signatoryDesignation' => SO_SIGNATORY_DESIGNATION,
+    ];
+}
+
 /* The fields that are the same on every SO of the office (letterhead line, signatory, the RTA's
    "prepared by", footer …). Remembered from the last SO so the secretary types them once. */
 function special_order_defaults(): array
@@ -460,6 +485,7 @@ function special_order_defaults(): array
     }
     // First-time values follow the marked Misamis Oriental PSO sample.
     $saved['footer'] = special_order_fixed_footer();
+    $saved = array_merge($saved, special_order_locked_signatory($saved));
     return array_merge([
         'office' => 'Misamis Oriental', 'to' => '', 'forLine' => '',
         'signatoryName' => 'MARIA LIZA M. BIGORNIA', 'signatoryTitle' => 'Chief Statistical Specialist', 'signatoryDesignation' => 'Provincial Statistical Office - Misamis Oriental',
@@ -543,8 +569,9 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
     $number = special_order_rich_input($in, 'soNumber', 40, false, 'SO number'); // left blank: the next number (or, once generated, the current one)
     $office = special_order_rich_input($in, 'soOffice', 160, false, 'Region / office line');
     $body = special_order_rich_input($in, 'soBody', 4000, true, 'Order text');
-    $signatory = special_order_rich_input($in, 'signatoryName', 120, true, 'Name of the signatory');
-    $signatoryTitle = special_order_rich_input($in, 'signatoryTitle', 120, true, 'Position of the signatory');
+    $locked = special_order_defaults(); // the signatory block is locked to the CSS, not typed
+    $signatory = $locked['signatoryName'];
+    $signatoryTitle = $locked['signatoryTitle'];
     $meta = [
         'refNo' => special_order_rich_input($in, 'refNo', 60, false, 'Reference No.'),
         'to' => special_order_rich_input($in, 'to', 500, true, 'TO'), 'toManual' => !empty($in['toManual']),
@@ -552,7 +579,7 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
         'issueDate' => special_order_rich_input($in, 'issueDate', 80, true, 'Date'),
         'memoBody' => special_order_rich_input($in, 'memoBody', 2000, true, 'Travel authority request'),
         'forLine' => special_order_rich_input($in, 'forLine', 80, false, 'Signing line'),
-        'signatoryDesignation' => special_order_rich_input($in, 'signatoryDesignation', 120, false, 'Designation'),
+        'signatoryDesignation' => $locked['signatoryDesignation'],
         'initials' => special_order_rich_input($in, 'initials', 40, false, 'Initials'),
         'footer' => special_order_fixed_footer(),
         'vehicle' => one_of((string) ($in['vehicle'] ?? 'none'), ['none', 'official'], 'Vehicle'),

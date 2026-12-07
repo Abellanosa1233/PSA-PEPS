@@ -178,9 +178,10 @@ function so_pages(array $doc, bool $edit = false, array $employees = [], bool $e
         <?php endif; ?>
         <?php if ($m['forLine'] !== ''): ?><p class="for-line so-upper"><?= $t('forLine', $m['forLine'], 'span', '', 'FOR THE REGIONAL DIRECTOR') ?></p><?php endif; ?>
         <div class="signatory">
-            <b class="so-upper"><?= $t('signatoryName', $doc['signatoryName'], 'span', '', 'NAME OF THE SIGNATORY') ?></b>
-            <span>(<?= $t('signatoryTitle', $doc['signatoryTitle'], 'span', '', 'Position') ?>)</span>
-            <?php if ($edit || $m['signatoryDesignation'] !== ''): ?><?= $t('signatoryDesignation', $m['signatoryDesignation'], 'span', '', 'Designation') ?><?php endif; ?>
+            <?php /* Locked to the CSS position (special_order_locked_signatory): shown, never typed. */ ?>
+            <b class="so-upper"><?= so_text(false, 'signatoryName', $doc['signatoryName']) ?></b>
+            <span>(<?= so_text(false, 'signatoryTitle', $doc['signatoryTitle']) ?>)</span>
+            <?php if ($m['signatoryDesignation'] !== ''): ?><?= so_text(false, 'signatoryDesignation', $m['signatoryDesignation']) ?><?php endif; ?>
         </div>
         <?php if ($edit || $m['initials'] !== ''): ?><p class="initials"><?= $t('initials', $m['initials'], 'span', '', 'Initials') ?></p><?php endif; ?>
         <?php so_footer($m['footer'], $edit); ?>
