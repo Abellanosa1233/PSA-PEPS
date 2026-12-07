@@ -198,7 +198,7 @@
             <div>
                 <div class="side-label">Workspace</div>
                 <a class="ws-switch" href="<?= h(page_url($isAdmin ? 'preferences' : 'my-profile')) ?>">
-                    <div><strong><?= h($settings['company'] ?? 'HRMS') ?></strong><span><?= h($isAdmin ? ($settings['workspace'] ?? 'Workspace') : 'Employee workspace') ?></span></div>
+                    <div><strong><?= h($settings['company'] ?? 'HRMS') ?></strong><?php if ($isAdmin): ?><span><?= h($settings['workspace'] ?? 'Workspace') ?></span><?php endif; ?></div>
                     <?= icon('chevDown', 14) ?>
                 </a>
                 <?php if (!empty($user['staffRole'])): // someone with a role: their own records, or the HR screens for their role ?>
@@ -213,9 +213,7 @@
             </div>
             <?php if (!$isAdmin) $navIcons = ['overview' => 'grid', 'my-time-off' => 'calendar', 'my-coe' => 'file', 'special-orders' => 'file', 'my-attendance' => 'clock', 'my-profile' => 'user']; ?>
             <?php $navIcons['work-calendar'] = 'calendar'; ?>
-            <?php if ($isAdmin && has_full_hr_access($user)) $navIcons['hr-requests'] = 'inbox'; ?>
-            <?php if ($isAdmin && can_view_system_log($user)) $navIcons['system-log'] = 'history'; ?>
-            <?php $navIcons['messages'] = 'mail'; $navIcons['messenger'] = 'chat'; $unreadMessages = message_unread_count((int) $user['id']); $unreadChats = chat_unread_total((int) $user['id']); // Mail and Chat, for everyone ?>
+            <?php $unreadMessages = message_unread_count((int) $user['id']); $unreadChats = chat_unread_total((int) $user['id']); ?>
             <div>
                 <div class="side-label"><?= $isAdmin ? 'Manage' : 'My workspace' ?></div>
                 <nav class="nav">
@@ -228,15 +226,7 @@
                 </nav>
             </div>
             <div class="side-spacer"></div>
-            <?php $sideLinks = $documentRole ? [] : ($isAdmin ? ['supervisor', 'self-service'] : ($user['hasTeam'] ? ['supervisor'] : [])); ?>
-            <?php if ($sideLinks): ?>
-            <div class="side-links">
-                <?php foreach ($sideLinks as $key): ?>
-                    <a class="side-link<?= $page === $key ? ' active' : '' ?>" href="<?= h(page_url($key)) ?>" title="<?= h($pages[$key]) ?>"><?= h($pages[$key]) ?><?php if (!$isAdmin && $key === $reviewPage && $pendingCount): ?><span class="count"><?= $pendingCount ?></span><?php endif; ?><?= icon('arrowUpRight', 13) ?></a>
-                <?php endforeach; ?>
-            </div>
-            <?php endif; ?>
-            <?php if (!$isAdmin): // employees: reach HR. HR already has Help & resources just below. ?>
+            <?php if (!$isAdmin): // Employees can reach HR from the sidebar. ?>
             <div class="help-card">
                 <strong>Need a hand?</strong>
                 <p>Your HR team is here to help.</p>
@@ -244,16 +234,6 @@
                 <a href="<?= h(page_url('contact-hr')) ?>"<?= $page === 'contact-hr' ? ' aria-current="page"' : '' ?>>Contact HR<?php if ($hrReplies): ?><span class="count" title="New replies from HR"><?= $hrReplies ?></span><?php endif; ?> <?= icon('arrowRight', 15) ?></a>
             </div>
             <?php endif; ?>
-            <nav class="nav" aria-label="Settings and help">
-                <?php if ($isAdmin): ?>
-                <a class="<?= $page === 'preferences' ? 'active' : '' ?>" href="<?= h(page_url('preferences')) ?>" aria-label="Settings" title="Settings"<?= $page === 'preferences' ? ' aria-current="page"' : '' ?>>
-                    <?= icon('settings') ?><span>Settings</span>
-                </a>
-                <?php endif; ?>
-                <a class="<?= $page === 'help' ? 'active' : '' ?>" href="<?= h(page_url('help')) ?>" aria-label="Help &amp; resources" title="Help &amp; resources"<?= $page === 'help' ? ' aria-current="page"' : '' ?>>
-                    <?= icon('help') ?><span>Help &amp; resources</span>
-                </a>
-            </nav>
         </aside>
         <div class="scrim" id="web-nav-scrim"></div>
         <div class="main">
@@ -262,6 +242,36 @@
                 <div class="crumbs"><span>Workspace</span><?= icon('chevRight', 13) ?><strong><?= h($page === 'request-leave' ? 'My time off / Request leave' : $pages[$page]) ?></strong></div>
                 <div class="top-actions">
                     <button class="btn desktop-full-screen" type="button" hidden>Full screen</button>
+                    <details class="popover-wrap web-tools-wrap">
+                        <summary class="icon-btn web-tools" aria-label="Mail, chat and administration tools" aria-haspopup="true">
+                            <?= icon('grid') ?>
+                            <?php $toolsCount = $unreadMessages + $unreadChats + ($isAdmin ? $hrWaiting : 0); ?>
+                            <?php if ($toolsCount): ?><span class="dot"></span><?php endif; ?>
+                        </summary>
+                        <div class="popover menu utility-menu">
+                            <div class="utility-menu-label">Communication</div>
+                            <a class="<?= $page === 'messages' || $page === 'message' ? 'active' : '' ?>" href="<?= h(page_url('messages')) ?>">
+                                <?= icon('mail') ?><span>Mail</span><?php if ($unreadMessages): ?><span class="count"><?= $unreadMessages ?></span><?php endif; ?>
+                            </a>
+                            <a class="<?= $page === 'messenger' ? 'active' : '' ?>" href="<?= h(page_url('messenger')) ?>">
+                                <?= icon('chat') ?><span>Chat</span><?php if ($unreadChats): ?><span class="count"><?= $unreadChats ?></span><?php endif; ?>
+                            </a>
+                            <?php if ($isAdmin && (has_full_hr_access($user) || can_view_system_log($user))): ?>
+                                <hr>
+                                <div class="utility-menu-label">Administration</div>
+                                <?php if ($isAdmin && has_full_hr_access($user)): ?>
+                                <a class="<?= $page === 'hr-requests' ? 'active' : '' ?>" href="<?= h(page_url('hr-requests')) ?>">
+                                    <?= icon('inbox') ?><span>HR requests</span><?php if ($hrWaiting): ?><span class="count"><?= $hrWaiting ?></span><?php endif; ?>
+                                </a>
+                                <?php endif; ?>
+                                <?php if (can_view_system_log($user)): ?>
+                                <a class="<?= $page === 'system-log' ? 'active' : '' ?>" href="<?= h(page_url('system-log')) ?>">
+                                    <?= icon('history') ?><span>System log</span>
+                                </a>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
+                    </details>
                     <form method="post" id="web-theme-form">
                         <?php hidden_inputs(['_action' => 'theme', '_token' => $_SESSION['web_csrf']]); ?>
                         <?php /* Two plain buttons; CSS shows the right one, including for "System" theme on a dark device. */ ?>

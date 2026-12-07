@@ -29,9 +29,9 @@ $pages = [
     'special-order-edit' => 'Generate SO/RTA', // HR types on the SO/RTA itself
     'special-order-request' => 'Request Special Order', // employee fills in the blanks on the SO
     'special-order-file' => 'Signed Special Order', // the stored signed copy (HR, or the employee it was issued to)
-    'reports' => 'Reports', 'supervisor' => 'Supervisor workspace',
+    'reports' => 'Reports', 'supervisor' => 'Team',
     'system-log' => 'System log', // who changed what (Office Head, HR Head)
-    'self-service' => 'Employee workspace', 'preferences' => 'Settings', 'help' => 'Help & resources',
+    'self-service' => 'Personal', 'preferences' => 'Settings', 'help' => 'Help & resources',
     'dtr' => 'Daily Time Record',
     'work-calendar' => 'Work calendar',
     // Employee-account pages
@@ -175,7 +175,7 @@ try {
     }
     if ($user && !is_admin($user)) {
         // Employee accounts only see their own pages (and their team, if they supervise anyone).
-        $pages['supervisor'] = 'Supervisor workspace';
+        $pages['supervisor'] = 'Team';
         if ($page === 'preferences') {
             if (!$isPost) {
                 header('Location: ' . page_url('my-profile'), true, 302);
