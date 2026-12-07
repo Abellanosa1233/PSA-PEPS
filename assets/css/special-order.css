@@ -48,7 +48,6 @@
 .so-sheet .box { flex: none; display: inline-block; width: 38.6pt; height: 14.9pt; border: .8pt solid #111; text-align: center; font-weight: 700; line-height: 13.3pt; }
 .so-sheet .checks.vehicle { margin-top: 9.2pt; }
 .so-sheet .vehicle-note { font-size: 8pt; line-height: 13.2pt; margin: -1.44pt 0 1.34pt 59pt; }
-@media print { .so-sheet .vehicle-note[hidden] { display: block; } } /* hidden only on screen (so-editor.js); the form keeps its lines on paper */
 .so-sheet .so-pick { margin-left: 6pt; max-width: 170pt; height: 13pt; padding: 0 2pt; border: 1px solid #b9c5d4; border-radius: 3px; background: #f3f7ff; color: #1b2a3d; font: 7.5pt Arial, sans-serif; vertical-align: middle; cursor: pointer; }
 .so-sheet.memo .para.second { margin: 12.62pt 0 0; }
 .so-sheet .checks.allowances { margin-top: 7.68pt; }
