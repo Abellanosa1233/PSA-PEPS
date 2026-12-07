@@ -1,5 +1,7 @@
 <?php
 $status = (string) ($_GET['status'] ?? 'pending');
+$section = (string) ($_GET['section'] ?? 'leave');
+$activeSection = in_array($section, ['leave', 'employee', 'team'], true) ? $section : 'leave';
 $type = (string) ($_GET['type'] ?? '');
 $search = trim((string) ($_GET['q'] ?? ''));
 $tabs = ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Declined', '' => 'All'];
@@ -22,34 +24,20 @@ $upcoming = array_slice(array_filter($approved, function ($l) use ($friday) { re
     <div><h1>Time off</h1><p>Review requests, check who is out and manage leave balances.</p></div>
     <?php leave_form($active, true); ?>
 </div>
-<?php
-$orderRequests = paginate($state['employeeRequests'], 'orderRequestPage', 10);
-$employeeRecords = array_column($state['employees'], null, 'id');
-card('Employee requests', 'employee-requests-card');
-web_table(['Employee', 'Request', 'Project name', 'Dates', 'Status'], array_map(function ($request) use ($employees, $employeeRecords) {
-    $employee = $employeeRecords[$request['empId']] ?? null;
-    return [
-        function () use ($employee, $employees, $request) {
-            if ($employee) employee_detail_trigger($employee);
-            else echo h($employees[$request['empId']] ?? 'Former employee');
-        },
-        employee_request_label($request['type']),
-        trim((string) $request['purpose']) !== '' ? $request['purpose'] : 'Not provided',
-        $request['start'] . ($request['end'] ? ' – ' . $request['end'] : ''),
-        function () use ($request) {
-            if ($request['type'] === 'coe') {
-                status_badge('submitted');
-                return;
-            }
-            status_badge($request['status']);
-            if ($request['decisionRole']) echo '<span class="sub">Reviewed by ' . h($request['decisionRole'] === 'hr_admin' ? 'HR administrator' : 'supervisor') . ($request['decidedBy'] ? ' · ' . h($request['decidedBy']) : '') . '</span>';
-        },
-    ];
-}, $orderRequests['rows']));
-pagination($orderRequests, 'time-off', [], 'requests', 'orderRequestPage');
-echo '</section>';
-?>
-<section class="card web-directory">
+<section class="card timeoff-workspace" data-timeoff-root>
+    <nav class="timeoff-section-tabs" role="tablist" aria-label="Time off sections">
+        <button class="timeoff-section-tab" id="timeoff-tab-leave" type="button" role="tab" aria-selected="<?= $activeSection === 'leave' ? 'true' : 'false' ?>" aria-controls="timeoff-panel-leave" tabindex="<?= $activeSection === 'leave' ? '0' : '-1' ?>" data-timeoff-tab>
+            Leave requests <span class="timeoff-tab-count"><?= count($state['leaves']) ?></span>
+        </button>
+        <button class="timeoff-section-tab" id="timeoff-tab-employee" type="button" role="tab" aria-selected="<?= $activeSection === 'employee' ? 'true' : 'false' ?>" aria-controls="timeoff-panel-employee" tabindex="<?= $activeSection === 'employee' ? '0' : '-1' ?>" data-timeoff-tab>
+            Employee requests <span class="timeoff-tab-count"><?= count($state['employeeRequests']) ?></span>
+        </button>
+        <button class="timeoff-section-tab" id="timeoff-tab-team" type="button" role="tab" aria-selected="<?= $activeSection === 'team' ? 'true' : 'false' ?>" aria-controls="timeoff-panel-team" tabindex="<?= $activeSection === 'team' ? '0' : '-1' ?>" data-timeoff-tab>
+            Team &amp; policy
+        </button>
+    </nav>
+    <div class="timeoff-tab-panels">
+        <section class="timeoff-tab-panel" id="timeoff-panel-leave" role="tabpanel" aria-labelledby="timeoff-tab-leave" tabindex="0" data-timeoff-panel<?= $activeSection !== 'leave' ? ' hidden' : '' ?>>
         <div class="card-head"><h3>Leave requests</h3></div>
         <div class="card-body timeoff-filter-toolbar">
             <div class="timeoff-status-tabs" role="navigation" aria-label="Leave request status">
@@ -77,12 +65,49 @@ echo '</section>';
         <?php else: ?>
             <div class="empty"><strong>No matching requests</strong><?php link_to('time-off', 'Clear filters', ['status' => ''], 'btn sm'); ?></div>
         <?php endif; ?>
-    </section>
-<div class="web-stack">
+        </section>
+        <section class="timeoff-tab-panel" id="timeoff-panel-employee" role="tabpanel" aria-labelledby="timeoff-tab-employee" tabindex="0" data-timeoff-panel<?= $activeSection !== 'employee' ? ' hidden' : '' ?>>
+            <?php
+            $orderRequests = paginate($state['employeeRequests'], 'orderRequestPage', 10);
+            $employeeRecords = array_column($state['employees'], null, 'id');
+            card('Employee requests', 'employee-requests-card');
+            web_table(['Employee', 'Request', 'Project name', 'Dates', 'Status'], array_map(function ($request) use ($employees, $employeeRecords) {
+                $employee = $employeeRecords[$request['empId']] ?? null;
+                return [
+                    function () use ($employee, $employees, $request) {
+                        if ($employee) employee_detail_trigger($employee);
+                        else echo h($employees[$request['empId']] ?? 'Former employee');
+                    },
+                    employee_request_label($request['type']),
+                    trim((string) $request['purpose']) !== '' ? $request['purpose'] : 'Not provided',
+                    $request['start'] . ($request['end'] ? ' – ' . $request['end'] : ''),
+                    function () use ($request) {
+                        if ($request['type'] === 'coe') {
+                            status_badge('submitted');
+                            return;
+                        }
+                        status_badge($request['status']);
+                        if ($request['decisionRole']) echo '<span class="sub">Reviewed by ' . h($request['decisionRole'] === 'hr_admin' ? 'HR administrator' : 'supervisor') . ($request['decidedBy'] ? ' · ' . h($request['decidedBy']) : '') . '</span>';
+                    },
+                ];
+            }, $orderRequests['rows']));
+            pagination($orderRequests, 'time-off', ['section' => 'employee'], 'requests', 'orderRequestPage');
+            echo '</section>';
+            ?>
+        </section>
+        <section class="timeoff-tab-panel" id="timeoff-panel-team" role="tabpanel" aria-labelledby="timeoff-tab-team" tabindex="0" data-timeoff-panel<?= $activeSection !== 'team' ? ' hidden' : '' ?>>
+<section class="timeoff-insights">
+    <div class="card-head">
+        <div><h3>Team availability</h3><p>Approved leave and annual allowances</p></div>
+    </div>
+    <div class="timeoff-insights-grid">
         <?php foreach (['Out this week' => $out, 'Coming up' => $upcoming] as $heading => $list): ?>
-            <section class="card<?= $heading === 'Out this week' ? ' timeoff-out-card' : '' ?>">
-                <div class="card-head"><h3><?= h($heading) ?></h3></div>
-                <div class="card-body web-people">
+            <section class="timeoff-insight-section">
+                <div class="timeoff-insight-heading">
+                    <h4><?= h($heading) ?></h4>
+                    <span class="timeoff-insight-count"><?= count($list) ?></span>
+                </div>
+                <div class="web-people timeoff-team-list">
                     <?php if (!$list): ?><p class="muted">No approved leave.</p><?php endif; ?>
                     <?php foreach ($list as $request): $name = $employees[$request['empId']] ?? 'Former employee'; ?>
                         <a class="who" href="<?= h(page_url('employees', ['id' => $request['empId']])) ?>">
@@ -93,13 +118,22 @@ echo '</section>';
                 </div>
             </section>
         <?php endforeach; ?>
-        <section class="card">
-            <div class="card-head"><div><h3>Leave policy</h3><p>Days per person per year</p></div><a class="link-btn" href="<?= h(page_url('preferences')) ?>">Edit</a></div>
-            <dl class="card-body dl leave-policy-list">
-                <?php foreach ($state['settings']['allowances'] as $label => $days): ?><dt><?= h($label) ?></dt><dd><span class="leave-policy-days"><?= h($days) ?> days</span></dd><?php endforeach; ?>
-            </dl>
+    </div>
+    <div class="timeoff-policy-summary">
+        <div class="timeoff-policy-heading">
+            <div><h4>Leave policy</h4><p>Days per person per year</p></div>
+            <a class="link-btn" href="<?= h(page_url('preferences')) ?>">Edit</a>
+        </div>
+        <dl class="timeoff-policy-inline-list">
+            <?php foreach ($state['settings']['allowances'] as $label => $days): ?>
+                <div><dt><?= h($label) ?></dt><dd><?= h($days) ?><span>days</span></dd></div>
+            <?php endforeach; ?>
+        </dl>
+    </div>
+</section>
         </section>
-</div>
+    </div>
+</section>
 <dialog class="modal wide timeoff-employee-dialog" id="timeoff-employee-dialog" aria-labelledby="timeoff-employee-name">
     <div class="modal-head">
         <div><h2 id="timeoff-employee-name">Employee details</h2><p id="timeoff-employee-subtitle">Employee information</p></div>
@@ -122,4 +156,5 @@ echo '</section>';
     </div>
 </dialog>
 <script src="<?= h(versioned_asset('assets/js/time-off-employee-modal.js')) ?>" defer></script>
+<script src="<?= h(versioned_asset('assets/js/settings-tabs.js')) ?>" defer></script>
 </div>

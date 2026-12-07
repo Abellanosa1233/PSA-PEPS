@@ -62,6 +62,7 @@ foreach ($state['events'] as $event) {
             'label' => $event['title'],
             'detail' => $timeRange . ($detail !== '' ? ' · ' . $detail : ''),
             'tooltip' => $event['title'] . ' · ' . $timeRange . ($detail !== '' ? ' · ' . $detail : ''),
+            'category' => 'event',
             'detailDialogId' => $detailId,
         ];
     }
@@ -96,6 +97,7 @@ foreach ($activities as $item) {
             'label' => $item['employee'],
             'detail' => $detail,
             'tooltip' => $tooltip,
+            'category' => $item['kind'] === 'leave' ? 'leave' : 'assignment',
             'detailDialogId' => $detailId,
         ];
     }
@@ -126,53 +128,69 @@ foreach ($holidays as $monthDay => [$name, $type]) {
 }
 $visibleCount = 2;
 ?>
-<div class="page-head">
-    <div><h1>Work calendar</h1><p>See approved assignments, who’s out of office, and company events.</p></div>
-    <div class="actions">
-        <a class="btn" href="<?= h(page_url('work-calendar', ['month' => $previousMonth])) ?>">Previous month</a>
-        <a class="btn" href="<?= h(page_url('work-calendar')) ?>">This month</a>
-        <a class="btn" href="<?= h(page_url('work-calendar', ['month' => $nextMonth])) ?>">Next month</a>
+<div class="page-head work-calendar-page-head">
+    <div>
+        <span class="work-calendar-kicker">TEAM PLANNER</span>
+        <h1>Work calendar</h1>
+        <p>Approved assignments, out-of-office days, holidays, and company events.</p>
     </div>
 </div>
-<section class="card">
+<section class="card work-calendar-card">
     <div class="card-head work-calendar-head">
-        <h3><?= h($first->format('F Y')) ?></h3>
-        <details class="work-date-picker"<?= ($_GET['picker'] ?? '') === '1' ? ' open' : '' ?>>
-            <summary class="btn" aria-label="<?= h('Jump to date, ' . $pickerDate->format('F j, Y')) ?>">
-                <?= icon('calendar', 16) ?> <span><?= h($pickerDate->format('M j, Y')) ?></span> <?= icon('chevDown', 14) ?>
-            </summary>
-            <div class="work-date-panel">
-                <div class="work-date-nav">
-                    <a class="btn sm" aria-label="Previous month" href="<?= h(page_url('work-calendar', ['month' => $previousMonth, 'picker' => 1])) ?>"><?= icon('chevLeft', 16) ?></a>
-                    <strong><?= h($first->format('F Y')) ?></strong>
-                    <a class="btn sm" aria-label="Next month" href="<?= h(page_url('work-calendar', ['month' => $nextMonth, 'picker' => 1])) ?>"><?= icon('chevRight', 16) ?></a>
+        <div class="work-calendar-month-copy">
+            <span class="work-calendar-month-label">MONTH VIEW</span>
+            <h3><?= h($first->format('F Y')) ?></h3>
+        </div>
+        <div class="work-calendar-head-actions">
+            <nav class="work-calendar-navigation" aria-label="Calendar month">
+                <a class="sq" aria-label="Previous month" href="<?= h(page_url('work-calendar', ['month' => $previousMonth])) ?>"><?= icon('chevLeft', 16) ?></a>
+                <a class="btn sm" href="<?= h(page_url('work-calendar')) ?>">This month</a>
+                <a class="sq" aria-label="Next month" href="<?= h(page_url('work-calendar', ['month' => $nextMonth])) ?>"><?= icon('chevRight', 16) ?></a>
+            </nav>
+            <details class="work-date-picker"<?= ($_GET['picker'] ?? '') === '1' ? ' open' : '' ?>>
+                <summary class="btn" aria-label="<?= h('Jump to date, ' . $pickerDate->format('F j, Y')) ?>">
+                    <?= icon('calendar', 16) ?> <span><?= h($pickerDate->format('M j, Y')) ?></span> <?= icon('chevDown', 14) ?>
+                </summary>
+                <div class="work-date-panel">
+                    <div class="work-date-nav">
+                        <a class="btn sm" aria-label="Previous month" href="<?= h(page_url('work-calendar', ['month' => $previousMonth, 'picker' => 1])) ?>"><?= icon('chevLeft', 16) ?></a>
+                        <strong><?= h($first->format('F Y')) ?></strong>
+                        <a class="btn sm" aria-label="Next month" href="<?= h(page_url('work-calendar', ['month' => $nextMonth, 'picker' => 1])) ?>"><?= icon('chevRight', 16) ?></a>
+                    </div>
+                    <div class="work-date-grid">
+                        <?php foreach ($weekdays as $weekday): ?>
+                            <span class="work-date-weekday"><?= h($weekday) ?></span>
+                        <?php endforeach; ?>
+                        <?php for ($i = 0; $i < (int) $first->format('w'); $i++): // blanks before the 1st (Sunday-first) ?>
+                            <span aria-hidden="true"></span>
+                        <?php endfor; ?>
+                        <?php for ($date = $first; $date <= $last; $date = $date->modify('+1 day')):
+                            $day = $date->format('Y-m-d');
+                            $holiday = $holidays[$date->format('m-d')] ?? null;
+                            $label = $date->format('l, F j, Y') . ($holiday ? ' · ' . $holiday[0] : '');
+                            ?>
+                            <a href="<?= h(page_url('work-calendar', ['date' => $day])) ?>#calendar-selected"
+                                class="work-date-day<?= $holiday ? ' has-holiday' : '' ?>"
+                                aria-label="<?= h($label) ?>" title="<?= h($label) ?>"
+                                <?= $day === $pickerDate->format('Y-m-d') ? ' aria-current="date"' : '' ?>><?= h($date->format('j')) ?></a>
+                        <?php endfor; ?>
+                    </div>
+                    <div class="work-date-footer">
+                        <span><i class="work-holiday-dot" aria-hidden="true"></i> Philippine holiday</span>
+                        <a class="btn sm" href="<?= h(page_url('work-calendar', ['date' => $state['today']])) ?>#calendar-selected">Today</a>
+                    </div>
                 </div>
-                <div class="work-date-grid">
-                    <?php foreach ($weekdays as $weekday): ?>
-                        <span class="work-date-weekday"><?= h($weekday) ?></span>
-                    <?php endforeach; ?>
-                    <?php for ($i = 0; $i < (int) $first->format('w'); $i++): // blanks before the 1st (Sunday-first) ?>
-                        <span aria-hidden="true"></span>
-                    <?php endfor; ?>
-                    <?php for ($date = $first; $date <= $last; $date = $date->modify('+1 day')):
-                        $day = $date->format('Y-m-d');
-                        $holiday = $holidays[$date->format('m-d')] ?? null;
-                        $label = $date->format('l, F j, Y') . ($holiday ? ' · ' . $holiday[0] : '');
-                        ?>
-                        <a href="<?= h(page_url('work-calendar', ['date' => $day])) ?>#calendar-selected"
-                            class="work-date-day<?= $holiday ? ' has-holiday' : '' ?>"
-                            aria-label="<?= h($label) ?>" title="<?= h($label) ?>"
-                            <?= $day === $pickerDate->format('Y-m-d') ? ' aria-current="date"' : '' ?>><?= h($date->format('j')) ?></a>
-                    <?php endfor; ?>
-                </div>
-                <div class="work-date-footer">
-                    <span><i class="work-holiday-dot" aria-hidden="true"></i> Philippine holiday</span>
-                    <a class="btn sm" href="<?= h(page_url('work-calendar', ['date' => $state['today']])) ?>#calendar-selected">Today</a>
-                </div>
-            </div>
-        </details>
+            </details>
+        </div>
     </div>
-    <div class="table-wrap">
+    <div class="work-calendar-legend" aria-label="Calendar event types">
+        <span><i class="work-calendar-key is-event" aria-hidden="true"></i> Company event</span>
+        <span><i class="work-calendar-key is-leave" aria-hidden="true"></i> Approved leave</span>
+        <span><i class="work-calendar-key is-assignment" aria-hidden="true"></i> Work assignment</span>
+        <span><i class="work-calendar-key is-holiday" aria-hidden="true"></i> Philippine holiday</span>
+    </div>
+    <p class="work-calendar-scroll-note" aria-hidden="true">Swipe horizontally to see the full month.</p>
+    <div class="table-wrap work-calendar-wrap" role="region" aria-label="<?= h($first->format('F Y') . ' work calendar. Scroll horizontally to view the whole month.') ?>" tabindex="0">
         <table class="data work-calendar" aria-label="<?= h($first->format('F Y') . ' work calendar') ?>">
             <thead><tr>
                 <?php foreach ($weekdays as $weekday): ?>
@@ -197,7 +215,7 @@ $visibleCount = 2;
                                     <?php if ($entries): ?>
                                         <ul>
                                             <?php foreach (array_slice($entries, 0, $visibleCount) as $item): ?>
-                                                <li<?= isset($item['holiday']) ? ' class="work-calendar-holiday is-' . h($item['holiday']) . '"' : '' ?>
+                                                <li class="work-calendar-item<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?>"
                                                     role="button" tabindex="0" data-work-calendar-entry="<?= h($item['detailDialogId']) ?>"
                                                     aria-haspopup="dialog" aria-controls="<?= h($item['detailDialogId']) ?>"
                                                     aria-label="<?= h('View details for ' . $item['label']) ?>"
@@ -224,29 +242,37 @@ $visibleCount = 2;
     $entries = $byDay[$day] ?? [];
     ?>
     <dialog class="modal sign-out-dialog wide work-calendar-day" id="work-calendar-day-<?= h($day) ?>" aria-labelledby="work-calendar-title-<?= h($day) ?>">
-        <div class="modal-head"><h2 id="work-calendar-title-<?= h($day) ?>"><?= h((new DateTimeImmutable($day))->format('l, F j, Y')) ?></h2></div>
+        <div class="modal-head">
+            <div>
+                <span class="work-calendar-dialog-kicker">DAY SCHEDULE</span>
+                <h2 id="work-calendar-title-<?= h($day) ?>"><?= h((new DateTimeImmutable($day))->format('l, F j, Y')) ?></h2>
+            </div>
+            <form method="dialog"><button type="submit" class="sq" aria-label="Close"><?= icon('x', 14) ?></button></form>
+        </div>
         <div class="modal-body">
             <?php if ($entries): ?>
                 <ul>
                     <?php foreach ($entries as $item): ?>
-                        <li<?= !empty($item['detailDialogId'])
+                        <li class="work-calendar-day-entry<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?>"<?= !empty($item['detailDialogId'])
                             ? ' role="button" tabindex="0" data-work-calendar-entry="' . h($item['detailDialogId']) . '" aria-haspopup="dialog" aria-controls="' . h($item['detailDialogId']) . '" aria-label="' . h('View details for ' . $item['label']) . '"'
                             : '' ?>>
                             <strong><?= h($item['label']) ?></strong>
-                            <?php if (empty($item['detailDialogId'])): ?><small><?= h($item['detail']) ?></small><?php endif; ?>
+                            <?php if (!empty($item['detail'])): ?><small><?= h($item['detail']) ?></small><?php endif; ?>
                         </li>
                     <?php endforeach; ?>
                 </ul>
             <?php else: ?>
-                <p class="work-calendar-empty-day">No events scheduled for this day.</p>
+                <div class="work-calendar-empty-day">
+                    <span class="work-calendar-empty-icon" aria-hidden="true"><?= icon('calendar', 18) ?></span>
+                    <div><strong>Nothing scheduled</strong><p>No calendar activity or approved leave is planned for this day.</p></div>
+                </div>
             <?php endif; ?>
         </div>
-        <div class="modal-foot work-calendar-day-actions">
-            <?php if ($isAdmin): ?>
+        <?php if ($isAdmin): ?>
+            <div class="modal-foot work-calendar-day-actions">
                 <button type="button" class="btn primary" data-open-work-calendar-event data-event-date="<?= h($day) ?>"><?= icon('plus', 14) ?> Add event</button>
-            <?php endif; ?>
-            <form method="dialog"><button type="submit" class="btn" autofocus>Close</button></form>
-        </div>
+            </div>
+        <?php endif; ?>
     </dialog>
 <?php endfor; ?>
 <?php foreach ($entryDetails as $detailId => $entryDetail): ?>

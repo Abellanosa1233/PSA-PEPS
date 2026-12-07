@@ -31,55 +31,63 @@ $orderLabel = function (int $empId) use ($date): string {
     return $orders ? $orders[0]['label'] : '';
 };
 ?>
-<div class="page-head">
-    <div>
+<div class="attendance-admin-page">
+<header class="page-head attendance-page-head">
+    <div class="attendance-page-heading">
         <h1>Attendance</h1>
         <p>Review where people worked and when they clocked in and out.</p>
-        <div class="attendance-clock">
-            <span class="attendance-clock-icon"><?= icon('clock', 16) ?></span>
-            <div>
-                <span class="attendance-clock-label">Current time</span>
-                <time id="attendance-current-time" datetime="<?= h($now->format(DateTimeInterface::ATOM)) ?>" data-time-zone="<?= h(APP_TIMEZONE) ?>"><?= h($now->format('g:i:s A')) ?></time>
-            </div>
+    </div>
+    <div class="attendance-clock">
+        <span class="attendance-clock-icon"><?= icon('clock', 16) ?></span>
+        <div class="attendance-clock-copy">
+            <span class="attendance-clock-label">Current time</span>
+            <time id="attendance-current-time" datetime="<?= h($now->format(DateTimeInterface::ATOM)) ?>" data-time-zone="<?= h(APP_TIMEZONE) ?>"><?= h($now->format('g:i:s A')) ?></time>
+            <span class="attendance-clock-zone"><?= h(APP_TIMEZONE) ?></span>
         </div>
     </div>
-    <div class="actions">
-        <a class="btn" href="<?= h(page_url('attendance', ['date' => $day->modify('-1 day')->format('Y-m-d')] + $filters)) ?>" aria-label="Previous day"><?= icon('chevLeft') ?></a>
-        <?php get_form('attendance'); ?>
-        <input type="hidden" name="q" value="<?= h($search) ?>">
-        <input class="input" type="date" name="date" value="<?= h($date) ?>" aria-label="Day" required>
-        <button class="btn">Show</button></form>
-        <a class="btn" href="<?= h(page_url('attendance', ['date' => $day->modify('+1 day')->format('Y-m-d')] + $filters)) ?>" aria-label="Next day"><?= icon('chevRight') ?></a>
-        <?php if ($date !== $state['today']) link_to('attendance', 'Today', $filters, 'btn'); ?>
-        <a class="btn" href="<?= h(page_url('attendance', ['date' => $date, 'export' => 'xlsx'])) ?>"><?= icon('download') ?> Export Excel</a>
-        <details class="attendance-import">
-            <summary class="btn"><?= icon('file') ?> Import CSV</summary>
-            <div class="attendance-import-panel">
-                <strong>Import attendance records</strong>
-                <p>Use employee email to identify people, dates in YYYY-MM-DD format, and statuses office, remote, or away. Blank and leave rows are skipped.</p>
-                <a href="<?= h(page_url('attendance', ['template' => 1])) ?>">Download CSV template</a>
-                <?php post_form('attendance.import', [], false, 'multipart/form-data'); ?>
-                <div class="field"><label for="attendanceCsv">CSV file</label><input class="input" id="attendanceCsv" name="attendanceCsv" type="file" accept=".csv,text/csv" required></div>
-                <?php end_form('Import attendance'); ?>
-                <small>Maximum 2 MB and 5,000 records. Past dates are read-only. The import is all-or-nothing.</small>
-            </div>
-        </details>
-        <details class="attendance-import">
-            <summary class="btn primary"><?= icon('clock') ?> Import biometrics</summary>
-            <div class="attendance-import-panel">
-                <strong>Import the biometric device log</strong>
-                <p>Upload the attendance log exported from the biometric device: the <em>attlog</em> .dat/.txt file, or the CSV/text export from its software. Each line needs the device user number and the date and time of the punch.</p>
-                <p>People are matched by the <strong>Biometric ID</strong> on their employee record. Punches already imported are skipped, so you can import overlapping files safely.</p>
-                <?php post_form('attendance.biometrics', [], false, 'multipart/form-data'); ?>
-                <div class="field"><label for="biometricLog">Device log file</label><input class="input" id="biometricLog" name="biometricLog" type="file" accept=".dat,.txt,.csv,.log,text/plain,text/csv" required></div>
-                <?php end_form('Import punches'); ?>
-                <small>Up to 10 MB. Times show on each employee’s Daily Time Record.</small>
-            </div>
-        </details>
-        <a class="btn" href="<?= h(page_url('dtr', ['emp' => 'all', 'month' => substr($date, 0, 7), 'half' => (int) substr($date, 8, 2) <= 15 ? 'first' : 'second'])) ?>"><?= icon('file') ?> Print DTRs</a>
-        <?php if (!$future && !$past) action_button('attendance.fill', 'Mark unrecorded as in office', ['date' => $date]); ?>
+    <div class="attendance-toolbar" role="group" aria-label="Attendance controls">
+        <div class="attendance-toolbar-group attendance-date-controls" role="group" aria-label="Date controls">
+            <a class="btn" href="<?= h(page_url('attendance', ['date' => $day->modify('-1 day')->format('Y-m-d')] + $filters)) ?>" aria-label="Previous day"><?= icon('chevLeft') ?></a>
+            <?php get_form('attendance'); ?>
+            <input type="hidden" name="q" value="<?= h($search) ?>">
+            <input class="input" type="date" name="date" value="<?= h($date) ?>" aria-label="Day" required>
+            <button class="btn">Show</button></form>
+            <a class="btn" href="<?= h(page_url('attendance', ['date' => $day->modify('+1 day')->format('Y-m-d')] + $filters)) ?>" aria-label="Next day"><?= icon('chevRight') ?></a>
+            <?php if ($date !== $state['today']) link_to('attendance', 'Today', $filters, 'btn'); ?>
+        </div>
+        <div class="attendance-toolbar-group attendance-data-tools" role="group" aria-label="Import and export">
+            <a class="btn" href="<?= h(page_url('attendance', ['date' => $date, 'export' => 'xlsx'])) ?>"><?= icon('download') ?> Export Excel</a>
+            <details class="attendance-import">
+                <summary class="btn"><?= icon('file') ?> Import CSV</summary>
+                <div class="attendance-import-panel">
+                    <strong>Import attendance records</strong>
+                    <p>Use employee email to identify people, dates in YYYY-MM-DD format, and statuses office, remote, or away. Blank and leave rows are skipped.</p>
+                    <a href="<?= h(page_url('attendance', ['template' => 1])) ?>">Download CSV template</a>
+                    <?php post_form('attendance.import', [], false, 'multipart/form-data'); ?>
+                    <div class="field"><label for="attendanceCsv">CSV file</label><input class="input" id="attendanceCsv" name="attendanceCsv" type="file" accept=".csv,text/csv" required></div>
+                    <?php end_form('Import attendance'); ?>
+                    <small>Maximum 2 MB and 5,000 records. Past dates are read-only. The import is all-or-nothing.</small>
+                </div>
+            </details>
+            <details class="attendance-import">
+                <summary class="btn primary"><?= icon('clock') ?> Import biometrics</summary>
+                <div class="attendance-import-panel">
+                    <strong>Import the biometric device log</strong>
+                    <p>Upload the attendance log exported from the biometric device: the <em>attlog</em> .dat/.txt file, or the CSV/text export from its software. Each line needs the device user number and the date and time of the punch.</p>
+                    <p>People are matched by the <strong>Biometric ID</strong> on their employee record. Punches already imported are skipped, so you can import overlapping files safely.</p>
+                    <?php post_form('attendance.biometrics', [], false, 'multipart/form-data'); ?>
+                    <div class="field"><label for="biometricLog">Device log file</label><input class="input" id="biometricLog" name="biometricLog" type="file" accept=".dat,.txt,.csv,.log,text/plain,text/csv" required></div>
+                    <?php end_form('Import punches'); ?>
+                    <small>Up to 10 MB. Times show on each employee’s Daily Time Record.</small>
+                </div>
+            </details>
+            <a class="btn" href="<?= h(page_url('dtr', ['emp' => 'all', 'month' => substr($date, 0, 7), 'half' => (int) substr($date, 8, 2) <= 15 ? 'first' : 'second'])) ?>"><?= icon('file') ?> Print DTRs</a>
+        </div>
+        <?php if (!$future && !$past): ?>
+            <div class="attendance-toolbar-primary" role="group" aria-label="Attendance actions"><?php action_button('attendance.fill', 'Mark unrecorded as in office', ['date' => $date]); ?></div>
+        <?php endif; ?>
     </div>
-</div>
+</header>
 <script>
     (function () {
         const clock = document.getElementById('attendance-current-time');
@@ -99,33 +107,73 @@ $orderLabel = function (int $empId) use ($date): string {
         window.setInterval(updateClock, 1000);
     }());
 </script>
+<section class="attendance-summary" aria-label="Daily attendance summary">
+    <div class="attendance-summary-head">
+        <div>
+            <h2>Daily overview</h2>
+            <p>Status totals for <?= h($day->format('l, F j, Y')) ?></p>
+        </div>
+    </div>
+    <div class="attendance-status-summary">
+        <?php foreach ($labels as $key => $label): ?>
+            <div class="attendance-status-card attendance-status-<?= $key !== '' ? h($key) : 'unrecorded' ?>">
+                <span><?= h($label) ?></span>
+                <strong><?= $counts[$key] ?></strong>
+            </div>
+        <?php endforeach; ?>
+    </div>
+</section>
 <?php hr_corrections_card($state); ?>
-<div class="toolbar">
-    <?php foreach ($labels as $key => $label): ?><span class="pill"><?= h($label) ?> <strong><?= $counts[$key] ?></strong></span><?php endforeach; ?>
-    <span class="muted web-push"><?= h($day->format('l, M j')) ?></span>
-</div>
-<section class="card web-directory" id="attendance-directory">
-    <div class="card-head"><h3>Daily register</h3><p>Read-only</p></div>
-    <form class="card-body toolbar" method="get" action="<?= h(page_url('attendance')) ?>">
+<section class="card web-directory attendance-register" id="attendance-directory">
+    <div class="card-head attendance-register-head">
+        <div>
+            <h3>Daily register</h3>
+            <p>Attendance records for <?= h($day->format('M j, Y')) ?></p>
+        </div>
+        <span class="attendance-readonly">Read-only</span>
+    </div>
+    <form class="card-body toolbar attendance-directory-filter" method="get" action="<?= h(page_url('attendance')) ?>">
         <input type="hidden" name="date" value="<?= h($date) ?>">
         <div class="grow employee-search">
             <input class="input" type="search" name="q" placeholder="Find a person" aria-label="Find a person" value="<?= h($search) ?>">
             <div id="attendance-suggestions" role="listbox" aria-label="Attendance search suggestions" data-employees="<?= html_json($searchIndex) ?>" hidden></div>
         </div>
-        <button class="btn">Filter</button>
-        <?php link_to('attendance', 'Clear filters', ['date' => $date], 'btn ghost'); ?>
-        <?php if (!$future): ?><span class="muted web-push"><?= count($people) ?> matches</span><?php endif; ?>
+        <div class="attendance-filter-actions">
+            <button class="btn primary">Filter</button>
+            <?php link_to('attendance', 'Clear filters', ['date' => $date], 'btn ghost'); ?>
+        </div>
+        <?php if (!$future): ?><span class="attendance-match-count"><strong><?= count($people) ?></strong> matches</span><?php endif; ?>
     </form>
     <?php if ($future || !$people): ?>
         <div class="empty"><strong><?= $future ? "This day hasn't happened yet" : 'Nobody matches' ?></strong>
             <?php if (!$future && $search !== '') link_to('attendance', 'Clear filters', ['date' => $date], 'btn sm'); ?>
         </div>
     <?php else: ?>
-        <div class="table-wrap">
-            <table class="data">
+        <div class="table-wrap attendance-table-wrap" role="region" aria-label="Daily attendance register. Scroll horizontally to view all columns." tabindex="0">
+            <table class="data attendance-table">
+                <colgroup>
+                    <col class="attendance-col-employee">
+                    <col class="attendance-col-status">
+                    <col class="attendance-col-time">
+                    <col class="attendance-col-time">
+                    <col class="attendance-col-time">
+                    <col class="attendance-col-time">
+                    <col class="attendance-col-hours">
+                </colgroup>
                 <thead>
-                    <tr><th rowspan="2" scope="col">Employee</th><th rowspan="2" scope="col">Status</th><th colspan="2" scope="colgroup">Morning</th><th colspan="2" scope="colgroup">Afternoon</th><th rowspan="2" scope="col">Hours</th></tr>
-                    <tr><th scope="col">Time in</th><th scope="col">Time out</th><th scope="col">Time in</th><th scope="col">Time out</th></tr>
+                    <tr>
+                        <th rowspan="2" scope="col">Employee</th>
+                        <th rowspan="2" scope="col">Status</th>
+                        <th colspan="2" scope="colgroup" class="attendance-shift-heading">Morning</th>
+                        <th colspan="2" scope="colgroup" class="attendance-shift-heading attendance-afternoon-heading">Afternoon</th>
+                        <th rowspan="2" scope="col">Hours</th>
+                    </tr>
+                    <tr>
+                        <th scope="col">Time in</th>
+                        <th scope="col">Time out</th>
+                        <th scope="col" class="attendance-afternoon-heading">Time in</th>
+                        <th scope="col">Time out</th>
+                    </tr>
                 </thead>
                 <tbody>
                 <?php foreach ($pageRows['rows'] as [$person, $record, $onLeave]):
@@ -171,3 +219,4 @@ $orderLabel = function (int $empId) use ($date): string {
     <?php endif; ?>
 </section>
 <script src="<?= h(versioned_asset('assets/js/employee-search.js')) ?>" defer></script>
+</div>

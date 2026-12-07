@@ -160,7 +160,10 @@ $editFields = function (array $o) {
         $editable = !in_array($stage, ['signed', 'declined'], true);
         ?>
         <dialog class="modal sign-out-dialog wide" id="so-details-<?= $index ?>" aria-labelledby="so-details-title-<?= $index ?>">
-            <div class="modal-head"><h2 id="so-details-title-<?= $index ?>">Special Order request</h2></div>
+            <div class="modal-head">
+                <h2 id="so-details-title-<?= $index ?>">Special Order request</h2>
+                <form method="dialog"><button class="icon-btn" type="submit" aria-label="Close"><?= icon('x', 16) ?></button></form>
+            </div>
             <div class="modal-body coe-request-details">
                 <p class="coe-request-person"><strong><?= h(mb_strtoupper($nameOf($o['empId']), 'UTF-8')) ?></strong> <?php special_order_stage_badge($stage); ?></p>
                 <div class="so-request-facts">
@@ -243,22 +246,27 @@ $editFields = function (array $o) {
                     </details>
                 <?php endif; ?>
             </div>
-            <div class="modal-foot">
-                <form method="dialog"><button class="btn" autofocus>Close</button></form>
-                <?php if ($stage !== 'declined'): ?><a class="btn" href="<?= h(page_url('special-order-print', ['id' => $o['id'], 'form' => 'request'])) ?>" target="_blank" rel="noopener" title="The request on the office's paper form, to view or print">Request form</a><?php endif; ?>
+            <?php if ($stage !== 'declined'): ?>
+            <div class="modal-foot so-request-actions">
+                <div class="so-request-doc-actions">
+                    <?php if ($stage !== 'declined'): ?>
+                        <a class="btn" href="<?= h(page_url('special-order-print', ['id' => $o['id'], 'form' => 'request'])) ?>" target="_blank" rel="noopener" title="The request on the office's paper form, to view or print">Request form</a>
+                        <a class="btn<?= !$isAdmin && $stage === 'requested' ? ' primary' : '' ?>" href="<?= h(page_url('special-order-print', ['id' => $o['id']])) ?>" target="_blank" rel="noopener" title="<?= h($isAdmin ? 'See the SO/RTA on paper' . ($stage === 'requested' ? ' (draft)' : ' and print it') : 'See your Special Order on paper' . ($stage === 'requested' ? ' (draft until HR prepares it)' : '')) ?>">Preview SO</a>
+                    <?php endif; ?>
+                    <?php if ($stage === 'signed' && $o['hasSignedFile']): ?>
+                        <a class="btn primary" href="<?= h(page_url('special-order-file', ['id' => $isAdmin ? $o['id'] : $o['docId']])) ?>" target="_blank" rel="noopener">View signed SO</a>
+                    <?php endif; ?>
+                </div>
+                <div class="so-request-primary-actions">
                 <?php if ($isAdmin): ?>
                     <?php if ($stage === 'requested' && $o['status'] === 'pending' && decision_allowed((int) $o['empId'])) action_button('employee.request.decide', 'Decline', ['id' => $o['id'], 'status' => 'rejected']); ?>
                     <?php if ($stage === 'requested' || $stage === 'for_signature'): ?>
                         <a class="btn primary" href="<?= h(page_url('special-order-edit', ['id' => $o['id']])) ?>"><?= $stage === 'requested' ? 'Prepare SO' : 'Edit SO' ?></a>
                     <?php endif; ?>
-                    <?php if ($stage !== 'declined'): ?>
-                        <a class="btn" href="<?= h(page_url('special-order-print', ['id' => $o['id']])) ?>" target="_blank" rel="noopener" title="See the SO/RTA on paper<?= $stage === 'requested' ? ' (draft)' : ' and print it' ?>">Preview SO</a>
-                    <?php endif; ?>
                     <?php if ($stage === 'for_signature'): ?>
                         <button class="btn" type="button" data-so-send="so-send-<?= $index ?>" aria-controls="so-send-<?= $index ?>" aria-expanded="false">Send signed copy</button>
                     <?php endif; ?>
                     <?php if ($stage === 'signed'): ?>
-                        <?php if ($o['hasSignedFile']): ?><a class="btn primary" href="<?= h(page_url('special-order-file', ['id' => $o['id']])) ?>" target="_blank" rel="noopener">View signed SO</a><?php endif; ?>
                         <?php action_button('specialorder.email', $emailed === count($members) ? 'Resend email' : 'Send email', ['id' => $o['id']]); ?>
                     <?php endif; ?>
                 <?php else: ?>
@@ -266,20 +274,21 @@ $editFields = function (array $o) {
                     <?php if ($stage === 'for_signature'): ?>
                         <a class="btn primary" href="<?= h(page_url('special-order-edit', ['id' => $o['docId']])) ?>" title="Edit the Special Order document until it’s signed">Edit SO</a>
                     <?php endif; ?>
-                    <?php if ($stage !== 'declined'): ?>
-                        <a class="btn<?= $stage === 'requested' ? ' primary' : '' ?>" href="<?= h(page_url('special-order-print', ['id' => $o['id']])) ?>" target="_blank" rel="noopener" title="See your Special Order on paper<?= $stage === 'requested' ? ' (draft until HR prepares it)' : '' ?>">Preview SO</a>
-                    <?php endif; ?>
-                    <?php if ($stage === 'signed' && $o['hasSignedFile']): ?>
-                        <a class="btn primary" href="<?= h(page_url('special-order-file', ['id' => $o['docId']])) ?>" target="_blank" rel="noopener">View signed SO</a>
-                    <?php endif; ?>
                 <?php endif; ?>
+                </div>
             </div>
+            <?php endif; ?>
         </dialog>
     <?php endforeach; ?>
 </div>
 <script>
     (function () {
         var dashboard = document.getElementById('so-requests-dashboard');
+        dashboard.querySelectorAll('dialog[id^="so-details-"]').forEach(function (dialog) {
+            dialog.addEventListener('click', function (event) {
+                if (event.target === dialog) dialog.close();
+            });
+        });
         dashboard.querySelectorAll('details[data-so-edit] form.web-fields').forEach(function (form) {
             var save = form.querySelector('button[type="submit"]');
             var updateSaveVisibility = function () {
