@@ -264,6 +264,10 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             $text = ['account.create' => 'Gave ' . $name . ' a login' . (!empty($in['username']) ? ' (' . $in['username'] . ')' : ''),
                 'account.password' => 'Reset ' . $name . '’s password', 'account.remove' => 'Removed ' . $name . '’s login'][$action];
             return ['Accounts', $text, $empId];
+        case 'pds.save':
+            $empId = (int) ($in['empId'] ?? 0);
+            $changes = $result['changes'] ?? [];
+            return ['Employees', 'Edited ' . $who($empId) . ' Personal Data Sheet' . ($changes ? ': ' . mb_strimwidth(implode(', ', $changes), 0, 400, '…') : ''), $empId ?: null];
         case 'admin.create':
             return ['Accounts', 'Created the administrator account ' . trim((string) ($in['name'] ?? '')) . (!empty($in['username']) ? ' (' . strtolower(trim((string) $in['username'])) . ')' : ''), null];
         case 'password.change': return ['Accounts', 'Changed their own password', $self ?: null];

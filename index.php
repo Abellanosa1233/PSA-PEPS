@@ -18,6 +18,7 @@ require __DIR__ . '/api/lib/actions.php';
 require __DIR__ . '/api/lib/special-orders.php';
 require __DIR__ . '/api/lib/messages.php';
 require __DIR__ . '/api/lib/hr-requests.php';
+require __DIR__ . '/api/lib/pds.php';
 require __DIR__ . '/api/lib/chat.php';
 require __DIR__ . '/api/lib/dispatch.php';
 require __DIR__ . '/api/lib/web.php';
@@ -323,6 +324,7 @@ try {
             elseif ($action === 'hrrequest.transfer') $_SESSION['web_notice'] = $result['self'] ? 'You took over this request.' : 'Request passed to ' . $result['to'] . '.';
             elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = is_admin($user) ? 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.' : 'Special Order changes saved.';
             elseif ($action === 'employee.save' && !empty($result['onboarded'])) $_SESSION['web_notice'] = 'Employee added and sign-in details sent by email.';
+            elseif ($action === 'pds.save') { $_SESSION['web_notice'] = 'Personal Data Sheet saved.'; unset($_SESSION['pds_draft']); }
             else $_SESSION['web_notice'] = action_success_message($action, $_POST);
         }
         unset($query['candidate']);
@@ -425,6 +427,10 @@ if ($isPost) {
             'values' => array_filter(array_intersect_key($_POST, array_flip($sharedFields)), 'is_string'),
         ] : null,
     ];
+    if (($_POST['_action'] ?? '') === 'pds.save' && $page === 'pds') {
+        $_SESSION['pds_draft'] = ['empId' => (int) ($_POST['empId'] ?? 0), 'pds' => is_array($_POST['pds'] ?? null) ? $_POST['pds'] : []];
+        $query['pdsEdit'] = '1';
+    }
     header('Location: ' . page_url($page, $query), true, 303);
     exit;
 }

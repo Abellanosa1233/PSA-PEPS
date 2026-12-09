@@ -1,9 +1,8 @@
 <?php
 /* Personal Data Sheet: an employee's profile laid out like the CSC PDS (CS Form 212).
-   DRAFT: the sections and fields are placeholders until HR confirms what the office's PDS holds.
-   Only details the system already keeps are filled in; everything else shows "—".
-   HR first sees the list of employees and opens one's PDS from it; an employee sees their own.
-   Nothing here is edited yet. */
+   DRAFT: the sections and fields follow the CSC form until HR confirms what the office's PDS holds.
+   Every field comes from pds_schema() (api/lib/pds.php): this page shows it, and HR edits all of it here
+   (?pdsEdit=1). HR first sees the list of employees and opens one's PDS from it; an employee sees their own. */
 $people = array_column($state['employees'], null, 'id');
 $isAdmin = is_admin($state['user']);
 $pdsId = $isAdmin ? (int) ($_GET['id'] ?? 0) : (int) $state['user']['employeeId'];
@@ -15,37 +14,102 @@ if ($isAdmin && !$person) {
     return;
 }
 
-$value = function ($v): string { $v = trim((string) $v); return $v === '' ? '—' : $v; };
-$date = function (?string $d): string { return $d ? date('F j, Y', strtotime($d)) : '—'; };
-/* One labelled fact; a blank value shows "—". */
-$fact = function (string $label, $v = null, bool $wide = false) use ($value): void {
-    echo '<div' . ($wide ? ' class="wide"' : '') . '><dt>' . h($label) . '</dt><dd>' . h($value($v)) . '</dd></div>';
+$editing = $isAdmin && $person && ($_GET['pdsEdit'] ?? '') === '1';
+$listFilters = array_intersect_key($_GET, array_flip(['q', 'status', 'type']));
+$stored = $person ? pds_stored($pdsId) : ['data' => [], 'updatedAt' => null, 'updatedBy' => null];
+$values = $person ? pds_values($person, $stored['data']) : [];
+// A save that was refused comes back here with what HR typed (index.php), so nothing is lost.
+$draft = $_SESSION['pds_draft'] ?? null;
+if ($editing && is_array($draft) && (int) ($draft['empId'] ?? 0) === $pdsId) {
+    $values = array_merge($values, array_filter($draft['pds'], function ($v, $k) { return $k !== 'email'; }, ARRAY_FILTER_USE_BOTH));
+}
+unset($_SESSION['pds_draft']);
+
+$display = function (array $field, $raw): string {
+    $raw = trim((string) $raw);
+    if ($raw === '') return '—';
+    if (($field['type'] ?? '') === 'date' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $raw);
+        if ($d) return $d->format('F j, Y');
+    }
+    return $raw;
 };
-/* A PDS table with its column headings; no rows yet shows one empty-state row. */
-$table = function (array $headers, array $rows, string $empty) {
-    echo '<div class="table-wrap"><table class="data pds-table"><thead><tr>';
-    foreach ($headers as $header) echo '<th scope="col">' . h($header) . '</th>';
+/* One field: its label and value, or (editing) its input. $name is the posted name. */
+$fieldCell = function (array $field, $raw, string $name, string $id) use ($editing, $display): void {
+    $wide = !empty($field['wide']) || ($field['type'] ?? '') === 'textarea';
+    echo '<div' . ($wide ? ' class="wide"' : '') . '>';
+    if (!$editing || !empty($field['readonly'])) {
+        echo '<dt>' . h($field['label']) . '</dt><dd>' . nl2br(h($display($field, $raw))) . '</dd>';
+        if ($editing && !empty($field['readonly'])) echo '<small class="pds-hint">' . h($field['readonly']) . '</small>';
+        echo '</div>';
+        return;
+    }
+    $type = $field['type'] ?? 'text';
+    $value = is_string($raw) ? $raw : '';
+    $max = $field['max'] ?? ($type === 'textarea' ? PDS_LONG_MAX : PDS_TEXT_MAX);
+    $required = !empty($field['required']) ? ' required' : '';
+    echo '<dt><label for="' . h($id) . '">' . h($field['label']) . ($required ? ' *' : '') . '</label></dt><dd>';
+    if ($type === 'select') {
+        echo '<select class="input" id="' . h($id) . '" name="' . h($name) . '"><option value="">—</option>';
+        foreach ($field['options'] as $option) echo '<option' . ($option === $value ? ' selected' : '') . '>' . h($option) . '</option>';
+        echo '</select>';
+    } elseif ($type === 'textarea') {
+        echo '<textarea class="input" id="' . h($id) . '" name="' . h($name) . '" rows="2" maxlength="' . (int) $max . '">' . h($value) . '</textarea>';
+    } else {
+        echo '<input class="input" id="' . h($id) . '" name="' . h($name) . '" type="' . ($type === 'date' ? 'date' : 'text') . '" value="' . h($value) . '" maxlength="' . (int) $max . '"'
+            . (isset($field['placeholder']) ? ' placeholder="' . h($field['placeholder']) . '"' : '') . $required . '>';
+    }
+    echo '</dd></div>';
+};
+/* One table cell's input (editing) for row $i. */
+$cellInput = function (array $table, array $column, $raw, $i) : string {
+    $name = 'pds[' . $table['key'] . '][' . $i . '][' . $column['key'] . ']';
+    $value = is_string($raw) ? $raw : '';
+    $type = $column['type'] ?? 'text';
+    $label = ' aria-label="' . h($column['label']) . '"';
+    if ($type === 'select') {
+        $html = '<select class="input" name="' . h($name) . '"' . $label . '><option value="">—</option>';
+        foreach ($column['options'] as $option) $html .= '<option' . ($option === $value ? ' selected' : '') . '>' . h($option) . '</option>';
+        return $html . '</select>';
+    }
+    return '<input class="input" name="' . h($name) . '"' . $label . ' type="' . ($type === 'date' ? 'date' : 'text') . '" value="' . h($value) . '" maxlength="' . (int) ($column['max'] ?? PDS_TEXT_MAX) . '"'
+        . (isset($column['placeholder']) ? ' placeholder="' . h($column['placeholder']) . '"' : '') . '>';
+};
+/* A PDS table: its rows (or the rows it starts with), and in editing, inputs with Add row / Remove. */
+$tableBlock = function (array $table, array $section) use ($editing, $values, $person, $display, $cellInput): void {
+    $rows = is_array($values[$table['key']] ?? null) ? array_values($values[$table['key']]) : [];
+    if (!$rows && !isset($values[$table['key']])) $rows = pds_starter_rows($table, $person);
+    if (isset($table['label'])) echo '<h4 class="pds-subhead">' . h($table['label']) . '</h4>';
+    echo '<div class="table-wrap"><table class="data pds-table' . ($editing ? ' is-editing' : '') . '"' . ($editing ? ' data-pds-table="' . h($table['key']) . '"' : '') . '><thead><tr>';
+    foreach ($table['columns'] as $column) echo '<th scope="col">' . h($column['label']) . '</th>';
+    if ($editing) echo '<th scope="col"><span class="sr-only">Remove</span></th>';
     echo '</tr></thead><tbody>';
-    foreach ($rows as $row) {
+    foreach ($rows as $i => $row) {
         echo '<tr>';
-        foreach ($row as $i => $cell) echo '<td data-label="' . h($headers[$i] ?? '') . '">' . h(trim((string) $cell) === '' ? '—' : $cell) . '</td>';
+        foreach ($table['columns'] as $column) {
+            echo '<td data-label="' . h($column['label']) . '">' . ($editing ? $cellInput($table, $column, $row[$column['key']] ?? '', $i) : h($display($column, $row[$column['key']] ?? ''))) . '</td>';
+        }
+        if ($editing) echo '<td class="actions"><button type="button" class="sq" data-pds-remove aria-label="Remove this row" title="Remove this row">' . icon('trash', 14) . '</button></td>';
         echo '</tr>';
     }
-    if (!$rows) echo '<tr><td colspan="' . count($headers) . '" class="muted">' . h($empty) . '</td></tr>';
+    if (!$rows && !$editing) echo '<tr><td colspan="' . count($table['columns']) . '" class="muted">' . h($table['empty']) . '</td></tr>';
     echo '</tbody></table></div>';
-};
-$section = function (string $number, string $title, string $note = ''): void {
-    echo '<div class="card-head pds-section-head"><h3><span class="pds-section-number">' . h($number) . '</span> ' . h($title) . '</h3>'
-        . ($note !== '' ? '<span class="muted">' . h($note) . '</span>' : '') . '</div>';
+    if ($editing) {
+        // The row Add row copies; __i__ becomes the next row number.
+        echo '<template data-pds-row="' . h($table['key']) . '"><tr>';
+        foreach ($table['columns'] as $column) echo '<td data-label="' . h($column['label']) . '">' . $cellInput($table, $column, '', '__i__') . '</td>';
+        echo '<td class="actions"><button type="button" class="sq" data-pds-remove aria-label="Remove this row" title="Remove this row">' . icon('trash', 14) . '</button></td></tr></template>';
+        echo '<button type="button" class="btn sm pds-add-row" data-pds-add="' . h($table['key']) . '" data-next="' . count($rows) . '">' . icon('plus', 14) . ' Add ' . h(strtolower($table['label'] ?? $section['title'])) . ' row</button>';
+    }
 };
 ?>
 <div class="page-head">
     <div>
         <h1>Personal Data Sheet</h1>
-        <p><?= $isAdmin ? 'This employee’s personal record, laid out like the CSC Personal Data Sheet.' : 'Your personal record, laid out like the CSC Personal Data Sheet.' ?></p>
+        <p><?= $editing ? 'Editing this employee’s Personal Data Sheet. Save when you’re done.' : ($isAdmin ? 'This employee’s personal record, laid out like the CSC Personal Data Sheet.' : 'Your personal record, laid out like the CSC Personal Data Sheet.') ?></p>
     </div>
-    <?php if ($isAdmin): // back to the list, keeping its search and filters ?>
-        <a class="btn" href="<?= h(page_url('pds', array_intersect_key($_GET, array_flip(['q', 'status', 'type'])))) ?>"><?= icon('arrowLeft') ?> All employees</a>
+    <?php if ($isAdmin && !$editing): // back to the list, keeping its search and filters ?>
+        <a class="btn" href="<?= h(page_url('pds', $listFilters)) ?>"><?= icon('arrowLeft') ?> All employees</a>
     <?php endif; ?>
 </div>
 
@@ -53,22 +117,20 @@ $section = function (string $number, string $title, string $note = ''): void {
     <?= icon('help', 16) ?>
     <div>
         <strong>Draft layout</strong>
-        <span>The sections follow the CSC Personal Data Sheet (CS Form 212) for now and will change once HR confirms what the office’s PDS should hold. Only details already in the system are filled in; the rest show “—”.</span>
+        <span>The sections follow the CSC Personal Data Sheet (CS Form 212) for now and will change once HR confirms what the office’s PDS should hold. Blank fields show “—”.</span>
     </div>
 </div>
 
 <?php if (!$person): ?>
     <section class="card"><div class="empty"><strong>No employee record</strong><span>Your account isn’t linked to an employee record. Contact HR.</span></div></section>
 <?php else: ?>
-<div class="pds">
-    <?php
-    $personName = employee_name($person);
-    $position = $person['title'] === 'Employee' ? '' : $person['title'];
-    // Edit: HR changes the employee's record (the Edit employee window, as on Employees); an employee edits the
-    // personal details they keep themselves on My profile. The rest of the PDS can't be edited until HR confirms it.
-    $editUrl = $isAdmin ? page_url('pds', ['id' => $pdsId, 'edit' => $pdsId] + array_intersect_key($_GET, array_flip(['q', 'status', 'type'])))
-        : page_url('my-profile', ['edit' => 1]);
-    ?>
+<?php
+$personName = employee_name($person);
+$position = $person['title'] === 'Employee' ? '' : $person['title'];
+$viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
+?>
+<?php if ($editing): ?><form method="post" action="<?= h(page_url('pds', ['id' => $pdsId, 'pdsEdit' => 1] + $listFilters)) ?>" class="pds is-editing" id="pds-form" data-pds-form><?php hidden_inputs(['_action' => 'pds.save', '_token' => $_SESSION['web_csrf'] ?? '', 'empId' => $pdsId]); ?>
+<?php else: ?><div class="pds"><?php endif; ?>
     <section class="card pds-hero">
         <div class="pds-hero-person">
             <?= person_avatar($personName, 'lg', $isAdmin ? null : ($state['user']['avatarUrl'] ?? null), $personName) ?>
@@ -80,122 +142,85 @@ $section = function (string $number, string $title, string $note = ''): void {
         </div>
         <div class="pds-hero-side">
             <span class="badge <?= $person['status'] === 'Active' ? 'ok' : 'bad' ?>"><?= h($person['status']) ?></span>
-            <a class="btn primary" href="<?= h($editUrl) ?>"<?= $isAdmin ? ' data-edit-employee="' . html_json($person + ['loginUsername' => ((array) ($state['accounts'] ?? []))[$pdsId]['username'] ?? '']) . '"' : '' ?>>
-                <?= icon('edit', 15) ?> <?= $isAdmin ? 'Edit record' : 'Edit my details' ?>
-            </a>
+            <?php if ($editing): ?>
+                <a class="btn" href="<?= h($viewUrl) ?>" data-pds-cancel>Cancel</a>
+                <button class="btn primary" type="submit"><?= icon('check', 15) ?> Save PDS</button>
+            <?php elseif ($isAdmin): ?>
+                <?php // Employment details (type, position, office, start date, sign-in): the Edit employee window, as on Employees. ?>
+                <a class="btn" href="<?= h(page_url('pds', ['id' => $pdsId, 'edit' => $pdsId] + $listFilters)) ?>" data-edit-employee="<?= html_json($person + ['loginUsername' => ((array) ($state['accounts'] ?? []))[$pdsId]['username'] ?? '']) ?>">Employment details</a>
+                <a class="btn primary" href="<?= h(page_url('pds', ['id' => $pdsId, 'pdsEdit' => 1] + $listFilters)) ?>"><?= icon('edit', 15) ?> Edit PDS</a>
+            <?php else: ?>
+                <a class="btn primary" href="<?= h(page_url('my-profile', ['edit' => 1])) ?>"><?= icon('edit', 15) ?> Edit my details</a>
+            <?php endif; ?>
         </div>
         <dl class="pds-hero-facts">
             <div><dt>Employment type</dt><dd><?= h($person['type']) ?></dd></div>
             <div><dt>Office</dt><dd><?= h(PSA_BRANCHES[employee_branch($person)] ?? '—') ?></dd></div>
-            <div><dt>In service since</dt><dd><?= h($date($person['startDate'])) ?></dd></div>
-            <div><dt>Email</dt><dd><?= h($value($person['email'])) ?></dd></div>
-            <div><dt>Mobile no.</dt><dd><?= h($value($person['phone'])) ?></dd></div>
+            <div><dt>In service since</dt><dd><?= h($display(['type' => 'date'], $person['startDate'])) ?></dd></div>
+            <div><dt>Email</dt><dd><?= h($person['email'] ?: '—') ?></dd></div>
+            <div><dt>Last updated</dt><dd><?= $stored['updatedAt'] ? h(date('M j, Y', strtotime($stored['updatedAt'])) . ($stored['updatedBy'] ? ' by ' . $stored['updatedBy'] : '')) : 'Not yet filled in' ?></dd></div>
         </dl>
     </section>
 
-    <section class="card pds-section">
-        <?php $section('I', 'Personal information'); ?>
-        <dl class="pds-facts">
+    <?php foreach (pds_schema() as $section): ?>
+        <section class="card pds-section" id="pds-<?= h($section['key']) ?>">
+            <div class="card-head pds-section-head"><h3><span class="pds-section-number"><?= h($section['no']) ?></span> <?= h($section['title']) ?></h3><?php if (isset($section['note'])): ?><span class="muted"><?= h($section['note']) ?></span><?php endif; ?></div>
             <?php
-            $fact('Surname', $person['lastName']);
-            $fact('First name', $person['firstName']);
-            $fact('Middle name');
-            $fact('Name extension (Jr., Sr.)');
-            $fact('Date of birth');
-            $fact('Place of birth');
-            $fact('Sex');
-            $fact('Civil status');
-            $fact('Citizenship');
-            $fact('Height (m)');
-            $fact('Weight (kg)');
-            $fact('Blood type');
-            $fact('GSIS ID no.');
-            $fact('Pag-IBIG ID no.');
-            $fact('PhilHealth no.');
-            $fact('SSS no.');
-            $fact('TIN');
-            $fact('Agency employee no.');
-            $fact('Residential address', $person['homeAddress'] ?? '', true);
-            $fact('Permanent address', '', true);
-            $fact('Telephone no.');
-            $fact('Mobile no.', $person['phone']);
-            $fact('Email address', $person['personalEmail'] ?? '' ?: $person['email']);
-            ?>
-        </dl>
-    </section>
+            // Fields first, then tables; in References the table of references comes first, as on the form.
+            $parts = $section['key'] === 'references' ? ['tables', 'fields'] : ['fields', 'tables'];
+            foreach ($parts as $part):
+                if ($part === 'fields' && !empty($section['fields'])): ?>
+                    <dl class="pds-facts">
+                        <?php foreach ($section['fields'] as $field) $fieldCell($field, $values[$field['key']] ?? '', 'pds[' . $field['key'] . ']', 'pds-' . $field['key']); ?>
+                        <?php if ($section['key'] === 'references'): // from the employee's own record (My profile) ?>
+                            <div class="wide"><dt>Emergency contact</dt><dd><?= h(trim(($person['emergencyName'] ?? '') . (($person['emergencyRelationship'] ?? '') !== '' ? ' (' . $person['emergencyRelationship'] . ')' : '') . (($person['emergencyPhone'] ?? '') !== '' ? ' · ' . $person['emergencyPhone'] : '')) ?: '—') ?></dd>
+                                <?php if ($editing): ?><small class="pds-hint">The employee updates this on My profile.</small><?php endif; ?></div>
+                        <?php endif; ?>
+                    </dl>
+                <?php elseif ($part === 'tables'):
+                    foreach ($section['tables'] ?? [] as $table) $tableBlock($table, $section);
+                endif;
+            endforeach; ?>
+        </section>
+    <?php endforeach; ?>
 
-    <section class="card pds-section">
-        <?php $section('II', 'Family background'); ?>
-        <dl class="pds-facts">
-            <?php
-            $fact('Spouse’s name');
-            $fact('Spouse’s occupation');
-            $fact('Spouse’s employer / business name');
-            $fact('Spouse’s telephone no.');
-            $fact('Father’s name');
-            $fact('Mother’s maiden name');
-            ?>
-        </dl>
-        <h4 class="pds-subhead">Children</h4>
-        <?php $table(['Name', 'Date of birth'], [], 'No children listed.'); ?>
-    </section>
-
-    <section class="card pds-section">
-        <?php $section('III', 'Educational background'); ?>
-        <?php $table(['Level', 'Name of school', 'Degree / course', 'Period of attendance', 'Highest level / units earned', 'Year graduated', 'Honors received'], [
-            ['Elementary', '', '', '', '', '', ''],
-            ['Secondary', '', '', '', '', '', ''],
-            ['Vocational / trade course', '', '', '', '', '', ''],
-            ['College', '', '', '', '', '', ''],
-            ['Graduate studies', '', '', '', '', '', ''],
-        ], ''); ?>
-    </section>
-
-    <section class="card pds-section">
-        <?php $section('IV', 'Civil service eligibility'); ?>
-        <?php $table(['Eligibility', 'Rating', 'Date of exam', 'Place of exam', 'License no.', 'License valid until'], [], 'No eligibility listed.'); ?>
-    </section>
-
-    <section class="card pds-section">
-        <?php $section('V', 'Work experience', 'Starting with the most recent'); ?>
-        <?php $table(['From', 'To', 'Position title', 'Department / agency / office', 'Monthly salary', 'Status of appointment', 'Government service'], [
-            [$date($person['startDate']), $person['endDate'] ? $date($person['endDate']) : 'Present', $person['title'] === 'Employee' ? '' : $person['title'],
-                'Philippine Statistics Authority · ' . (PSA_BRANCHES[employee_branch($person)] ?? system_office()), '', $person['type'], 'Yes'],
-        ], ''); ?>
-    </section>
-
-    <section class="card pds-section">
-        <?php $section('VI', 'Voluntary work'); ?>
-        <?php $table(['Organization', 'From', 'To', 'Number of hours', 'Position / nature of work'], [], 'No voluntary work listed.'); ?>
-    </section>
-
-    <section class="card pds-section">
-        <?php $section('VII', 'Learning and development', 'Trainings and seminars attended'); ?>
-        <?php $table(['Title of training', 'From', 'To', 'Number of hours', 'Type', 'Conducted / sponsored by'], [], 'No trainings listed.'); ?>
-    </section>
-
-    <section class="card pds-section">
-        <?php $section('VIII', 'Other information'); ?>
-        <dl class="pds-facts">
-            <?php
-            $fact('Special skills and hobbies', '', true);
-            $fact('Non-academic distinctions / recognition', '', true);
-            $fact('Membership in associations / organizations', '', true);
-            ?>
-        </dl>
-    </section>
-
-    <section class="card pds-section">
-        <?php $section('IX', 'References and declaration'); ?>
-        <?php $table(['Name', 'Address', 'Telephone no.'], [], 'No references listed.'); ?>
-        <dl class="pds-facts">
-            <?php
-            $fact('Government-issued ID');
-            $fact('ID / license / passport no.');
-            $fact('Date / place of issuance');
-            $fact('Emergency contact', trim(($person['emergencyName'] ?? '') . (($person['emergencyRelationship'] ?? '') !== '' ? ' (' . $person['emergencyRelationship'] . ')' : '') . (($person['emergencyPhone'] ?? '') !== '' ? ' · ' . $person['emergencyPhone'] : '')));
-            ?>
-        </dl>
-    </section>
+<?php if ($editing): ?>
+    <div class="pds-savebar">
+        <span class="muted">Changes are saved for the whole Personal Data Sheet at once.</span>
+        <a class="btn" href="<?= h($viewUrl) ?>" data-pds-cancel>Cancel</a>
+        <button class="btn primary" type="submit"><?= icon('check', 15) ?> Save PDS</button>
+    </div>
+</form>
+<script>
+    (function () {
+        var form = document.querySelector('[data-pds-form]');
+        if (!form) return;
+        // Add row: a copy of the table's empty row, numbered after the last one.
+        form.addEventListener('click', function (event) {
+            var add = event.target.closest('[data-pds-add]');
+            if (add) {
+                var key = add.dataset.pdsAdd;
+                var template = form.querySelector('template[data-pds-row="' + key + '"]');
+                var body = form.querySelector('table[data-pds-table="' + key + '"] tbody');
+                var next = Number(add.dataset.next || 0);
+                body.insertAdjacentHTML('beforeend', template.innerHTML.replace(/__i__/g, String(next)));
+                add.dataset.next = String(next + 1);
+                changed = true;
+                var first = body.lastElementChild.querySelector('input, select');
+                if (first) first.focus();
+                return;
+            }
+            var remove = event.target.closest('[data-pds-remove]');
+            if (remove) { remove.closest('tr').remove(); changed = true; }
+        });
+        // Leaving with unsaved changes asks first.
+        var changed = false;
+        form.addEventListener('input', function () { changed = true; });
+        form.addEventListener('submit', function () { changed = false; });
+        window.addEventListener('beforeunload', function (event) { if (changed) { event.preventDefault(); event.returnValue = ''; } });
+    }());
+</script>
+<?php else: ?>
 </div>
+<?php endif; ?>
 <?php endif; ?>

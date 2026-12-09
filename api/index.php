@@ -23,6 +23,7 @@ require __DIR__ . '/lib/actions.php';
 require __DIR__ . '/lib/special-orders.php';
 require __DIR__ . '/lib/messages.php';
 require __DIR__ . '/lib/hr-requests.php';
+require __DIR__ . '/lib/pds.php';
 require __DIR__ . '/lib/dispatch.php';
 
 try {
