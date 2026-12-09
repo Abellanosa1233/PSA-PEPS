@@ -75,6 +75,7 @@ $orderLabel = function (int $empId) use ($date): string {
                     <strong>Import the biometric device log</strong>
                     <p>Accepted formats: biometric .dat/.txt or CSV/text exports. Each record needs a device user number and punch date/time.</p>
                     <p class="attendance-import-match">Matched by employee <strong>Biometric ID</strong>. Duplicate punches are skipped, so overlapping exports are safe.</p>
+                    <p class="attendance-import-match">The scanner’s times <strong>replace website clock-ins</strong> for the same day, so a time clocked on the website before reaching the office doesn’t count once the scanner log is imported.</p>
                     <?php post_form('attendance.biometrics', [], false, 'multipart/form-data'); ?>
                     <div class="field"><label for="biometricLog">Device log file</label><input class="input" id="biometricLog" name="biometricLog" type="file" accept=".dat,.txt,.csv,.log,text/plain,text/csv" required></div>
                     <?php end_form('Import punches'); ?>
@@ -190,6 +191,11 @@ $orderLabel = function (int $empId) use ($date): string {
                         <td>
                             <?php if ($onLeave): ?><?php status_badge('leave'); ?>
                             <?php else: ?><?= h($labels[$assigned[$person['id']] ?? $record['status']] ?? $labels['']) ?><?php endif; ?>
+                            <?php $source = $onLeave || $away !== '' ? ['from' => '', 'setAside' => []] : attendance_day_source((int) $person['id'], $date);
+                            if ($source['from'] !== ''): // where the times came from; the scanner's win over the website's (attendance_punch_slots) ?>
+                                <small class="attendance-source is-<?= h($source['from']) ?>"><?= $source['from'] === 'device' ? 'Biometric scanner' : 'Clocked on the website' ?></small>
+                                <?php if ($source['setAside']): ?><small class="attendance-set-aside" title="The scanner’s times are recorded instead">Website clock-in<?= count($source['setAside']) === 1 ? '' : 's' ?> set aside: <?= h(implode(', ', array_map(function ($t) { return date('g:i A', strtotime($t)); }, $source['setAside']))) ?></small><?php endif; ?>
+                            <?php endif; ?>
                         </td>
                         <?php if ($away !== ''): ?>
                             <td colspan="4" class="attendance-away"><span class="attendance-away-label"><?= h($away) ?></span></td>

@@ -4606,3 +4606,13 @@ span.so-paper-value { padding-top: 9px; font-weight: 600; }
 .crumbs .ic { flex: none; }
 .crumbs a, .crumbs span { flex: 0 1 auto; min-width: 2.5em; }
 .crumbs strong { flex: 0 0 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; } /* this page stays readable; earlier steps shrink first */
+
+/* Attendance: where a day's times came from. The biometric scanner's replace website clock-ins
+   (attendance_punch_slots); website times it replaced are listed for HR. */
+.attendance-source, .attendance-set-aside { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.3; }
+.attendance-source { color: var(--fg-3); }
+.attendance-source.is-device::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--ok, #16a34a); vertical-align: 1px; }
+.attendance-source.is-web::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--fg-3); vertical-align: 1px; }
+.attendance-set-aside { color: var(--warn-fg, #b45309); font-weight: 600; }
+.self-today-device { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; }
+.self-today-device .ic { flex: none; margin-top: 2px; }

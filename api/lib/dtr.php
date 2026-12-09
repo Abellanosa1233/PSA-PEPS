@@ -119,6 +119,8 @@ function sync_attendance_from_punches(int $empId, string $day): void
 {
     $punches = attendance_day_punches($empId, $day);
     if (!$punches) return;
+    // The device's scans replace website clock-ins for the day (attendance_punch_slots).
+    if (attendance_has_device_punch($punches)) $punches = array_values(array_filter($punches, function ($p) { return strpos($p['source'], 'web:') !== 0; }));
     $slots = attendance_punch_slots($punches);
     $in = $punches[0]['t'];
     $out = count($punches) > 1 ? $punches[count($punches) - 1]['t'] : null;
@@ -140,10 +142,11 @@ function attendance_day_punches(int $empId, string $day): array
               ORDER BY punched_at', [$empId, $day, $day])->fetchAll();
 }
 
-function attendance_day_slots(int $empId, string $day, array $record): array
+/* $deviceWins: see attendance_punch_slots (false only for the clock buttons). */
+function attendance_day_slots(int $empId, string $day, array $record, bool $deviceWins = true): array
 {
     $punches = attendance_day_punches($empId, $day);
-    return $punches ? attendance_punch_slots($punches) : dtr_slots(array_values(array_filter([
+    return $punches ? attendance_punch_slots($punches, $deviceWins) : dtr_slots(array_values(array_filter([
         $record['in'] ?? null, $record['out'] ?? null,
     ])));
 }
@@ -197,8 +200,15 @@ function dtr_slots(array $times): array
     return $slots;
 }
 
-function attendance_punch_slots(array $punches): array
+/* A day's times on the time card. The biometric device wins: a scan happens at the office, while a time
+   clocked on the website ("web:" punches) can be entered from anywhere, even before leaving home. So on a day
+   the device has any scan for (imported from its log, or one day sent by a connected device), the website
+   clock-ins are set aside and the day is the device's scans. Until then the website times stand.
+   Times filled in for an official order ("auto:") and corrections HR approves are kept as before.
+   $deviceWins false: the times as the employee clocked them, only to know which clock button comes next. */
+function attendance_punch_slots(array $punches, bool $deviceWins = true): array
 {
+    if ($deviceWins && attendance_has_device_punch($punches)) $punches = array_values(array_filter($punches, function ($p) { return strpos($p['source'], 'web:') !== 0; }));
     $slots = dtr_slots(array_column($punches, 't'));
     $explicit = [];
     foreach ($punches as $punch) {
@@ -522,4 +532,21 @@ function approved_corrections(int $empId, string $from, string $to): array
         $out[$c['work_date']] = ['in' => $c['i'], 'out' => $c['o']];
     }
     return $out;
+}
+
+/* Whether a day's punches include a scan from the biometric device. */
+function attendance_has_device_punch(array $punches): bool
+{
+    foreach ($punches as $p) if ($p['source'] === 'biometric') return true;
+    return false;
+}
+
+/* Where a day's times came from, for HR: 'device' (biometric scans), 'web' (clocked on the website) or
+   '' (none, or entered by HR), and the website clock-ins the device's scans replaced ("HH:MM"). */
+function attendance_day_source(int $empId, string $day): array
+{
+    $punches = attendance_day_punches($empId, $day);
+    $web = array_column(array_filter($punches, function ($p) { return strpos($p['source'], 'web:') === 0; }), 't');
+    if (attendance_has_device_punch($punches)) return ['from' => 'device', 'setAside' => array_values($web)];
+    return ['from' => $web ? 'web' : '', 'setAside' => []];
 }

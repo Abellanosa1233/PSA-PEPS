@@ -634,7 +634,7 @@ function act_attendance_clock(array $in): array
         }
         $record = q('SELECT TIME_FORMAT(time_in, "%H:%i") AS `in`, TIME_FORMAT(time_out, "%H:%i") AS `out`
                      FROM attendance WHERE work_date = ? AND emp_id = ? FOR UPDATE', [$day, $id])->fetch() ?: [];
-        $slots = attendance_day_slots($id, $day, $record);
+        $slots = attendance_day_slots($id, $day, $record, false); // which button comes next: as they clocked it
         $settings = settings();
         $window = attendance_clock_windows(
             $slots,

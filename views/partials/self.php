@@ -75,7 +75,7 @@ function self_today_attendance_card(array $state, int $id, bool $withClock = tru
     foreach ($state['leaves'] as $l) if ($l['empId'] === $id && $l['status'] === 'approved' && $l['start'] <= $today && $l['end'] >= $today) $onLeave = true;
     $in = $record['in'] ?? '';
     $out = $record['out'] ?? '';
-    $slots = $withClock && !$onLeave ? attendance_day_slots($id, $today, $record) : null;
+    $slots = $withClock && !$onLeave ? attendance_day_slots($id, $today, $record, false) : null; // the clock buttons: as they clocked it
     [$state1, $style] = $onLeave ? ['On leave', 'warn'] : ($out ? ['Clocked out', 'plain'] : ($in ? ['Clocked in', 'ok'] : ['Not clocked in', 'plain']));
     if (!empty($slots['otIn']) && empty($slots['otOut'])) {
         [$state1, $style] = ['Working overtime', 'ok'];
@@ -92,6 +92,7 @@ function self_today_attendance_card(array $state, int $id, bool $withClock = tru
     if ($slots !== null) {
         $automatic = attendance_day_is_automatic($id, $today);
         if ($automatic) echo '<p class="muted">Regular attendance is recorded automatically for your assignment today.</p>';
+        if (attendance_day_source($id, $today)['from'] === 'device') echo '<p class="muted self-today-device">' . icon('clock', 14) . ' Your times today come from the biometric scanner. Times you clock here are kept, but the scanner’s are the ones recorded.</p>';
         self_clock_actions($id, $slots, $automatic);
     }
     if ($showViewLink) echo '<a class="btn self-wide" href="' . h(page_url('my-attendance')) . '">View attendance ' . icon('arrowRight', 14) . '</a>';
@@ -163,7 +164,7 @@ function self_clock_card(array $state, int $id): void
     card('Attendance today');
     if (!empty($record['in'])) echo '<p>Clocked in at ' . h($record['in']) . '</p>';
     if (!empty($record['out'])) echo '<p>Clocked out at ' . h($record['out']) . '</p>';
-    self_clock_actions($id, attendance_day_slots($id, $state['today'], $record), attendance_day_is_automatic($id, $state['today']));
+    self_clock_actions($id, attendance_day_slots($id, $state['today'], $record, false), attendance_day_is_automatic($id, $state['today']));
     echo '</section>';
 }
 
