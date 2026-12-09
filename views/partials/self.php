@@ -447,7 +447,7 @@ function employee_updates(array $state, int $me, bool $withCalendar = true): arr
     }
     if ($withCalendar) $updates = array_merge($updates, calendar_event_updates(false, (int) ($state['user']['id'] ?? 0)));
     usort($updates, function ($a, $b) { return strcmp($b['when'], $a['when']); });
-    return array_slice($updates, 0, 5);
+    return array_slice($updates, 0, 20); // the last 14 days already limits it; a lower cap hid items the other workspace shows
 }
 
 /* New events on the work calendar, for the bell of everyone but the person who added them: added in the last
