@@ -534,9 +534,10 @@ function hr_request_correction_panel(array $request, array $user, bool $asStaff,
         $day = new DateTimeImmutable($c['work_date']);
         $row = dtr_card(['id' => (int) $emp['id'], 'startDate' => $emp['start_date'], 'endDate' => $emp['end_date']], $day, $day, today())['rows'][0];
         $s = $row['slots'];
-        $first = $s['amIn'] ?? $s['pmIn'];
-        $last = $s['otOut'] ?? $s['pmOut'] ?? $s['amOut'];
-        $now = $first || $last ? ($first ? $clock($first) : '—') . ' – ' . ($last && $last !== $first ? $clock($last) : '—') : ($row['note'] !== '' ? $row['note'] : 'No times');
+        // Morning and afternoon, as on the DTR: "7:50 AM – 12:00 PM · 1:00 PM – —"
+        $pair = function ($a, $b) use ($clock) { return $a || $b ? ($clock($a) ?: '—') . ' – ' . ($clock($b) ?: '—') : ''; };
+        $now = implode(' · ', array_filter([$pair($s['amIn'] ?? null, $s['amOut'] ?? null), $pair($s['pmIn'] ?? null, $s['pmOut'] ?? null)]));
+        if ($now === '') $now = $row['note'] !== '' ? $row['note'] : 'No times';
     }
     $canDecide = $asStaff && $c['status'] === 'pending' && in_array($access, ['open', 'mine'], true) && (!$own || decides_own_requests($user)) && decision_allowed((int) $c['emp_id']);
     ?>
@@ -547,8 +548,7 @@ function hr_request_correction_panel(array $request, array $user, bool $asStaff,
         </div>
         <dl>
             <div><dt>Day</dt><dd><?= h((new DateTimeImmutable($c['work_date']))->format('D, M j, Y')) ?></dd></div>
-            <div><dt>Check-in asked</dt><dd><?= h($clock($c['time_in']) ?: 'Keep as recorded') ?></dd></div>
-            <div><dt>Check-out asked</dt><dd><?= h($clock($c['time_out']) ?: 'Keep as recorded') ?></dd></div>
+            <div><dt>Asked for</dt><dd><?= h(correction_asked_text(correction_asked($c))) ?><small class="muted">The other times stay as recorded.</small></dd></div>
             <div><dt><?= $c['status'] === 'approved' ? 'DTR shows' : 'DTR shows now' ?></dt><dd><?= h($now) ?></dd></div>
         </dl>
         <?php if ($canDecide): ?>

@@ -166,9 +166,12 @@ function self_correction_card(array $state, int $id, bool $openForm = false): vo
     echo '<p class="hint full correction-intro">' . icon('inbox', 14) . '<span>This opens a request to HR in <strong>Contact HR</strong> (topic: Attendance or DTR). HR may reply there with questions, and you’ll be notified when they approve or decline it.</span></p>';
     field('date', 'Day to correct', $state['today'], 'date');
     echo '<span class="correction-spacer" aria-hidden="true"></span>';
-    field('in', 'Correct time in', '', 'time', false);
-    field('out', 'Correct time out', '', 'time', false);
-    echo '<p class="hint full">Fill in only the time that’s missing or wrong; leave the other blank to keep it as recorded.</p>';
+    // The DTR's four times (CORRECTION_SLOTS): e.g. only "Afternoon in" when the scanner missed the return from lunch.
+    field('amIn', 'Morning in', '', 'time', false);
+    field('amOut', 'Morning out', '', 'time', false);
+    field('pmIn', 'Afternoon in', '', 'time', false);
+    field('pmOut', 'Afternoon out', '', 'time', false);
+    echo '<p class="hint full">Fill in only the times that are missing or wrong, the same as on your DTR; leave the others blank to keep them as recorded.</p>';
     echo '<label class="field full"><span>What happened?</span><textarea class="input" name="reason" rows="3" maxlength="1000" required placeholder="e.g. The scanner didn’t read my fingerprint when I arrived. My supervisor can confirm."></textarea></label>';
     echo '<label class="field full"><span>Supporting file <span class="muted">(optional)</span></span><input class="input" type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.xlsx,.xls">'
         . '<small class="hint">For example a photo of the logbook or an approved pass slip. PDF, JPG, PNG, Word or Excel, up to ' . MESSAGE_ATTACHMENT_MAX_MB . ' MB.</small></label>';
@@ -179,7 +182,7 @@ function self_correction_card(array $state, int $id, bool $openForm = false): vo
         foreach (array_slice($mine, 0, 4) as $c) {
             $style = ['approved' => 'ok', 'rejected' => 'bad', 'pending' => 'warn'][$c['status']] ?? 'plain';
             $label = ['approved' => 'Approved', 'rejected' => 'Declined', 'pending' => 'Pending'][$c['status']] ?? $c['status'];
-            $times = trim(($c['in'] ? 'In ' . self_clock12($c['in']) : '') . ($c['in'] && $c['out'] ? ' · ' : '') . ($c['out'] ? 'Out ' . self_clock12($c['out']) : ''));
+            $times = correction_asked_text($c['asked'] ?? []);
             echo '<div class="self-correction"><span><strong>' . h((new DateTimeImmutable($c['date']))->format('D, M j')) . '</strong><small>' . h($times) . '</small>'
                 . (!empty($c['requestId']) ? '<a class="self-correction-link" href="' . h(page_url('contact-hr', ['id' => $c['requestId']])) . '">View request</a>' : '') . '</span>'
                 . '<span class="badge ' . $style . '">' . h($label) . '</span>';
@@ -205,7 +208,7 @@ function hr_corrections_card(array $state): void
         return [
             $person ? employee_name($person) : 'Former employee',
             (new DateTimeImmutable($c['date']))->format('D, M j, Y'),
-            trim(($c['in'] ? 'Check-in ' . self_clock12($c['in']) : '') . ($c['in'] && $c['out'] ? ' · ' : '') . ($c['out'] ? 'Check-out ' . self_clock12($c['out']) : '')),
+            correction_asked_text($c['asked'] ?? []),
             $c['reason'],
             function () use ($c) {
                 if (!decision_allowed((int) $c['empId'])) { echo '<span class="muted">Your request</span>'; return; }

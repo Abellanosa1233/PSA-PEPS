@@ -127,7 +127,7 @@ function system_log_snapshot(string $action, array $in): array
             case 'coe.update': case 'coe.send':
                 return ['request' => system_log_request((int) ($in['requestId'] ?? 0))];
             case 'correction.decide': case 'correction.cancel':
-                $c = q('SELECT id, emp_id, work_date, time_in, time_out FROM attendance_corrections WHERE id = ?', [$id])->fetch();
+                $c = q('SELECT * FROM attendance_corrections WHERE id = ?', [$id])->fetch();
                 return ['correction' => $c ?: null];
             case 'event.save': case 'event.delete':
                 $e = $id ? q('SELECT title, event_date FROM events WHERE id = ?', [$id])->fetch() : null;
@@ -235,7 +235,7 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             $c = $before['correction'] ?? null;
             $empId = $c ? (int) $c['emp_id'] : null;
             return ['Attendance', ($action === 'correction.decide' ? $verdict($in['status'] ?? '') : 'Cancelled') . ' ' . $who($empId) . ' attendance correction'
-                . ($c ? ' for ' . system_log_dates($c['work_date']) . ' (' . trim(($c['time_in'] ? 'in ' . substr($c['time_in'], 0, 5) : '') . ' ' . ($c['time_out'] ? 'out ' . substr($c['time_out'], 0, 5) : '')) . ')' : ''), $empId];
+                . ($c ? ' for ' . system_log_dates($c['work_date']) . ' (' . correction_asked_text(correction_asked($c)) . ')' : ''), $empId];
 
         // Employees and accounts
         case 'employee.save':

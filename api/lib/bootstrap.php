@@ -516,6 +516,11 @@ function ensure_attendance_corrections(): void
     if ((int) q("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns WHERE table_schema = ? AND table_name = 'attendance_corrections' AND column_name = 'reason'", [DB_NAME])->fetchColumn() < 1000) {
         q('ALTER TABLE attendance_corrections MODIFY reason VARCHAR(1000) NOT NULL');
     }
+    // The DTR's four times the employee asks for (correction_asked): morning in/out, afternoon in/out. Older
+    // corrections have only time_in / time_out (first check-in, last check-out).
+    if (!q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'attendance_corrections' AND column_name = 'am_in'", [DB_NAME])->fetchColumn()) {
+        q('ALTER TABLE attendance_corrections ADD COLUMN am_in TIME NULL, ADD COLUMN am_out TIME NULL, ADD COLUMN pm_in TIME NULL, ADD COLUMN pm_out TIME NULL');
+    }
     // The HR request (Contact HR ticket) the correction was sent as; HR decides it there (api/lib/hr-requests.php).
     if (!q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'attendance_corrections' AND column_name = 'hr_request_id'", [DB_NAME])->fetchColumn()) {
         q('ALTER TABLE attendance_corrections ADD COLUMN hr_request_id INT NULL, ADD INDEX idx_correction_request (hr_request_id)');

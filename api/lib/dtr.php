@@ -354,6 +354,24 @@ function dtr_worked(array $s): array
     return [$regular, $span($s['otIn'], $s['otOut'])];
 }
 
+/* Minutes worked inside office hours: $start–12:00 and 1:00–$end (the lunch hour after noon). Coming early or
+   staying late doesn't make up for arriving late, leaving early or a missing half day, so undertime (CS Form 48)
+   is the required day less these minutes. */
+function dtr_in_schedule(array $s, string $start, string $end): int
+{
+    $lunchEnd = sprintf('%02d:%02d', intdiv(dtr_minutes(DTR_NOON) + DTR_LUNCH_MINUTES, 60), (dtr_minutes(DTR_NOON) + DTR_LUNCH_MINUTES) % 60);
+    $windows = [[$start, DTR_NOON], [$lunchEnd, $end]];
+    $within = function ($a, $b) use ($windows) {
+        if ($a === null || $b === null || $b <= $a) return 0;
+        $m = 0;
+        foreach ($windows as [$from, $to]) $m += max(0, dtr_minutes(min($b, $to)) - dtr_minutes(max($a, $from)));
+        return $m;
+    };
+    // In and out only, no lunch punches: the whole span, less the lunch hour (outside both windows anyway).
+    if ($s['amIn'] !== null && $s['amOut'] === null && $s['pmIn'] === null && $s['pmOut'] !== null) return $within($s['amIn'], $s['pmOut']);
+    return $within($s['amIn'], $s['amOut']) + $within($s['pmIn'], $s['pmOut']);
+}
+
 function dtr_hm(int $minutes): string
 {
     return $minutes > 0 ? intdiv($minutes, 60) . ':' . str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT) : '';
@@ -463,10 +481,11 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
             if ($note === '' && !$weekend && $day < $today && !$outside) { $note = 'Absent'; $totals['absences']++; }
         } else {
             $totals['daysPresent']++;
-            // Undertime (CS Form 48): hours short of the required day, once the day has an arrival and a departure.
+            // Undertime (CS Form 48): time short of the required day within office hours (dtr_in_schedule), once the day
+            // has an arrival and a departure.
             $arrived = $slots['amIn'] ?? $slots['pmIn'];
             $left = $slots['otOut'] ?? $slots['pmOut'] ?? $slots['amOut'];
-            if (!$weekend && $arrived !== null && $left !== null && $left > $arrived) $undertime = max(0, $requiredMinutes - $regular);
+            if (!$weekend && $arrived !== null && $left !== null && $left > $arrived) $undertime = max(0, $requiredMinutes - dtr_in_schedule($slots, $settings['workStart'] ?? '08:00', $settings['workEnd'] ?? '17:00'));
         }
         $totals['regular'] += $regular;
         $totals['overtime'] += $overtime;
@@ -486,6 +505,30 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
 /* An employee asks for a missing or wrong time to be fixed. It goes to HR as an HR request (Contact HR, topic
    Attendance or DTR): HR accepts it like any request, talks it over with the employee there if needed, and
    approves or declines the correction from the request (act_correction_decide). */
+/* A correction asks for any of the DTR's four times; the others stay as recorded. */
+const CORRECTION_SLOTS = ['amIn' => ['am_in', 'Morning in'], 'amOut' => ['am_out', 'Morning out'], 'pmIn' => ['pm_in', 'Afternoon in'], 'pmOut' => ['pm_out', 'Afternoon out']];
+
+/* The times a correction (its database row) asks for: [slot => 'HH:MM']. An older correction, with only a check-in and
+   check-out, gives ['in' => …, 'out' => …]. */
+function correction_asked(array $c): array
+{
+    $asked = [];
+    foreach (CORRECTION_SLOTS as $slot => [$column]) if (!empty($c[$column])) $asked[$slot] = substr($c[$column], 0, 5);
+    if ($asked) return $asked;
+    if (!empty($c['time_in'])) $asked['in'] = substr($c['time_in'], 0, 5);
+    if (!empty($c['time_out'])) $asked['out'] = substr($c['time_out'], 0, 5);
+    return $asked;
+}
+
+/* 'Afternoon in 1:00 PM · Afternoon out 5:00 PM' */
+function correction_asked_text(array $asked): string
+{
+    $labels = ['in' => 'Check-in', 'out' => 'Check-out'] + array_map(function ($s) { return $s[1]; }, CORRECTION_SLOTS);
+    $parts = [];
+    foreach ($asked as $slot => $hm) $parts[] = ($labels[$slot] ?? $slot) . ' ' . date('g:i A', strtotime('2000-01-01 ' . $hm));
+    return implode(' · ', $parts);
+}
+
 function act_correction_create(array $in, array $user = [], ?array $file = null): array
 {
     ensure_attendance_corrections();
@@ -494,17 +537,21 @@ function act_correction_create(array $in, array $user = [], ?array $file = null)
     $day = date_in($in, 'date', true, 'Date');
     if ($day > today()) fail('You can only correct today or an earlier day.', 422, 'date');
     if ($day < $emp['start_date']) fail('That date is before your start date.', 422, 'date');
-    $in1 = time_in($in, 'in');
-    $out1 = time_in($in, 'out');
-    if ($in1 === null && $out1 === null) fail('Enter the correct check-in, check-out, or both.', 422, 'in');
-    if ($in1 !== null && $out1 !== null && $out1 <= $in1) fail('Check-out must be later than check-in.', 422, 'out');
+    $slots = [];
+    foreach (CORRECTION_SLOTS as $slot => $x) $slots[$slot] = time_in($in, $slot);
+    $set = array_values(array_filter($slots));
+    if (!$set) fail('Enter at least one time to correct.', 422, 'amIn');
+    for ($i = 1; $i < count($set); $i++) {
+        if ($set[$i] <= $set[$i - 1]) fail('Times must go in order: morning in, morning out, afternoon in, afternoon out.', 422, 'amIn');
+    }
     $reason = str_in($in, 'reason', 1000, true, 'What happened');
     if (q("SELECT COUNT(*) FROM attendance_corrections WHERE emp_id = ? AND work_date = ? AND status = 'pending'", [$emp['id'], $day])->fetchColumn()) {
         fail('You already have a pending correction for that day. Cancel it first to send a new one.', 422, 'date');
     }
     db()->beginTransaction();
     try {
-        q('INSERT INTO attendance_corrections (emp_id, work_date, time_in, time_out, reason) VALUES (?,?,?,?,?)', [$emp['id'], $day, $in1, $out1, $reason]);
+        q('INSERT INTO attendance_corrections (emp_id, work_date, am_in, am_out, pm_in, pm_out, reason) VALUES (?,?,?,?,?,?,?)',
+            [$emp['id'], $day, $slots['amIn'], $slots['amOut'], $slots['pmIn'], $slots['pmOut'], $reason]);
         $id = (int) db()->lastInsertId();
         $requestId = null;
         if (!empty($user['id']) && !is_admin($user)) {
@@ -512,9 +559,10 @@ function act_correction_create(array $in, array $user = [], ?array $file = null)
             q("INSERT INTO hr_requests (user_id, emp_id, topic, subject, status, employee_seen_at) VALUES (?,?,'attendance',?,'open',NOW())",
                 [$user['id'], $emp['id'], 'Attendance correction · ' . (new DateTimeImmutable($day))->format('M j, Y')]);
             $requestId = (int) db()->lastInsertId();
+            $lines = [];
+            foreach (CORRECTION_SLOTS as $slot => [, $name]) if ($slots[$slot] !== null) $lines[] = $name . ': ' . date('g:i A', strtotime($slots[$slot]));
             hr_request_add_message($requestId, $user, false, 'Please correct my attendance on ' . $label . ".\n"
-                . 'Check-in: ' . ($in1 !== null ? date('g:i A', strtotime($in1)) : 'keep as recorded') . "\n"
-                . 'Check-out: ' . ($out1 !== null ? date('g:i A', strtotime($out1)) : 'keep as recorded') . "\n"
+                . implode("\n", $lines) . "\n" . '(The other times stay as recorded.)' . "\n"
                 . 'What happened: ' . $reason, $file);
             q('UPDATE attendance_corrections SET hr_request_id = ? WHERE id = ?', [$requestId, $id]);
         }
@@ -558,7 +606,20 @@ function act_correction_decide(array $in, array $user): array
     }
     $note = trim((string) ($in['note'] ?? ''));
     if (mb_strlen($note) > 1000) fail('Keep the note to HR’s reply under 1,000 characters.', 422, 'note');
-    if ($status === 'approved') {
+    $asked = correction_asked($c);
+    if ($status === 'approved' && !isset($asked['in']) && !isset($asked['out'])) {
+        // Onto the DTR's four times, the way HR edits a DTR (act_dtr_edit): the asked times replace those, the rest stay.
+        $emp = employee_exists((int) $c['emp_id']);
+        $date = new DateTimeImmutable($c['work_date']);
+        $now = dtr_card(['id' => (int) $emp['id'], 'startDate' => $emp['start_date'], 'endDate' => $emp['end_date']], $date, $date, today())['rows'][0]['slots'];
+        $times = [];
+        foreach (CORRECTION_SLOTS as $slot => $x) $times[$slot] = $asked[$slot] ?? ($now[$slot] ?? null);
+        $set = array_values(array_filter($times));
+        for ($i = 1; $i < count($set); $i++) {
+            if ($set[$i] <= $set[$i - 1]) fail('With this correction the DTR’s times would be out of order (' . correction_asked_text(array_filter($times)) . '). Decline it and ask for the right times.');
+        }
+        act_dtr_edit(['empId' => $emp['id'], 'date' => $c['work_date'], 'reason' => 'Attendance correction' . ($c['hr_request_id'] ? ' (HR request #' . $c['hr_request_id'] . ')' : '')] + $times, $user);
+    } elseif ($status === 'approved') {
         $rec = q('SELECT time_in, time_out FROM attendance WHERE work_date = ? AND emp_id = ?', [$c['work_date'], $c['emp_id']])->fetch();
         $newIn = $c['time_in'] ?? ($rec['time_in'] ?? null);
         $newOut = $c['time_out'] ?? ($rec['time_out'] ?? null);
@@ -574,7 +635,7 @@ function act_correction_decide(array $in, array $user): array
             hr_request_note((int) $request['id'], $user, 'Accepted by ' . hr_request_handler_name((int) $user['id']));
         }
         $day = (new DateTimeImmutable($c['work_date']))->format('l, F j, Y');
-        $times = trim(($c['time_in'] ? 'check-in ' . date('g:i A', strtotime($c['time_in'])) : '') . ($c['time_in'] && $c['time_out'] ? ' and ' : '') . ($c['time_out'] ? 'check-out ' . date('g:i A', strtotime($c['time_out'])) : ''));
+        $times = mb_strtolower(correction_asked_text($asked));
         $body = ($status === 'approved'
             ? 'Your attendance correction for ' . $day . ' was approved. Your DTR now shows ' . $times . '.'
             : 'Your attendance correction for ' . $day . ' was declined. Your DTR stays as recorded. You can reply here if you have questions.')
@@ -594,7 +655,7 @@ function approved_corrections(int $empId, string $from, string $to): array
     ensure_attendance_corrections();
     $out = [];
     foreach (q("SELECT work_date, TIME_FORMAT(time_in, '%H:%i') AS i, TIME_FORMAT(time_out, '%H:%i') AS o FROM attendance_corrections
-                WHERE emp_id = ? AND status = 'approved' AND work_date BETWEEN ? AND ? ORDER BY decided_at", [$empId, $from, $to])->fetchAll() as $c) {
+                WHERE emp_id = ? AND status = 'approved' AND (time_in IS NOT NULL OR time_out IS NOT NULL) AND work_date BETWEEN ? AND ? ORDER BY decided_at", [$empId, $from, $to])->fetchAll() as $c) {
         $out[$c['work_date']] = ['in' => $c['i'], 'out' => $c['o']];
     }
     return $out;

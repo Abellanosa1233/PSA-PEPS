@@ -113,7 +113,7 @@ function build_state(array $user): array
     ensure_attendance_corrections();
     $hmOrNull = function ($t) { return $t === null ? null : substr($t, 0, 5); };
     $state['corrections'] = array_map(function ($c) use ($hmOrNull) {
-        return ['id' => (int) $c['id'], 'empId' => (int) $c['emp_id'], 'date' => $c['work_date'], 'in' => $hmOrNull($c['time_in']), 'out' => $hmOrNull($c['time_out']),
+        return ['id' => (int) $c['id'], 'empId' => (int) $c['emp_id'], 'date' => $c['work_date'], 'in' => $hmOrNull($c['time_in']), 'out' => $hmOrNull($c['time_out']), 'asked' => correction_asked($c),
             'reason' => $c['reason'], 'status' => $c['status'], 'createdAt' => $c['created_at'], 'decidedAt' => $c['decided_at'],
             'requestId' => isset($c['hr_request_id']) ? ((int) $c['hr_request_id'] ?: null) : null];
     }, q("SELECT * FROM attendance_corrections WHERE status = 'pending' OR decided_at >= NOW() - INTERVAL 60 DAY ORDER BY created_at DESC, id DESC")->fetchAll());
