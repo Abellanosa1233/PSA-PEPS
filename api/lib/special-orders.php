@@ -1161,7 +1161,8 @@ function act_special_order_email(array $in): array
 }
 
 /* One calendar entry per day of the activity (up to 31 days), during office hours, with the
-   activity and the participant's name (or how many participants, with their names in the detail). */
+   activity and the participant's name (or how many participants, with their names in the detail).
+   Everyone sees it, so the whole office knows who is out on the assignment. */
 function special_order_add_to_calendar(int $leadId): int
 {
     ensure_announcements(); // adds events.for_employees on older databases
@@ -1180,7 +1181,7 @@ function special_order_add_to_calendar(int $leadId): int
     $last = new DateTimeImmutable($r['end_date'] ?: $r['start_date']);
     $n = 0;
     while ($day <= $last && $n < 31) {
-        q("INSERT INTO events (event_date, start_time, end_time, title, detail, for_employees, source) VALUES (?,?,?,?,?,0,'special_order')",
+        q("INSERT INTO events (event_date, start_time, end_time, title, detail, for_employees, source) VALUES (?,?,?,?,?,1,'special_order')",
             [$day->format('Y-m-d'), $settings['workStart'] ?: '08:00', $settings['workEnd'] ?: '17:00', $title, $detail]);
         $day = $day->modify('+1 day');
         $n++;

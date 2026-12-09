@@ -54,7 +54,7 @@ usort($calendarEvents, function ($a, $b) use ($rank) {
     return [$a['date'], -($rank[$a['importance'] ?? 'normal'] ?? 0), $a['start']] <=> [$b['date'], -($rank[$b['importance'] ?? 'normal'] ?? 0), $b['start']];
 });
 foreach ($calendarEvents as $event) {
-    if (($isAdmin || $event['forEmployees']) && $event['date'] >= $from && $event['date'] <= $through) {
+    if ($event['date'] >= $from && $event['date'] <= $through) {
         $timeRange = date('g:i A', strtotime($event['start'])) . '–' . date('g:i A', strtotime($event['end']));
         $detail = trim((string) $event['detail']);
         $detailId = 'work-calendar-event-' . (int) $event['id'];
@@ -70,7 +70,7 @@ foreach ($calendarEvents as $event) {
             // HR's own events can be edited (event_editable); ones a Special Order added follow the SO.
             'event' => ($event['source'] ?? null) === null ? [
                 'id' => (int) $event['id'], 'date' => $event['date'], 'start' => $event['start'], 'end' => $event['end'], 'title' => $event['title'],
-                'detail' => (string) $event['detail'], 'importance' => $importance, 'forEmployees' => (bool) $event['forEmployees'],
+                'detail' => (string) $event['detail'], 'importance' => $importance,
             ] : null,
             'source' => $event['source'] ?? null];
         $byDay[$event['date']][] = [
@@ -354,7 +354,6 @@ $visibleCount = 2;
                         <?php endforeach; ?>
                     </div>
                 </fieldset>
-                <label class="check full"><input type="checkbox" name="forEmployees" value="1"<?= (!$eventFormError || isset($eventFormValues['forEmployees'])) ? ' checked' : '' ?>> Show on employee schedules</label>
             </div>
         </div>
         <div class="modal-foot">
@@ -430,7 +429,6 @@ document.querySelectorAll('[data-close-work-calendar-entry]').forEach(function (
         eventEnd.value = values.end || '';
         var level = eventForm.querySelector('input[name="importance"][value="' + (values.importance || 'normal') + '"]');
         if (level) level.checked = true;
-        eventForm.elements.namedItem('forEmployees').checked = values.forEmployees !== false;
         setEventDate(values.date);
     }
     document.querySelectorAll('[data-edit-work-calendar-event]').forEach(function (button) {

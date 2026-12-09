@@ -462,6 +462,8 @@ function ensure_announcements(): void
     // Who added it: they aren't notified of their own event (calendar_event_updates).
     $col = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'created_by'", [DB_NAME])->fetchColumn();
     if (!$col) q('ALTER TABLE events ADD COLUMN created_by INT NULL');
+    // Everything on the work calendar is for everyone (HR events, SO events); events from before were sometimes HR's only.
+    q('UPDATE events SET for_employees = 1 WHERE for_employees = 0');
     $checked = true;
 }
 

@@ -446,7 +446,7 @@ function calendar_event_updates(bool $allEvents, int $userId): array
     ensure_announcements(); // events.created_at / created_by on older databases
     $updates = [];
     $rows = q('SELECT id, event_date, start_time, title, importance, created_at FROM events
-                WHERE created_at >= ? AND event_date >= CURDATE() AND source IS NULL' . ($allEvents ? '' : ' AND for_employees = 1') . '
+                WHERE created_at >= ? AND event_date >= CURDATE() AND source IS NULL
                   AND (created_by IS NULL OR created_by <> ?) ORDER BY created_at DESC LIMIT 5', [date('Y-m-d H:i:s', strtotime('-7 days')), $userId])->fetchAll();
     foreach ($rows as $e) {
         $updates[] = [

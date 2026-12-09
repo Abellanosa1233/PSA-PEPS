@@ -667,7 +667,7 @@ function act_event_save(array $in, array $user = []): array
     ensure_announcements(); // adds events.for_employees on older databases
     if ($id) event_editable($id);
     $importance = one_of(str_in($in, 'importance', 10, false) ?: 'normal', array_keys(EVENT_IMPORTANCE), 'Importance');
-    $vals = [date_in($in, 'date'), $start, $end, str_in($in, 'title', 160, true, 'Title'), str_in($in, 'detail', 255, false), empty($in['forEmployees']) ? 0 : 1, $importance];
+    $vals = [date_in($in, 'date'), $start, $end, str_in($in, 'title', 160, true, 'Title'), str_in($in, 'detail', 255, false), 1, $importance]; // every event is for everyone
     if ($id) q('UPDATE events SET event_date=?, start_time=?, end_time=?, title=?, detail=?, for_employees=?, importance=? WHERE id = ?', array_merge($vals, [$id]));
     else q('INSERT INTO events (event_date,start_time,end_time,title,detail,for_employees,importance,created_at,created_by) VALUES (?,?,?,?,?,?,?,NOW(),?)', array_merge($vals, [($user['id'] ?? 0) ?: null])); // everyone else is notified of it (calendar_event_updates)
     return [];

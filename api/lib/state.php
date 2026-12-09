@@ -67,6 +67,7 @@ function build_state(array $user): array
     }
     $attendance = array_map(function ($day) { return (object) $day; }, $attendance);
 
+    ensure_announcements(); // the events table is up to date (columns, SO events for everyone) before it is read
     $events = array_map(function ($e) use ($hm) {
         return [
             'id' => (int) $e['id'], 'date' => $e['event_date'], 'start' => $hm($e['start_time']), 'end' => $hm($e['end_time']),
@@ -207,11 +208,9 @@ function scope_state_to_employee(array $state, int $me): array
         if ($kept) $attendance[$day] = (object) $kept;
     }
     $settings = array_intersect_key($state['settings'], array_flip(['company', 'workspace', 'currency', 'allowances', 'workStart', 'workEnd']));
-    // Only calendar events HR marked for employees, today and the next two weeks.
-    $soon = (new DateTimeImmutable($state['today']))->modify('+14 days')->format('Y-m-d');
-    $events = array_values(array_filter($state['events'], function ($e) use ($state, $soon) {
-        return $e['forEmployees'] && $e['date'] >= $state['today'] && $e['date'] <= $soon;
-    }));
+    // Every calendar event, past and future: everything on the work calendar is for everyone, it shows any month,
+    // and each other place (today's schedule, the bell) picks its own dates.
+    $events = $state['events'];
     return [
         'user' => $state['user'],
         'today' => $state['today'],
