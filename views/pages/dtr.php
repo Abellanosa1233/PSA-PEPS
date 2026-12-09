@@ -20,6 +20,7 @@ if ($choice === 'all') {
 } elseif (isset($people[(int) $choice])) {
     $selected[] = $people[(int) $choice];
 }
+if ($isAdmin && $selected) system_log_open($user, 'dtr', $choice === 'all' ? 0 : (int) $choice, ['period' => $from->format('M j') . '–' . $to->format('M j, Y')]);
 
 // One CS Form 48 per employee (it lists days 1–31; days outside the chosen period stay blank), two per sheet.
 $cards = [];

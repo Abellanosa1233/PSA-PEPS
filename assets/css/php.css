@@ -726,7 +726,7 @@ table.data.work-calendar td { height: 122px; padding: 8px 9px; vertical-align: t
 .work-calendar li strong { font-size: 11px; font-weight: 600; }
 .work-calendar li small { margin-top: 2px; color: var(--fg-2); font-size: 10px; }
 .work-calendar-more { display: block; margin-top: 4px; padding: 0 2px; color: var(--primary); font-size: 11px; font-weight: 600; }
-.work-calendar .work-calendar-item.is-event { border-left-color: var(--primary); background: var(--info-bg); color: var(--info); }
+.work-calendar .work-calendar-item.is-event { border-left-color: var(--company-event); background: var(--company-event-bg); color: var(--company-event); } /* teal (--company-event) */
 .work-calendar .work-calendar-item.is-event small { color: inherit; }
 .work-calendar .work-calendar-item.is-leave { border-left-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
 .work-calendar .work-calendar-item.is-leave small { color: inherit; }
@@ -742,12 +742,10 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .work-calendar-day li { display: grid; gap: 4px; min-width: 0; padding: 11px 12px; border: 1px solid var(--line); border-left: 3px solid var(--primary); border-radius: var(--radius-sm); background: var(--surface); overflow-wrap: anywhere; }
 .work-calendar-day li strong { color: var(--fg); font-size: 13px; font-weight: 600; }
 .work-calendar-day li small { color: var(--fg-2); font-size: 11.5px; line-height: 1.4; }
-.work-calendar-day li.is-event { border-left-color: var(--primary); }
+.work-calendar-day li.is-event { border-left-color: var(--company-event); background: var(--company-event-bg); }
 .work-calendar-day li.is-leave { border-left-color: var(--ok); }
 .work-calendar-day li.is-assignment { border-left-color: var(--info); }
-.work-calendar-day li.work-calendar-holiday { border-left-color: var(--bad); background: var(--bad-bg); }
-.work-calendar-day li.work-calendar-holiday.is-non-working { border-left-color: var(--warn); background: var(--warn-bg); }
-.work-calendar-day li.work-calendar-holiday.is-working { border-left-color: var(--info); background: var(--info-bg); }
+.work-calendar-day li.work-calendar-holiday { border-left-color: var(--holiday); background: var(--holiday-bg); color: var(--holiday); }
 .work-calendar-day li.work-calendar-holiday strong,
 .work-calendar-day li.work-calendar-holiday small { color: inherit; }
 .work-calendar-day li[role="button"] { cursor: pointer; transition: background .15s ease, border-color .15s ease, box-shadow .15s ease; }
@@ -761,6 +759,19 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .work-calendar-entry-facts dd { margin: 3px 0 0; color: var(--fg); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .work-calendar-entry-detail .modal-body { display: grid; gap: 14px; }
 .work-calendar-entry-detail .work-calendar-entry-facts { margin: 0; }
+/* Time off: a leave request's details (leave_review_dialogs), opened by clicking its row. */
+.data tbody tr.is-clickable { cursor: pointer; }
+.data tbody tr.is-clickable:hover td { background: var(--surface-2); }
+.leave-review-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.leave-review-facts > div { min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.leave-review-facts > div.wide { grid-column: 1 / -1; }
+.leave-review-facts dt { color: var(--fg-2); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.leave-review-facts dd { margin: 4px 0 0; color: var(--fg); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.leave-review-dialog .modal-body { display: grid; gap: 12px; }
+.leave-review-actions { display: flex; align-items: center; gap: 8px; }
+.leave-review-actions form { display: flex; margin: 0; }
+.leave-review-spacer { flex: 1; }
+@media (max-width: 560px) { .leave-review-facts { grid-template-columns: minmax(0, 1fr); } }
 .work-calendar-entry-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .work-calendar-entry-actions form { display: flex; margin: 0; }
 .work-calendar-entry-actions .web-inline { margin-right: auto; }
@@ -792,22 +803,22 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .work-calendar-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; padding: 10px 18px; border-bottom: 1px solid var(--line); color: var(--fg-2); font-size: 10.5px; }
 .work-calendar-legend > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .work-calendar-key { width: 8px; height: 8px; border-radius: 50%; background: var(--work-calendar-key-color, var(--primary)); }
-.work-calendar-key.is-event { --work-calendar-key-color: var(--primary); }
+.work-calendar-key.is-event { --work-calendar-key-color: var(--company-event); }
 .work-calendar-key.is-leave { --work-calendar-key-color: var(--ok); }
 .work-calendar-key.is-assignment { --work-calendar-key-color: var(--info); }
-.work-calendar-key.is-holiday { --work-calendar-key-color: var(--bad); }
-/* Event importance (EVENT_IMPORTANCE): Normal keeps the event blue; Important is amber, Urgent red. */
-.work-calendar-key.is-important { --work-calendar-key-color: var(--warn); }
+.work-calendar-key.is-holiday { --work-calendar-key-color: var(--holiday); }
+/* Event importance (EVENT_IMPORTANCE): Normal company events are teal; Important is orange, Urgent red (holidays are amber). */
+.work-calendar-key.is-important { --work-calendar-key-color: var(--important); }
 .work-calendar-key.is-urgent { --work-calendar-key-color: var(--bad); box-shadow: 0 0 0 2px var(--bad-bg); }
-.work-calendar .work-calendar-item.is-event.is-important { border-left-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
+.work-calendar .work-calendar-item.is-event.is-important { border-left-color: var(--important); background: var(--important-bg); color: var(--important); }
 .work-calendar .work-calendar-item.is-event.is-urgent { border-left-color: var(--bad); border-left-width: 4px; background: var(--bad-bg); color: var(--bad); }
-.work-calendar-day li.is-event.is-important { border-left-color: var(--warn); background: var(--warn-bg); }
+.work-calendar-day li.is-event.is-important { border-left-color: var(--important); background: var(--important-bg); }
 .work-calendar-day li.is-event.is-urgent { border-left-color: var(--bad); border-left-width: 4px; background: var(--bad-bg); }
 .event-importance { margin: 0; padding: 0; border: 0; min-width: 0; }
 .event-importance legend { margin-bottom: 6px; padding: 0; color: var(--fg-2); font-size: 12px; font-weight: 600; }
 .event-importance-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.event-importance-option { --importance: var(--primary); display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--fg); font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.event-importance-option.is-important { --importance: var(--warn); }
+.event-importance-option { --importance: var(--company-event); display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--fg); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.event-importance-option.is-important { --importance: var(--important); }
 .event-importance-option.is-urgent { --importance: var(--bad); }
 .event-importance-option input { position: absolute; opacity: 0; pointer-events: none; }
 .event-importance-option i { width: 10px; height: 10px; border-radius: 50%; background: var(--importance); }
@@ -836,14 +847,18 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .work-date-day { position: relative; display: grid; place-items: center; min-height: 32px; color: var(--fg); text-decoration: none; border-radius: var(--radius-sm); }
 .work-date-day:hover { background: var(--surface-2); text-decoration: none; }
 .work-date-day[aria-current="date"] { background: var(--primary); color: var(--primary-fg); }
-.work-date-day.has-holiday::after, .work-holiday-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--bad); }
+.work-date-day.has-holiday::after, .work-holiday-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--holiday); }
 .work-date-day.has-holiday::after { content: ""; position: absolute; bottom: 3px; }
 .work-date-day.has-holiday[aria-current="date"]::after { background: currentColor; }
 .work-holiday-dot { display: inline-block; margin-inline-end: 4px; vertical-align: middle; }
 .work-date-footer { padding-top: 8px; border-top: 1px solid var(--line); font-size: 11px; color: var(--fg-2); }
-.work-calendar .work-calendar-holiday { padding-inline: 4px; border-left-color: currentColor; border-radius: var(--radius-sm); color: var(--bad); background: var(--bad-bg); }
-.work-calendar .work-calendar-holiday.is-non-working { color: var(--warn); background: var(--warn-bg); }
-.work-calendar .work-calendar-holiday.is-working { color: var(--info); background: var(--info-bg); }
+/* Work calendar colors, each kind its own: company events teal, Important orange, Urgent red, leave green,
+   assignments slate, holidays amber. Every kind of holiday (regular, special non-working, working) has the same amber; its
+   label says which it is. */
+:root { --holiday: var(--warn); --holiday-bg: var(--warn-bg); --important: #c2410c; --important-bg: #ffead6; --company-event: #0f766e; --company-event-bg: #dcf3ef; }
+:root[data-theme="dark"] { --important: #fb923c; --important-bg: #45240f; --company-event: #5fd3c2; --company-event-bg: #113a36; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --important: #fb923c; --important-bg: #45240f; --company-event: #5fd3c2; --company-event-bg: #113a36; } }
+.work-calendar .work-calendar-holiday { padding-inline: 4px; border-left-color: currentColor; border-radius: var(--radius-sm); color: var(--holiday); background: var(--holiday-bg); }
 .work-calendar .work-calendar-holiday small { color: inherit; }
 .attendance-clock-button.btn.is-late,
 .attendance-clock-button.btn.is-late:hover {

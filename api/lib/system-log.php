@@ -16,7 +16,7 @@ const SYSTEM_LOG_SKIP = ['theme', 'workspace.switch', 'workspace.view', 'leave.p
 
 const SYSTEM_LOG_CATEGORIES = [
     'Leave', 'Special Orders', 'COE', 'Attendance', 'Employees', 'Accounts', 'Roles',
-    'Recruitment', 'Calendar', 'Documents', 'HR requests', 'Settings', 'Sign-in',
+    'Recruitment', 'Calendar', 'Documents', 'HR requests', 'Reports', 'Settings', 'Sign-in',
 ];
 
 function ensure_system_log(): void
@@ -264,6 +264,8 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             $text = ['account.create' => 'Gave ' . $name . ' a login' . (!empty($in['username']) ? ' (' . $in['username'] . ')' : ''),
                 'account.password' => 'Reset ' . $name . '’s password', 'account.remove' => 'Removed ' . $name . '’s login'][$action];
             return ['Accounts', $text, $empId];
+        case 'admin.create':
+            return ['Accounts', 'Created the administrator account ' . trim((string) ($in['name'] ?? '')) . (!empty($in['username']) ? ' (' . strtolower(trim((string) $in['username'])) . ')' : ''), null];
         case 'password.change': return ['Accounts', 'Changed their own password', $self ?: null];
         case 'profile.save': return ['Accounts', 'Edited their administrator profile', null];
         case 'profile.photo': return ['Accounts', 'Changed their profile photo', $self ?: null];
@@ -365,6 +367,68 @@ function system_log_sign_in(?array $user, string $username, bool $ok, string $re
 {
     system_log_write($user, $ok ? 'login' : 'login.failed', 'Sign-in', $ok ? 'Signed in' : 'Failed sign-in as “' . $username . '”' . ($reason !== '' ? ': ' . $reason : ''),
         $user ? ((int) ($user['employeeId'] ?? 0) ?: (int) ($user['selfEmployeeId'] ?? 0) ?: null) : null, $ok ? 'done' : 'failed', $user ? null : $username);
+}
+
+/* ---------- What HR looks at and takes out of the system ----------
+   Not changes, but worth tracing: exporting a list, opening an employee's file (a leave document, a
+   shared document, a signed SO) and opening a COE, DTR or SO to print. Only staff (HR) access is recorded,
+   not employees opening their own. Opening the same thing again within 10 minutes is recorded once. */
+function system_log_access(array $user, string $action, string $category, string $summary, ?int $targetEmpId = null): void
+{
+    if (!is_admin($user)) return;
+    try {
+        ensure_system_log();
+        $recent = q('SELECT COUNT(*) FROM system_log WHERE user_id = ? AND action = ? AND summary = ? AND created_at > NOW() - INTERVAL 10 MINUTE',
+            [(int) $user['id'], $action, mb_substr($summary, 0, 600)])->fetchColumn();
+        if ($recent) return;
+    } catch (Throwable $e) {
+    }
+    system_log_write($user, $action, $category, $summary, $targetEmpId);
+}
+
+function system_log_export(array $user, string $page): void
+{
+    $xlsx = ($_GET['export'] ?? '') === 'xlsx' ? ' (Excel)' : ' (CSV)';
+    switch ($page) {
+        case 'employees': system_log_access($user, 'export', 'Employees', 'Exported the employee list' . $xlsx); return;
+        case 'attendance': system_log_access($user, 'export', 'Attendance', 'Exported the attendance for ' . system_log_dates(selected_date(date('Y-m-d'))) . $xlsx); return;
+        case 'reports': system_log_access($user, 'export', 'Reports', 'Exported a report' . $xlsx); return;
+        case 'system-log': if (can_view_system_log($user)) system_log_access($user, 'export', 'Settings', 'Exported the system log' . $xlsx); return;
+    }
+}
+
+/* $page is the file or print page opened; $row what it opened (see index.php). */
+function system_log_open(array $user, string $page, int $id, array $row = []): void
+{
+    try {
+        switch ($page) {
+            case 'leave-file':
+                $l = q('SELECT emp_id, leave_type, start_date, end_date FROM leave_requests WHERE id = ?', [$id])->fetch();
+                if (!$l) return;
+                system_log_access($user, 'open.file', 'Leave', 'Opened ' . system_log_name(system_log_employee((int) $l['emp_id'])) . '’s supporting document for ' . $l['leave_type'] . ' (' . system_log_dates($l['start_date'], $l['end_date']) . ')', (int) $l['emp_id']);
+                return;
+            case 'document':
+                $d = q('SELECT emp_id, title FROM employee_documents WHERE id = ?', [$id])->fetch();
+                if (!$d) return;
+                $empId = (int) $d['emp_id'];
+                system_log_access($user, 'open.file', 'Documents', 'Opened the document “' . $d['title'] . '”' . ($empId ? ' shared with ' . system_log_name(system_log_employee($empId)) : ''), $empId ?: null);
+                return;
+            case 'special-order-file': case 'special-order-print': case 'coe-certificate':
+                $lead = $page === 'coe-certificate' ? $id : (int) q('SELECT COALESCE(so_group_id, id) FROM employee_requests WHERE id = ?', [$id])->fetchColumn();
+                $r = $lead ? system_log_request($lead) : null;
+                if (!$r) return;
+                $what = system_log_name(system_log_employee((int) $r['emp_id'])) . '’s ' . system_log_request_text($r);
+                $text = ['special-order-file' => 'Opened the signed copy of ', 'special-order-print' => 'Opened for printing ', 'coe-certificate' => 'Opened for printing '][$page] . $what;
+                if ($page === 'special-order-print' && !empty($_GET['rev'])) $text .= ' (earlier version ' . (int) $_GET['rev'] . ')';
+                system_log_access($user, $page === 'special-order-file' ? 'open.file' : 'open.print', $r['request_type'] === 'coe' ? 'COE' : 'Special Orders', $text, (int) $r['emp_id']);
+                return;
+            case 'dtr':
+                system_log_access($user, 'open.print', 'Attendance', 'Opened ' . ($id ? system_log_name(system_log_employee($id)) . '’s DTR' : 'everyone’s DTRs') . ' for ' . ($row['period'] ?? ''), $id ?: null);
+                return;
+        }
+    } catch (Throwable $e) {
+        error_log('[system-log] open ' . $page . ': ' . $e->getMessage());
+    }
 }
 
 /* Who may read the log: the Office Head and the HR Head (and the Super Admin). */

@@ -435,7 +435,10 @@ if ($user) {
         if (is_admin($user)) {
             if ($page === 'employees' && isset($_GET['template'])) employee_import_template();
             if ($page === 'attendance' && isset($_GET['template'])) attendance_import_template();
-            if (isset($_GET['export'])) export_page($page, $state);
+            if (isset($_GET['export'])) {
+                system_log_export($user, $page);
+                export_page($page, $state);
+            }
         }
     } catch (Throwable $e) {
         error_log((string) $e);
@@ -470,6 +473,7 @@ if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'm
         echo 'This document was not found, or you do not have access to it.';
         exit;
     }
+    if (in_array($page, ['leave-file', 'document', 'special-order-file'], true)) system_log_open($user, $page, $id);
     // PDFs and images open in the browser; Word and Excel files download.
     $viewable = in_array($file['type'], ['application/pdf', 'image/jpeg', 'image/png', 'image/gif'], true);
     header('Content-Type: ' . ($viewable ? $file['type'] : 'application/octet-stream'));
@@ -483,6 +487,7 @@ if ($user && in_array($page, ['leave-file', 'document', 'special-order-file', 'm
 if ($user && $state && $page === 'coe-certificate' && is_admin($user)) {
     $certificate = coe_requests_for_staff($user, (int) ($_GET['id'] ?? 0))[0] ?? null;
     $chiefSpecialists = $certificate ? current_chief_statistical_specialists() : [];
+    if ($certificate) system_log_open($user, 'coe-certificate', (int) ($_GET['id'] ?? 0));
     require __DIR__ . '/views/pages/coe-certificate.php';
     exit;
 }
@@ -504,6 +509,7 @@ if ($user && $state && $page === 'special-order-print') {
         }
         $state = build_state(['accountRole' => 'admin'] + $user);
     }
+    system_log_open($user, 'special-order-print', (int) ($_GET['id'] ?? 0)); // HR only (system_log_access)
     require __DIR__ . '/views/pages/special-order-print.php';
     exit;
 }

@@ -86,9 +86,11 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
             : ($l['status'] === 'pending' && $l['empId'] === $state['user']['employeeId']);
     };
     $hasActions = $showActions;
+    // Time off (employee details shown): each request opens its details, where it is approved or declined (leave_review_dialogs).
+    $review = $employeeDetails && !$showActions;
     $headers = ['Employee', 'Type', 'Dates', 'Days', 'Reason', 'Status'];
-    if ($hasActions) $headers[] = 'Actions';
-    web_table($headers, array_map(function ($l) use ($names, $employeeRecords, $employeeDetails, $canDecide, $hasActions, $canCancelLeave) {
+    if ($hasActions || $review) $headers[] = 'Actions';
+    web_table($headers, array_map(function ($l) use ($names, $employeeRecords, $employeeDetails, $canDecide, $hasActions, $canCancelLeave, $review) {
         $employeeCell = $names[$l['empId']] ?? 'Former employee';
         $employee = $employeeRecords[$l['empId']] ?? null;
         if ($employeeDetails && $employee) {
@@ -107,9 +109,90 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
                     confirm_action('leave.cancel', 'Cancel request', 'Remove this leave request?', ['id' => $l['id']]);
                 }
             };
+        } elseif ($review) {
+            $row[] = function () use ($l, $canDecide) {
+                $decide = $l['status'] === 'pending' && $canDecide && decision_allowed((int) $l['empId']);
+                echo '<button type="button" class="btn sm' . ($decide ? ' primary' : '') . '" data-leave-review="leave-review-' . (int) $l['id'] . '" aria-haspopup="dialog">' . ($decide ? 'Review' : 'View') . '</button>';
+            };
         }
         return $row;
     }, $leaves));
+    if ($review) leave_review_dialogs($state, $leaves, $canDecide, $canCancelLeave);
+}
+
+/* The details of each leave request on the Time off page, opened by clicking its row: everything about the
+   request, with Approve / Decline while it waits (not one's own request; Secretary and Temporary access decide
+   nothing: decision_allowed) and Cancel request where allowed. */
+function leave_review_dialogs(array $state, array $leaves, bool $canDecide, callable $canCancelLeave): void
+{
+    $employees = array_column($state['employees'], null, 'id');
+    $date = function (?string $d) { return $d ? date('M j, Y', strtotime($d)) : '—'; };
+    foreach ($leaves as $l):
+        $employee = $employees[$l['empId']] ?? null;
+        $name = $employee ? employee_name($employee) : 'Former employee';
+        $decide = $l['status'] === 'pending' && $canDecide && decision_allowed((int) $l['empId']);
+        $id = 'leave-review-' . (int) $l['id'];
+        $dayLength = ['am' => 'Morning (half day)', 'pm' => 'Afternoon (half day)'][$l['dayLength'] ?? ''] ?? 'Whole day' . ((float) $l['days'] > 1 ? 's' : '');
+        ?>
+        <dialog class="modal sign-out-dialog wide leave-review-dialog" id="<?= h($id) ?>" aria-labelledby="<?= h($id) ?>-title">
+            <div class="modal-head">
+                <div><h2 id="<?= h($id) ?>-title">Leave request</h2><p><?= h($name) ?><?= $employee && ($employee['title'] ?? '') !== '' ? ' · ' . h($employee['title']) : '' ?></p></div>
+                <form method="dialog"><button class="icon-btn" type="submit" aria-label="Close"><?= icon('x', 16) ?></button></form>
+            </div>
+            <div class="modal-body">
+                <dl class="leave-review-facts">
+                    <div><dt>Leave type</dt><dd><?= h($l['type']) ?></dd></div>
+                    <div><dt>Status</dt><dd><?php status_badge($l['status']); ?></dd></div>
+                    <div><dt>Dates</dt><dd><?= h($l['start'] === $l['end'] ? $date($l['start']) : $date($l['start']) . ' – ' . $date($l['end'])) ?></dd></div>
+                    <div><dt>Days</dt><dd><?= h(days_label($l['days'])) ?> · <?= h($dayLength) ?></dd></div>
+                    <div><dt>Filed on</dt><dd><?= h($date($l['createdAt'] ?? null)) ?></dd></div>
+                    <?php if ($l['status'] !== 'pending' && !empty($l['decidedAt'])): ?><div><dt><?= $l['status'] === 'approved' ? 'Approved on' : 'Decided on' ?></dt><dd><?= h($date($l['decidedAt'])) ?></dd></div><?php endif; ?>
+                    <div class="wide"><dt>Reason</dt><dd><?= h(trim((string) $l['reason']) !== '' ? $l['reason'] : '—') ?></dd></div>
+                    <?php if (!empty($l['hasAttachment'])): ?><div class="wide"><dt>Supporting document</dt><dd><a href="<?= h(page_url('leave-file', ['id' => $l['id']])) ?>" target="_blank" rel="noopener">View document</a></dd></div><?php endif; ?>
+                </dl>
+                <?php if ($l['status'] === 'pending' && !$decide): ?>
+                    <p class="muted"><?= decision_allowed((int) $l['empId']) ? 'You can’t decide on this request.' : 'This is your own request, so someone else decides on it.' ?></p>
+                <?php endif; ?>
+            </div>
+            <div class="modal-foot leave-review-actions">
+                <?php if ($canCancelLeave($l)): ?>
+                    <?php post_form('leave.cancel', ['id' => $l['id']], true); ?><button type="submit" class="btn" data-leave-cancel>Cancel request</button></form>
+                <?php endif; ?>
+                <span class="leave-review-spacer"></span>
+                <?php if ($decide): ?>
+                    <?php post_form('leave.decide', ['id' => $l['id'], 'status' => 'rejected'], true); ?><button type="submit" class="btn">Decline</button></form>
+                    <?php post_form('leave.decide', ['id' => $l['id'], 'status' => 'approved'], true); ?><button type="submit" class="btn primary" autofocus>Approve</button></form>
+                <?php else: ?>
+                    <form method="dialog"><button type="submit" class="btn" autofocus>Close</button></form>
+                <?php endif; ?>
+            </div>
+        </dialog>
+    <?php endforeach; ?>
+    <script>
+        (function () {
+            // Clicking anywhere on a request's row opens its details (not the employee's name: that shows the employee).
+            document.querySelectorAll('[data-leave-review]').forEach(function (button) {
+                var row = button.closest('tr');
+                var dialog = document.getElementById(button.dataset.leaveReview);
+                if (!row || !dialog) return;
+                row.classList.add('is-clickable');
+                var open = function () { dialog.showModal(); };
+                button.addEventListener('click', function (event) { event.stopPropagation(); open(); });
+                row.addEventListener('click', function (event) {
+                    if (event.target.closest('a, button, input, select, textarea, summary, form')) return;
+                    open();
+                });
+                dialog.addEventListener('close', function () { button.focus(); });
+                dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
+            });
+            document.querySelectorAll('[data-leave-cancel]').forEach(function (button) {
+                button.form.addEventListener('submit', function (event) {
+                    if (!window.confirm('Remove this leave request?')) event.preventDefault();
+                });
+            });
+        }());
+    </script>
+    <?php
 }
 
 function leave_balances(array $state, int $employeeId): void
