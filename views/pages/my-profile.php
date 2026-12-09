@@ -1,6 +1,6 @@
 <?php
-/* My profile, following the team's design: identity, employment summary, personal information,
-   emergency contact, documents and a privacy note. */
+/* My profile, following the team's design: identity, employment summary, personal information, the
+   Personal Data Sheet, emergency contact, documents and a privacy note. */
 $meId = (int) $state['user']['employeeId'];
 $people = array_column($state['employees'], null, 'id');
 $me = $people[$meId];
@@ -14,6 +14,7 @@ $me = $people[$meId];
     <?php self_personal_card($me, true, isset($_GET['edit'])); ?>
     <?php self_employment_card($me, $people); ?>
 </div>
+<?php self_pds_card($me); ?>
 <div class="grid employee-dashboard-split">
     <?php self_documents_card($state, $meId); ?>
     <?php self_emergency_card($me, true); ?>

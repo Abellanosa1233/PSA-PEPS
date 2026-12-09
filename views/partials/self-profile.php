@@ -171,6 +171,34 @@ function self_account_card(array $me, array $user, bool $openPassword): void
     <?php
 }
 
+/* The employee's Personal Data Sheet (CS Form 212): how much of it is filled in, when it was last saved, and
+   buttons to edit or view it on the PDS page (views/pages/pds.php). */
+function self_pds_card(array $me): void
+{
+    $stored = pds_stored((int) $me['id']);
+    $values = pds_values($me, $stored['data']);
+    $parts = pds_schema();
+    $filled = 0;
+    foreach ($parts as $section) {
+        $keys = array_merge(array_column(array_filter($section['fields'] ?? [], function ($f) { return isset($f['key']); }), 'key'), array_column($section['tables'] ?? [], 'key'));
+        foreach ($keys as $key) {
+            $v = $values[$key] ?? '';
+            if (is_array($v) ? (bool) $v : trim((string) $v) !== '') { $filled++; break; }
+        }
+    }
+    $total = count($parts);
+    $updated = $stored['updatedAt']
+        ? h(date('M j, Y', strtotime($stored['updatedAt'])) . ($stored['updatedBy'] ? ' by ' . $stored['updatedBy'] : ''))
+        : '<span class="muted">Not yet filled in</span>';
+    echo '<section class="card self-pds" id="pds"><div class="card-head"><h3>Personal Data Sheet</h3><span class="muted">CS Form 212 (Revised 2026)</span></div><div class="card-body">'
+        . '<p class="self-pds-note">Keep your PDS up to date: your family, education, eligibility, work experience, trainings and the rest of the form. HR sees the same PDS.</p>'
+        . '<div class="self-pds-progress" role="progressbar" aria-label="Parts filled in" aria-valuemin="0" aria-valuemax="' . $total . '" aria-valuenow="' . $filled . '"><span style="width:' . round(100 * $filled / max(1, $total)) . '%"></span></div>'
+        . '<dl class="self-pds-facts"><div><dt>Filled in</dt><dd>' . $filled . ' of ' . $total . ' parts</dd></div><div><dt>Last updated</dt><dd>' . $updated . '</dd></div></dl>'
+        . '<div class="self-pds-actions"><a class="btn primary" href="' . h(page_url('pds', ['pdsEdit' => 1])) . '">' . icon('edit', 15) . ' Edit my PDS</a>'
+        . '<a class="btn" href="' . h(page_url('pds')) . '">View my PDS</a></div>'
+        . '</div></section>';
+}
+
 /* Documents HR shared with this employee (or everyone), with View and Acknowledge. */
 function self_documents_card(array $state, int $id): void
 {

@@ -2,7 +2,8 @@
 /* Personal Data Sheet: an employee's profile laid out like the CSC PDS (CS Form 212).
    The sections and fields follow HR's CS Form 212 (Revised 2026) template; see api/lib/pds.php.
    Every field comes from pds_schema() (api/lib/pds.php): this page shows it, and HR edits all of it here
-   (?pdsEdit=1). HR first sees the list of employees and opens one's PDS from it; an employee sees their own. */
+   (?pdsEdit=1). HR first sees the list of employees and opens one's PDS from it; an employee sees and edits their own
+   (from here or My profile), all of it but their legal name, which HR keeps. */
 $people = array_column($state['employees'], null, 'id');
 $isAdmin = is_admin($state['user']);
 $pdsId = $isAdmin ? (int) ($_GET['id'] ?? 0) : (int) $state['user']['employeeId'];
@@ -14,7 +15,7 @@ if ($isAdmin && !$person) {
     return;
 }
 
-$editing = $isAdmin && $person && ($_GET['pdsEdit'] ?? '') === '1';
+$editing = $person && ($_GET['pdsEdit'] ?? '') === '1';
 // Three layouts to present to HR, the choice remembered for the session:
 //   Version 1 (cards): the record as cards.
 //   Version 2 (paper): one A4-wide sheet ruled like the printed form; it can be edited on the sheet.
@@ -52,7 +53,9 @@ $display = function (array $field, $raw): string {
     return $raw;
 };
 /* One field: its label and value, or (editing) its input. $name is the posted name. */
-$fieldCell = function (array $field, $raw, string $name, string $id) use ($editing, $display, $itemLabel): void {
+$fieldCell = function (array $field, $raw, string $name, string $id) use ($editing, $display, $itemLabel, $isAdmin): void {
+    if (!$isAdmin && in_array($field['source'] ?? '', PDS_HR_ONLY_SOURCES, true)) $field['readonly'] = 'Your legal name comes from HR. Ask HR to change it.';
+    if (!$isAdmin && ($field['source'] ?? '') === 'email') $field['readonly'] = 'Your sign-in email: change it in My profile, under Account.';
     if (!$editing && isset($field['detailOf']) && trim((string) $raw) === '') return; // a blank "If yes…" only while editing
     $wide = !empty($field['wide']) || ($field['type'] ?? '') === 'textarea';
     $classes = trim(($wide ? 'wide' : '') . (!empty($field['question']) ? ' wide pds-question' : '') . (isset($field['detailOf']) ? ' pds-detail' : ''));
@@ -158,7 +161,7 @@ $tableBlock = function (array $table, array $section) use ($editing, $values, $p
 <div class="page-head pds-page-head">
     <div>
         <h1>Personal Data Sheet</h1>
-        <p><?= $editing ? 'Editing this employee’s Personal Data Sheet. Save when you’re done.' : ($isAdmin ? 'This employee’s personal record, laid out like the CSC Personal Data Sheet.' : 'Your personal record, laid out like the CSC Personal Data Sheet.') ?></p>
+        <p><?= $editing ? ($isAdmin ? 'Editing this employee’s Personal Data Sheet. Save when you’re done.' : 'Editing your Personal Data Sheet. Save when you’re done.') : ($isAdmin ? 'This employee’s personal record, laid out like the CSC Personal Data Sheet.' : 'Your personal record, laid out like the CSC Personal Data Sheet.') ?></p>
     </div>
     <div class="page-head-actions">
         <?php if ($person && !($editing && $layout === 'form')): // while editing from Version 3, the form is Version 1's
@@ -205,7 +208,7 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
                 <a class="btn" href="<?= h(page_url('pds', ['id' => $pdsId, 'edit' => $pdsId] + $listFilters)) ?>" data-edit-employee="<?= html_json($person + ['loginUsername' => ((array) ($state['accounts'] ?? []))[$pdsId]['username'] ?? '']) ?>">Employment details</a>
                 <a class="btn primary" href="<?= h(page_url('pds', ['id' => $pdsId, 'pdsEdit' => 1] + $listFilters)) ?>"><?= icon('edit', 15) ?> Edit PDS</a>
             <?php else: ?>
-                <a class="btn primary" href="<?= h(page_url('my-profile', ['edit' => 1])) ?>"><?= icon('edit', 15) ?> Edit my details</a>
+                <a class="btn primary" href="<?= h(page_url('pds', ['pdsEdit' => 1])) ?>"><?= icon('edit', 15) ?> Edit my PDS</a>
             <?php endif; ?>
             <?php if (($paper || $form) && !$editing): // Versions 2 and 3: the A4 pages as they print ?>
                 <a class="btn" href="<?= h(page_url('pds', ($isAdmin ? ['id' => $pdsId] : []) + ['print' => 1] + $listFilters)) ?>" data-pds-print><?= icon('printer', 15) ?> Print</a>
