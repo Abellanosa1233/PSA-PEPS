@@ -2028,7 +2028,7 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
   height: 3px;
   background: var(--toast-accent);
   transform-origin: left;
-  animation: web-toast-countdown 3s linear forwards;
+  animation: web-toast-countdown 2s linear forwards; /* as long as the notice stays (notifications.php) */
 }
 @keyframes web-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes web-toast-countdown { to { transform: scaleX(0); } }
