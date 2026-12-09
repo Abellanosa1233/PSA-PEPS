@@ -29,6 +29,7 @@ function action_handler(string $action): string
         'profile.personal.save' => 'act_profile_personal_save', 'profile.emergency.save' => 'act_profile_emergency_save',
         'profile.email.save' => 'act_profile_email_save',
         'document.delete' => 'act_document_delete', 'document.acknowledge' => 'act_document_acknowledge',
+        'dtr.edit' => 'act_dtr_edit', // authorized HR edit a day on an employee's DTR (api/lib/dtr.php)
         'pds.save' => 'act_pds_save', // HR edits an employee's Personal Data Sheet, an employee their own (api/lib/pds.php)
         // Contact HR (api/lib/hr-requests.php); the web form passes its attachment in index.php
         'hrrequest.send' => 'act_hr_request_send', 'hrrequest.reply' => 'act_hr_request_reply',

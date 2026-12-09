@@ -212,6 +212,9 @@ function block_own_request_decision(string $action, array $in, int $self): void
         case 'attendance.set':
             if ((int) ($in['empId'] ?? 0) === $self) fail('You can’t change your own attendance. Send a correction from My workspace instead.', 403);
             return;
+        case 'dtr.edit':
+            if ((int) ($in['empId'] ?? 0) === $self) fail('You can’t edit your own DTR. Send a correction from My attendance; another administrator will review it.', 403);
+            return;
         case 'employee.save':
         case 'employee.status':
         case 'employee.delete':

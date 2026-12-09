@@ -119,6 +119,7 @@ function sync_attendance_from_punches(int $empId, string $day): void
 {
     $punches = attendance_day_punches($empId, $day);
     if (!$punches) return;
+    if (dtr_edits($empId, $day, $day)) return; // HR edited this day's DTR: its times stand (act_dtr_edit)
     // The device's scans replace website clock-ins for the day (attendance_punch_slots).
     if (attendance_has_device_punch($punches)) $punches = array_values(array_filter($punches, function ($p) { return strpos($p['source'], 'web:') !== 0; }));
     $slots = attendance_punch_slots($punches);
@@ -145,6 +146,7 @@ function attendance_day_punches(int $empId, string $day): array
 /* $deviceWins: see attendance_punch_slots (false only for the clock buttons). */
 function attendance_day_slots(int $empId, string $day, array $record, bool $deviceWins = true): array
 {
+    if ($deviceWins && ($edit = dtr_edits($empId, $day, $day)[$day] ?? null)) return dtr_edit_slots($edit); // HR edited the day
     $punches = attendance_day_punches($empId, $day);
     return $punches ? attendance_punch_slots($punches, $deviceWins) : dtr_slots(array_values(array_filter([
         $record['in'] ?? null, $record['out'] ?? null,
@@ -414,6 +416,7 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
     $orders = dtr_official_orders($id, $from->format('Y-m-d'), $to->format('Y-m-d'));
 
     $corrections = approved_corrections($id, $from->format('Y-m-d'), $to->format('Y-m-d'));
+    $edits = dtr_edits($id, $from->format('Y-m-d'), $to->format('Y-m-d')); // HR's edits win over everything
     $settings = settings();
     $requiredMinutes = max(0, dtr_minutes($settings['workEnd'] ?? '17:00') - dtr_minutes($settings['workStart'] ?? '08:00') - DTR_LUNCH_MINUTES);
     $rows = [];
@@ -441,6 +444,12 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
             if (count($times) === 2 && $times[0] === $times[1]) $times = [$times[0]];
         }
         $slots = $punches && !isset($corrections[$day]) ? attendance_punch_slots($punches) : dtr_slots($times);
+        $recorded = $slots; // before an HR edit
+        $edit = $edits[$day] ?? null;
+        if ($edit !== null) {
+            $slots = dtr_edit_slots($edit);
+            $times = array_values(array_filter($slots));
+        }
         [$regular, $overtime] = dtr_worked($slots);
         $undertime = 0;
         $kind = '';
@@ -464,7 +473,8 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
         $totals['undertime'] += $undertime;
         $rows[] = ['day' => (int) $d->format('j'), 'date' => $day, 'weekend' => $weekend, 'slots' => $slots,
             'total' => dtr_hm($regular + $overtime), 'note' => $note, 'kind' => $kind, 'undertime' => $undertime,
-            'automatic' => !isset($corrections[$day]) && (bool) array_filter($punches, function ($punch) {
+            'edited' => $edit, 'recorded' => $recorded,
+            'automatic' => $edit === null && !isset($corrections[$day]) && (bool) array_filter($punches, function ($punch) {
                 return strpos($punch['source'], 'auto:') === 0;
             })];
     }
@@ -549,4 +559,141 @@ function attendance_day_source(int $empId, string $day): array
     $web = array_column(array_filter($punches, function ($p) { return strpos($p['source'], 'web:') === 0; }), 't');
     if (attendance_has_device_punch($punches)) return ['from' => 'device', 'setAside' => array_values($web)];
     return ['from' => $web ? 'web' : '', 'setAside' => []];
+}
+
+/* ---------- HR edits to the DTR ---------- */
+
+/* An authorized HR user sets a day's four DTR times (A.M./P.M. arrival and departure) with a reason. The edit
+   wins over everything else for that day: scanner scans, website clock-ins and corrections, which are all
+   kept, so removing the edit brings them back. prev_*: the day's attendance summary before the first edit. */
+function ensure_dtr_edits(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    // Check first: CREATE TABLE would silently commit an open transaction.
+    $exists = q("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = 'dtr_edits'", [DB_NAME])->fetchColumn();
+    if (!$exists) db()->exec("CREATE TABLE dtr_edits (
+        emp_id INT NOT NULL, work_date DATE NOT NULL,
+        am_in TIME NULL, am_out TIME NULL, pm_in TIME NULL, pm_out TIME NULL,
+        reason VARCHAR(255) NOT NULL,
+        prev_existed TINYINT(1) NOT NULL DEFAULT 0, prev_status VARCHAR(10) NULL, prev_in TIME NULL, prev_out TIME NULL,
+        edited_by INT NULL, edited_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (emp_id, work_date),
+        CONSTRAINT fk_dtr_edit_emp FOREIGN KEY (emp_id) REFERENCES employees(id) ON DELETE CASCADE,
+        CONSTRAINT fk_dtr_edit_user FOREIGN KEY (edited_by) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $checked = true;
+}
+
+/* Whether any DTR has been edited yet (the table exists). Reading never creates it, so a read inside a
+   transaction can't commit it. */
+function dtr_edits_ready(): bool
+{
+    static $ready = null;
+    if ($ready === null || $ready === false) {
+        $ready = (bool) q("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = 'dtr_edits'", [DB_NAME])->fetchColumn();
+    }
+    return $ready;
+}
+
+/* HR's edits for an employee between two dates: ['Y-m-d' => ['amIn' => 'HH:MM'|null, ..., 'reason', 'by', 'at']]. */
+function dtr_edits(int $empId, string $from, string $to): array
+{
+    if (!dtr_edits_ready()) return [];
+    $edits = [];
+    foreach (q('SELECT d.work_date, TIME_FORMAT(d.am_in, "%H:%i") AS amIn, TIME_FORMAT(d.am_out, "%H:%i") AS amOut,
+                       TIME_FORMAT(d.pm_in, "%H:%i") AS pmIn, TIME_FORMAT(d.pm_out, "%H:%i") AS pmOut, d.reason, d.edited_at,
+                       COALESCE(NULLIF(TRIM(CONCAT(e.first_name, " ", e.last_name)), ""), u.display_name) AS editor
+                  FROM dtr_edits d LEFT JOIN users u ON u.id = d.edited_by LEFT JOIN employees e ON e.id = u.employee_id
+                 WHERE d.emp_id = ? AND d.work_date BETWEEN ? AND ?', [$empId, $from, $to])->fetchAll() as $r) {
+        $edits[$r['work_date']] = ['amIn' => $r['amIn'], 'amOut' => $r['amOut'], 'pmIn' => $r['pmIn'], 'pmOut' => $r['pmOut'],
+            'reason' => $r['reason'], 'by' => (string) $r['editor'], 'at' => $r['edited_at']];
+    }
+    return $edits;
+}
+
+/* A day's time-card slots from an HR edit: its four times, no overtime. */
+function dtr_edit_slots(array $edit): array
+{
+    return ['amIn' => $edit['amIn'], 'amOut' => $edit['amOut'], 'pmIn' => $edit['pmIn'], 'pmOut' => $edit['pmOut'], 'otIn' => null, 'otOut' => null];
+}
+
+function act_dtr_edit(array $in, array $user): array
+{
+    ensure_dtr_edits(); // before the transaction: DDL commits
+    $emp = employee_exists(int_in($in, 'empId'));
+    $day = date_in($in, 'date', true, 'Date');
+    if ($day > today()) fail('You can only edit today or an earlier day.', 422, 'date');
+    if ($day < $emp['start_date'] || ($emp['end_date'] && $day > $emp['end_date'])) fail('That day is outside this employee’s employment.', 422, 'date');
+    $employee = ['id' => (int) $emp['id'], 'startDate' => $emp['start_date'], 'endDate' => $emp['end_date']];
+    $date = new DateTimeImmutable($day);
+    $slotsNow = function () use ($employee, $date): array { return array_intersect_key(dtr_card($employee, $date, $date, today())['rows'][0]['slots'], array_flip(['amIn', 'amOut', 'pmIn', 'pmOut'])); };
+
+    db()->beginTransaction();
+    try {
+        q('SELECT id FROM employees WHERE id = ? FOR UPDATE', [$emp['id']]);
+        $existing = q('SELECT * FROM dtr_edits WHERE emp_id = ? AND work_date = ?', [$emp['id'], $day])->fetch();
+        $was = $slotsNow();
+
+        if (!empty($in['remove'])) {
+            if (!$existing) fail('This day has no HR edit to remove.', 422);
+            q('DELETE FROM dtr_edits WHERE emp_id = ? AND work_date = ?', [$emp['id'], $day]);
+            // The day's summary goes back to what it was: from the punches, or as it was before the first edit.
+            if (attendance_day_punches((int) $emp['id'], $day)) {
+                sync_attendance_from_punches((int) $emp['id'], $day);
+            } elseif ($existing['prev_existed']) {
+                q('UPDATE attendance SET status = ?, time_in = ?, time_out = ? WHERE emp_id = ? AND work_date = ?',
+                    [$existing['prev_status'], $existing['prev_in'], $existing['prev_out'], $emp['id'], $day]);
+            } else {
+                q('DELETE FROM attendance WHERE emp_id = ? AND work_date = ?', [$emp['id'], $day]);
+            }
+            $now = $slotsNow();
+            db()->commit();
+            return ['empId' => (int) $emp['id'], 'date' => $day, 'removed' => true, 'was' => $was, 'now' => $now];
+        }
+
+        $times = [];
+        foreach (['amIn', 'amOut', 'pmIn', 'pmOut'] as $slot) $times[$slot] = time_in($in, $slot);
+        $set = array_values(array_filter($times));
+        for ($i = 1; $i < count($set); $i++) {
+            if ($set[$i] <= $set[$i - 1]) fail('Times must go in order: A.M. arrival, A.M. departure, P.M. arrival, P.M. departure.', 422, 'amIn');
+        }
+        $reason = str_in($in, 'reason', 255, true, 'Reason');
+        if (!$existing) {
+            $prev = q('SELECT status, time_in, time_out FROM attendance WHERE emp_id = ? AND work_date = ?', [$emp['id'], $day])->fetch();
+            q('INSERT INTO dtr_edits (emp_id, work_date, am_in, am_out, pm_in, pm_out, reason, prev_existed, prev_status, prev_in, prev_out, edited_by)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$emp['id'], $day, $times['amIn'], $times['amOut'], $times['pmIn'], $times['pmOut'], $reason,
+                 $prev ? 1 : 0, $prev['status'] ?? null, $prev['time_in'] ?? null, $prev['time_out'] ?? null, ($user['id'] ?? 0) ?: null]);
+        } else {
+            q('UPDATE dtr_edits SET am_in = ?, am_out = ?, pm_in = ?, pm_out = ?, reason = ?, edited_by = ?, edited_at = NOW() WHERE emp_id = ? AND work_date = ?',
+                [$times['amIn'], $times['amOut'], $times['pmIn'], $times['pmOut'], $reason, ($user['id'] ?? 0) ?: null, $emp['id'], $day]);
+        }
+        // The day's summary (Attendance list, Today's attendance): first arrival and last departure.
+        if ($set) {
+            q("INSERT INTO attendance (work_date, emp_id, status, time_in, time_out) VALUES (?, ?, 'office', ?, ?)
+               ON DUPLICATE KEY UPDATE status = IF(status = 'away', 'office', status), time_in = VALUES(time_in), time_out = VALUES(time_out)",
+                [$day, $emp['id'], $set[0], count($set) > 1 ? end($set) : null]);
+        } else {
+            q('UPDATE attendance SET time_in = NULL, time_out = NULL WHERE emp_id = ? AND work_date = ?', [$emp['id'], $day]);
+        }
+        db()->commit();
+    } catch (Throwable $e) {
+        if (db()->inTransaction()) db()->rollBack();
+        throw $e;
+    }
+    return ['empId' => (int) $emp['id'], 'date' => $day, 'removed' => false, 'was' => $was, 'now' => $times];
+}
+
+/* "A.M. arrival 06:30 → 08:12, P.M. departure — → 17:04": what an edit changed, for the system log. */
+function dtr_edit_changes(array $was, array $now): string
+{
+    $names = ['amIn' => 'A.M. arrival', 'amOut' => 'A.M. departure', 'pmIn' => 'P.M. arrival', 'pmOut' => 'P.M. departure'];
+    $parts = [];
+    foreach ($names as $slot => $name) {
+        $a = $was[$slot] ?? null;
+        $b = $now[$slot] ?? null;
+        if ($a !== $b) $parts[] = $name . ' ' . ($a ?? '—') . ' → ' . ($b ?? '—');
+    }
+    return $parts ? implode(', ', $parts) : 'no time changed';
 }

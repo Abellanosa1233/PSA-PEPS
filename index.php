@@ -76,7 +76,7 @@ $errorLevel = 'failure';
 $errorField = null;
 $formError = [];
 $isPost = $method === 'POST';
-$query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage', 'topic']));
+$query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'emp', 'half', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage', 'topic']));
 $screen = 'Sign in';
 $theme = 'light';
 // Bring in email replies to system messages, at most every 2 minutes and on any page (even the sign-in
@@ -324,6 +324,7 @@ try {
             elseif ($action === 'hrrequest.transfer') $_SESSION['web_notice'] = $result['self'] ? 'You took over this request.' : 'Request passed to ' . $result['to'] . '.';
             elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = is_admin($user) ? 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.' : 'Special Order changes saved.';
             elseif ($action === 'employee.save' && !empty($result['onboarded'])) $_SESSION['web_notice'] = 'Employee added and sign-in details sent by email.';
+            elseif ($action === 'dtr.edit') $_SESSION['web_notice'] = ($result['removed'] ? 'HR edit removed. ' : 'DTR updated. ') . 'The record for ' . date('M j, Y', strtotime($result['date'])) . ($result['removed'] ? ' is back to the recorded times.' : ' now shows the times you entered.');
             elseif ($action === 'pds.save') { $_SESSION['web_notice'] = 'Personal Data Sheet saved.'; unset($_SESSION['pds_draft']); }
             else $_SESSION['web_notice'] = action_success_message($action, $_POST);
         }

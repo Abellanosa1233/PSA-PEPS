@@ -4,7 +4,9 @@ declare(strict_types=1);
 /* Printable Daily Time Record in the Civil Service Form No. 48 layout: A.M./P.M. arrival and
    departure and undertime per day. Leave and Special/Travel Order days show the leave or order
    instead of times, since the employee was not in the office.
-   Employees can only open their own; HR can open anyone's, or every active employee. */
+   Employees can only open their own; HR can open anyone's, or every active employee.
+   Authorized HR can edit a day (act_dtr_edit): on screen, a day's number opens the edit form. Edited days are
+   shaded on screen and listed under the form with who edited them and why; the printed form is unchanged. */
 
 $isAdmin = is_admin($user);
 $people = array_column($state['employees'], null, 'id');
@@ -33,6 +35,11 @@ $inCharge = special_order_plain_text((string) (special_order_defaults()['signato
 $utSplit = function (int $minutes): array { return $minutes > 0 ? [(string) intdiv($minutes, 60), (string) ($minutes % 60)] : ['', '']; };
 $periodLabel = $from->format('F j') . '–' . $to->format('j, Y');
 $titleWho = count($selected) === 1 ? employee_name($selected[0]) : (count($selected) . ' employees');
+// Who may edit: HR roles with attendance access (not the COE/SO-only roles), never on their own DTR.
+$canEdit = $isAdmin && !is_document_role($user);
+$selfId = (int) ($user['selfEmployeeId'] ?? 0);
+$today = $state['today'];
+$editUrl = page_url('dtr', ['emp' => $choice, 'month' => $month, 'half' => $half]);
 $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', ['id' => (int) $choice]) : page_url('attendance')) : page_url('my-attendance');
 ?>
 <!doctype html>
@@ -111,6 +118,39 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
     .toolbar-inner { padding: 14px 16px; }
     .toolbar-filters { order: 1; width: 100%; }
   }
+  /* Editing (HR, on screen only) */
+  .notice { max-width: 940px; width: 100%; margin: 0 auto; padding: 12px 16px; border-radius: 8px; font-weight: 600; }
+  .notice.ok { background: #e8f6ee; color: #145c34; border: 1px solid #b7e2c7; }
+  .notice.bad { background: #fdecec; color: #8a1c1c; border: 1px solid #f3c2c2; }
+  .day-btn { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .day-btn:hover, .day-btn:focus-visible { background: #e9f0fc; outline: none; }
+  .days tr.edited td { background: #fff6db; }
+  .edits { margin-top: 12px; padding: 10px 12px; border: 1px solid #f0d58a; border-radius: 8px; background: #fffaeb; font: 12px/1.4 "Inter", "Segoe UI", Arial, sans-serif; }
+  .edits strong { display: block; margin-bottom: 4px; }
+  .edits ul { margin: 0; padding-left: 18px; }
+  .edits li + li { margin-top: 4px; }
+  .edits small { color: var(--soft); }
+  .edit-hint { margin: 10px 0 0; color: #52647a; font: 12px/1.4 "Inter", "Segoe UI", Arial, sans-serif; }
+  dialog.dtr-edit { width: min(440px, calc(100% - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 12px; color: var(--ui-text); box-shadow: 0 24px 60px rgba(15, 23, 42, .28); }
+  dialog.dtr-edit::backdrop { background: rgba(15, 23, 42, .45); }
+  .dtr-edit form { display: grid; gap: 12px; padding: 20px; }
+  .dtr-edit h2 { margin: 0; font-size: 18px; }
+  .dtr-edit p { margin: 0; color: #52647a; }
+  .dtr-edit .times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dtr-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
+  .dtr-edit input, .dtr-edit textarea { min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; color: var(--ui-text); }
+  .dtr-edit textarea { min-height: 70px; resize: vertical; }
+  .dtr-edit .recorded { padding: 8px 10px; border-radius: 8px; background: #f4f7fb; font-size: 12px; }
+  .dtr-edit .actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .dtr-edit .actions span { display: flex; gap: 8px; margin-left: auto; }
+  .dtr-edit .btn { min-height: 38px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ui-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .dtr-edit .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dtr-edit .btn.danger { color: #a11d1d; border-color: #f0c4c4; }
+  .dtr-edit [hidden] { display: none; }
+  @media print {
+    .day-btn { color: inherit; text-decoration: none; }
+    .days tr.edited td { background: none; }
+  }
   @page { size: A4 portrait; margin: 10mm; }
   @media print {
     body { background: #fff; }
@@ -158,6 +198,8 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
 </div>
 </header>
 <main class="sheets">
+<?php if (!empty($error)): ?><p class="notice bad no-print" role="alert"><?= h($error) ?></p><?php endif; ?>
+<?php if (!empty($notice)): ?><p class="notice ok no-print" role="status"><?= h($notice) ?></p><?php endif; ?>
 <?php if (!$cards): ?>
     <div class="empty"><?= $isAdmin
         ? 'Choose an employee (or All employees), a month and a period, then select <strong>Show</strong>.'
@@ -171,6 +213,7 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
     ?>
         <?php
             $byDay = array_column($card['rows'], null, 'day');
+            $editable = $canEdit && (int) $e['id'] !== $selfId;
             [$utH, $utM] = $utSplit((int) $t['undertime']);
         ?>
         <article class="card" aria-label="<?= h('DTR for ' . employee_name($e) . ', ' . $card['from']->format('M j') . '–' . $card['to']->format('j, Y')) ?>">
@@ -205,8 +248,17 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
                     }
                     [$h, $m] = $r !== null ? $utSplit((int) $r['undertime']) : ['', ''];
                 ?>
-                    <tr>
-                        <td class="d"><?= $day ?></td>
+                    <?php
+                    $edit = $r['edited'] ?? null;
+                    $canDay = $editable && $r !== null && $r['date'] <= $today && $r['date'] >= $e['startDate'] && (!$e['endDate'] || $r['date'] <= $e['endDate']);
+                    ?>
+                    <tr<?= $edit ? ' class="edited" title="' . h('Edited by HR: ' . $edit['reason']) . '"' : '' ?>>
+                        <td class="d"><?php if ($canDay): ?><button type="button" class="day-btn" aria-label="<?= h('Edit ' . date('M j', strtotime($r['date'])) . ' for ' . employee_name($e)) ?>" data-dtr-edit="<?= h(json_encode([
+                            'empId' => (int) $e['id'], 'name' => employee_name($e), 'date' => $r['date'], 'label' => date('l, F j, Y', strtotime($r['date'])),
+                            'times' => array_intersect_key($r['slots'], array_flip(['amIn', 'amOut', 'pmIn', 'pmOut'])),
+                            'recorded' => array_intersect_key($r['recorded'], array_flip(['amIn', 'amOut', 'pmIn', 'pmOut'])),
+                            'reason' => $edit['reason'] ?? '', 'edited' => $edit !== null,
+                        ])) ?>"><?= $day ?></button><?php else: ?><?= $day ?><?php endif; ?></td>
                         <?php if ($label !== ''): ?>
                             <td class="note" colspan="4" title="<?= h($label) ?>"><?= h($label) ?></td>
                         <?php else: ?>
@@ -226,10 +278,66 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
             <div class="verified">VERIFIED as to the prescribed office hours:</div>
             <div class="in-charge"><?= h(mb_strtoupper($inCharge)) ?></div>
             <div class="in-charge-cap">In Charge</div>
+            <?php $edited = array_values(array_filter($card['rows'], function ($row) { return !empty($row['edited']); }));
+            if ($edited): ?>
+                <div class="edits no-print">
+                    <strong>Edited by HR (<?= count($edited) ?>)</strong>
+                    <ul>
+                    <?php foreach ($edited as $row): $x = $row['edited']; $fmt = function (array $s): string { $t = array_map(function ($v) { return $v ?? '—'; }, array_intersect_key($s, array_flip(['amIn', 'amOut', 'pmIn', 'pmOut']))); return $t['amIn'] . ' / ' . $t['amOut'] . ' · ' . $t['pmIn'] . ' / ' . $t['pmOut']; }; ?>
+                        <li><b><?= h(date('M j', strtotime($row['date']))) ?></b>: <?= h($fmt($row['slots'])) ?> <small>(recorded <?= h($fmt($row['recorded'])) ?>)</small><br><small><?= h($x['reason']) ?> · <?= h(($x['by'] !== '' ? $x['by'] : 'HR') . ', ' . date('M j, Y g:i A', strtotime($x['at']))) ?></small></li>
+                    <?php endforeach; ?>
+                    </ul>
+                </div>
+            <?php endif; ?>
+            <?php if ($editable): ?><p class="edit-hint no-print">To edit a day, select its number.</p><?php endif; ?>
         </article>
     <?php endforeach; ?>
     </section>
 <?php endforeach; ?>
 </main>
+<?php if ($canEdit && $cards): ?>
+<dialog class="dtr-edit" id="dtr-edit" aria-labelledby="dtr-edit-title">
+    <form method="post" action="<?= h($editUrl) ?>">
+        <?php hidden_inputs(['_action' => 'dtr.edit', '_token' => $_SESSION['web_csrf'] ?? '', 'empId' => '', 'date' => '']); ?>
+        <div><h2 id="dtr-edit-title">Edit DTR</h2><p data-edit-who></p></div>
+        <div class="recorded" data-edit-recorded></div>
+        <div class="times">
+            <label>A.M. arrival <input type="time" name="amIn"></label>
+            <label>A.M. departure <input type="time" name="amOut"></label>
+            <label>P.M. arrival <input type="time" name="pmIn"></label>
+            <label>P.M. departure <input type="time" name="pmOut"></label>
+        </div>
+        <label>Reason <textarea name="reason" maxlength="255" required placeholder="For example: scanner was down; confirmed with the supervisor"></textarea></label>
+        <p>Leave a time blank to clear it. Your edit replaces the scanner’s and website times for this day. They’re kept, so removing the edit brings them back.</p>
+        <div class="actions">
+            <button class="btn danger" type="submit" name="remove" value="1" formnovalidate data-edit-remove hidden>Remove HR edit</button>
+            <span><button class="btn" type="button" data-edit-close>Cancel</button><button class="btn primary" type="submit">Save</button></span>
+        </div>
+    </form>
+</dialog>
+<script>
+(function () {
+    var dialog = document.getElementById('dtr-edit');
+    if (!dialog || !dialog.showModal) return;
+    var form = dialog.querySelector('form');
+    var show = function (t) { return ['amIn', 'amOut', 'pmIn', 'pmOut'].map(function (k) { return t[k] || '—'; }).join(' · '); };
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-dtr-edit]');
+        if (!button) return;
+        var day = JSON.parse(button.getAttribute('data-dtr-edit'));
+        form.empId.value = day.empId;
+        form.date.value = day.date;
+        ['amIn', 'amOut', 'pmIn', 'pmOut'].forEach(function (k) { form[k].value = day.times[k] || ''; });
+        form.reason.value = day.reason;
+        dialog.querySelector('[data-edit-who]').textContent = day.name + ' · ' + day.label;
+        dialog.querySelector('[data-edit-recorded]').textContent = 'Recorded (scanner, website or correction): ' + show(day.recorded) + (day.edited ? '  ·  Now shows the HR edit: ' + show(day.times) : '');
+        dialog.querySelector('[data-edit-remove]').hidden = !day.edited;
+        dialog.showModal();
+        form.amIn.focus();
+    });
+    dialog.querySelector('[data-edit-close]').addEventListener('click', function () { dialog.close(); });
+}());
+</script>
+<?php endif; ?>
 </body>
 </html>

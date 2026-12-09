@@ -226,6 +226,10 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             return ['Attendance', ($action === 'attendance.biometrics' ? 'Imported the biometric log' : 'Imported attendance') . ($n !== null ? ' (' . (int) $n . ' records)' : ''), null];
         case 'correction.create':
             return ['Attendance', 'Asked to correct their attendance on ' . system_log_dates($in['date'] ?? null), $self ?: null];
+        case 'dtr.edit':
+            $empId = (int) ($result['empId'] ?? 0) ?: null;
+            return ['Attendance', (!empty($result['removed']) ? 'Removed the HR edit on ' : 'Edited ') . $who($empId) . ' DTR for ' . system_log_dates($result['date'] ?? null)
+                . ': ' . dtr_edit_changes($result['was'] ?? [], $result['now'] ?? []) . (empty($result['removed']) && trim((string) ($in['reason'] ?? '')) !== '' ? '. Reason: ' . mb_strimwidth(trim((string) $in['reason']), 0, 200, '…') : ''), $empId];
         case 'correction.cancel': case 'correction.decide':
             $c = $before['correction'] ?? null;
             $empId = $c ? (int) $c['emp_id'] : null;

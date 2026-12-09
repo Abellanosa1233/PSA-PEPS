@@ -75,7 +75,9 @@ function ensure_special_orders(): void
     // Requests no longer hold an SO number (it's given when HR generates the SO): clear the ones older
     // requests were stamped with, which could repeat and block HR from saving.
     q("UPDATE employee_requests SET so_number = NULL WHERE request_type = 'special_order' AND generated_at IS NULL AND so_number IS NOT NULL");
-    q("CREATE TABLE IF NOT EXISTS so_branding (
+    // Check first: in MySQL any CREATE TABLE, even "IF NOT EXISTS" on an existing table, silently commits an open
+    // transaction (the DTR reads Special Orders while HR saves a DTR edit).
+    if (!q("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = 'so_branding'", [DB_NAME])->fetchColumn()) q("CREATE TABLE so_branding (
         id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
         header_logo MEDIUMBLOB NULL,
         header_logo_type VARCHAR(30) NULL,
@@ -1341,7 +1343,8 @@ function ensure_so_revisions(): void
 {
     static $checked = false;
     if ($checked) return;
-    q("CREATE TABLE IF NOT EXISTS so_revisions (
+    // Check first: CREATE TABLE, even "IF NOT EXISTS", silently commits an open transaction.
+    if (!q("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = 'so_revisions'", [DB_NAME])->fetchColumn()) q("CREATE TABLE so_revisions (
         id INT AUTO_INCREMENT PRIMARY KEY,
         lead_id INT NOT NULL,
         revision INT NOT NULL,
