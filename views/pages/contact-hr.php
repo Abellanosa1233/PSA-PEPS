@@ -28,6 +28,7 @@ if ($openId):
                     <?php if (!$closed) confirm_action('hrrequest.close', 'Mark as resolved', 'Mark this request as resolved? You can send a new request anytime.', ['id' => $openId]); ?>
                 </div>
             </header>
+            <?php hr_request_correction_panel($request, $user, false); ?>
             <?php hr_request_thread($request, hr_request_messages($openId, false), $user, false); ?>
             <?php if ($closed): ?>
                 <p class="msg-closed">This request is resolved. <a href="<?= h(page_url('contact-hr')) ?>">Send a new request</a> if you need more help.</p>

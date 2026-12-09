@@ -148,7 +148,7 @@
         return $item['type'] !== 'coe' && $needsDecision($item);
     });
     // Attendance corrections are decided by HR only.
-    $pendingCorrections = $isAdmin && !$documentRole ? array_filter($state['corrections'] ?? [], function ($c) use ($user) { return $c['status'] === 'pending' && $c['empId'] !== ($user['selfEmployeeId'] ?? null); }) : [];
+    $pendingCorrections = $isAdmin && !$documentRole ? array_filter($state['corrections'] ?? [], function ($c) use ($user) { return $c['status'] === 'pending' && empty($c['requestId']) && $c['empId'] !== ($user['selfEmployeeId'] ?? null); }) : []; // sent as an HR request: handled in HR requests only
     $pendingCount = count($pendingLeaves) + count($pendingEmployeeRequests) + count($pendingCorrections);
     // Special Orders the secretary still has to generate or get signed.
     $openSpecialOrders = $isAdmin ? count(array_filter($state['employeeRequests'] ?? [], function ($r) {
@@ -169,7 +169,9 @@
     $myUpdates = $isAdmin ? calendar_event_updates(true, (int) $user['id']) : employee_updates($state, (int) $user['employeeId']);
     // Contact HR: employees hear when HR replied; HR sees what's waiting for them.
     $hrWaiting = 0;
+    $hrReplied = 0; // employee: requests HR replied to that they haven't opened
     if (!$isAdmin) {
+        $hrReplied = count(hr_request_unseen((int) $user['id']));
         foreach (array_reverse(hr_request_unseen((int) $user['id'])) as $r) {
             array_unshift($myUpdates, ['ok' => true, 'title' => 'HR replied to your request', 'detail' => $r['subject'], 'href' => page_url('contact-hr', ['id' => $r['id']]), 'icon' => 'inbox']);
         }
@@ -244,10 +246,10 @@
                 <div class="top-actions">
                     <button class="btn desktop-full-screen" type="button" hidden>Full screen</button>
                     <details class="popover-wrap web-tools-wrap">
-                        <summary class="icon-btn web-tools" aria-label="Mail, chat and administration tools" aria-haspopup="true">
+                        <?php $toolsCount = $unreadMessages + $unreadChats + ($isAdmin ? $hrWaiting : $hrReplied); ?>
+                        <summary class="icon-btn web-tools" aria-label="Mail, chat and administration tools<?= $toolsCount ? ', ' . $toolsCount . ' new' : '' ?>" aria-haspopup="true" data-tools-label="Mail, chat and administration tools">
                             <?= icon('grid') ?>
-                            <?php $toolsCount = $unreadMessages + $unreadChats + ($isAdmin ? $hrWaiting : 0); ?>
-                            <?php if ($toolsCount): ?><span class="dot"></span><?php endif; ?>
+                            <span class="icon-count" data-tools-count aria-hidden="true"<?= $toolsCount ? '' : ' hidden' ?>><?= $toolsCount > 99 ? '99+' : $toolsCount ?></span>
                         </summary>
                         <div class="popover menu utility-menu">
                             <div class="utility-menu-label">Communication</div>
@@ -257,6 +259,11 @@
                             <a class="<?= $page === 'messenger' ? 'active' : '' ?>" href="<?= h(page_url('messenger')) ?>">
                                 <?= icon('chat') ?><span>Chat</span><?php if ($unreadChats): ?><span class="count"><?= $unreadChats ?></span><?php endif; ?>
                             </a>
+                            <?php if (!$isAdmin): ?>
+                            <a class="<?= $page === 'contact-hr' ? 'active' : '' ?>" href="<?= h(page_url('contact-hr')) ?>">
+                                <?= icon('inbox') ?><span>Contact HR</span><?php if ($hrReplied): ?><span class="count" title="HR replied"><?= $hrReplied ?></span><?php endif; ?>
+                            </a>
+                            <?php endif; ?>
                             <?php if ($isAdmin && (has_full_hr_access($user) || can_view_system_log($user))): ?>
                                 <hr>
                                 <div class="utility-menu-label">Administration</div>
@@ -281,7 +288,7 @@
                     </form>
                     <details class="popover-wrap web-notifications-wrap">
                         <summary class="icon-btn web-bell" id="notification-bell" aria-label="Notifications<?= $pendingCount ? ', ' . $pendingCount . ' pending' : '' ?><?= $myUpdates ? ', ' . count($myUpdates) . ' update' . (count($myUpdates) === 1 ? '' : 's') : '' ?>" aria-haspopup="true" aria-expanded="false">
-                            <?= icon('bell') ?><?php if ($pendingCount || $myUpdates): ?><span class="dot"></span><?php endif; ?>
+                            <?= icon('bell') ?><?php $bellCount = $pendingCount + count($myUpdates); if ($bellCount): ?><span class="icon-count" aria-hidden="true"><?= $bellCount > 99 ? '99+' : $bellCount ?></span><?php endif; ?>
                         </summary>
                         <div class="popover notification-popover" id="notification-popover">
                             <div class="notification-popover-head"><strong>Notifications</strong><?php if ($pendingCount): ?><span class="pill"><?= $pendingCount ?> pending</span><?php elseif ($myUpdates): ?><span class="pill"><?= count($myUpdates) ?> new</span><?php endif; ?></div>

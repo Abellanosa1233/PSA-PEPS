@@ -235,6 +235,13 @@ function act_hr_request_close(array $in, array $user): array
     $r = hr_request_for_action($user, (int) ($in['id'] ?? 0));
     if (hr_request_is_staff($user) && hr_request_access($r, $user) !== 'mine') fail(hr_request_lock_message($r, $user), 403);
     if ($r['status'] === 'closed') return ['id' => (int) $r['id'], 'changed' => false];
+    // An attendance correction sent as this request: HR decides it before resolving; the employee resolving it withdraws it.
+    $correction = hr_request_correction((int) $r['id']);
+    if ($correction && $correction['status'] === 'pending') {
+        if (hr_request_is_staff($user)) fail('Approve or decline the attendance correction first.', 422);
+        q("DELETE FROM attendance_corrections WHERE id = ? AND status = 'pending'", [$correction['id']]);
+        hr_request_add_message((int) $r['id'], $user, false, 'I cancelled this correction request.', null);
+    }
     q("UPDATE hr_requests SET status = 'closed', closed_at = NOW(), closed_by = ?, updated_at = NOW() WHERE id = ?", [$user['id'], $r['id']]);
     return ['id' => (int) $r['id'], 'subject' => $r['subject'], 'empId' => (int) $r['emp_id']];
 }
@@ -493,4 +500,85 @@ function hr_request_script(): void
         }());
     </script>
     <?php
+}
+
+/* ---------- Attendance corrections sent as requests (act_correction_create) ---------- */
+
+/* The attendance correction a request was sent for, if any. */
+function hr_request_correction(int $requestId): ?array
+{
+    ensure_attendance_corrections();
+    $c = q('SELECT * FROM attendance_corrections WHERE hr_request_id = ? ORDER BY id DESC LIMIT 1', [$requestId])->fetch();
+    return $c ?: null;
+}
+
+/* The correction above the conversation: what was asked, what the DTR shows now and its status. HR handling it
+   (or anyone who may accept it) approves or declines it here, with an optional message to the employee. */
+function hr_request_correction_panel(array $request, array $user, bool $asStaff, string $access = '', bool $own = false): void
+{
+    $c = hr_request_correction((int) $request['id']);
+    if (!$c) return;
+    $clock = function (?string $t): string { return $t ? date('g:i A', strtotime($t)) : ''; };
+    $status = ['pending' => ['Waiting for a decision', 'warn'], 'approved' => ['Approved', 'ok'], 'rejected' => ['Declined', 'bad']][$c['status']] ?? [$c['status'], 'plain'];
+    $emp = q('SELECT id, start_date, end_date FROM employees WHERE id = ?', [$c['emp_id']])->fetch();
+    $now = '';
+    if ($emp) {
+        $day = new DateTimeImmutable($c['work_date']);
+        $row = dtr_card(['id' => (int) $emp['id'], 'startDate' => $emp['start_date'], 'endDate' => $emp['end_date']], $day, $day, today())['rows'][0];
+        $s = $row['slots'];
+        $first = $s['amIn'] ?? $s['pmIn'];
+        $last = $s['otOut'] ?? $s['pmOut'] ?? $s['amOut'];
+        $now = $first || $last ? ($first ? $clock($first) : '—') . ' – ' . ($last && $last !== $first ? $clock($last) : '—') : ($row['note'] !== '' ? $row['note'] : 'No times');
+    }
+    $canDecide = $asStaff && $c['status'] === 'pending' && in_array($access, ['open', 'mine'], true) && !$own && decision_allowed((int) $c['emp_id']);
+    ?>
+    <section class="hr-request-correction" aria-label="Attendance correction">
+        <div class="hr-request-correction-head">
+            <strong><?= icon('clock', 15) ?> Attendance correction</strong>
+            <span class="badge <?= h($status[1]) ?>"><?= h($status[0]) ?></span>
+        </div>
+        <dl>
+            <div><dt>Day</dt><dd><?= h((new DateTimeImmutable($c['work_date']))->format('D, M j, Y')) ?></dd></div>
+            <div><dt>Check-in asked</dt><dd><?= h($clock($c['time_in']) ?: 'Keep as recorded') ?></dd></div>
+            <div><dt>Check-out asked</dt><dd><?= h($clock($c['time_out']) ?: 'Keep as recorded') ?></dd></div>
+            <div><dt><?= $c['status'] === 'approved' ? 'DTR shows' : 'DTR shows now' ?></dt><dd><?= h($now) ?></dd></div>
+        </dl>
+        <?php if ($canDecide): ?>
+            <?php post_form('correction.decide', ['id' => (int) $c['id']]); ?>
+                <div class="field"><label for="correction-note">Message to <?= h(hr_request_name($request)) ?> <span class="muted">(optional)</span></label>
+                    <textarea class="input" id="correction-note" name="note" rows="2" maxlength="1000" placeholder="Added to the request with your decision"></textarea></div>
+                <div class="hr-request-correction-actions">
+                    <button class="btn primary" type="submit" name="status" value="approved">Approve correction</button>
+                    <button class="btn" type="submit" name="status" value="rejected">Decline</button>
+                    <a class="btn ghost" href="<?= h(page_url('dtr', ['emp' => (int) $c['emp_id'], 'month' => substr($c['work_date'], 0, 7), 'half' => (int) substr($c['work_date'], 8, 2) <= 15 ? 'first' : 'second'])) ?>"><?= icon('file', 14) ?> Open DTR</a>
+                </div>
+                <?php if ($access === 'open'): ?><p class="hint">Deciding accepts this request: from then on only you can work on it.</p><?php endif; ?>
+            </form>
+        <?php elseif (!$asStaff && $c['status'] === 'pending'): ?>
+            <div class="hr-request-correction-actions">
+                <?php confirm_action('correction.cancel', 'Cancel correction', 'Cancel this correction request? HR won’t review it, and this request is marked resolved.', ['id' => (int) $c['id']]); ?>
+            </div>
+        <?php elseif ($asStaff && $c['status'] === 'pending' && $access === 'supervise'): ?>
+            <p class="hint">Only <?= h(hr_request_handler_name(hr_request_assignee($request))) ?> decides it, unless you take the request over.</p>
+        <?php endif; ?>
+    </section>
+    <?php
+}
+
+/* For the live check on every page (message-live): HR requests waiting for this HR member, or (employees, and
+   HR members in their Personal workspace) requests HR replied to that they haven't opened. Works out the
+   account's workspace from the session without extending the sign-in, like the rest of that check. */
+function hr_request_live_counts(int $uid): array
+{
+    ensure_staff_roles();
+    $u = q('SELECT id, account_role, is_super, staff_role, staff_role_until, employee_id FROM users WHERE id = ?', [$uid])->fetch();
+    if (!$u) return ['hrWaiting' => null, 'hrReplied' => null];
+    $isEmployee = $u['account_role'] === 'employee';
+    $staffRole = $isEmployee ? effective_staff_role($u['staff_role'], $u['staff_role_until']) : '';
+    $hrWorkspace = !$isEmployee || ($staffRole !== '' && ($_SESSION['workspace'] ?? 'hr') === 'hr');
+    $user = ['id' => (int) $u['id'], 'accountRole' => $hrWorkspace ? 'admin' : 'employee', 'isSuper' => !$isEmployee && (bool) $u['is_super'],
+        'staffRole' => $isEmployee ? $staffRole : null, 'staffRoleUntil' => $u['staff_role_until'],
+        'employeeId' => $hrWorkspace ? null : (int) $u['employee_id'], 'selfEmployeeId' => $isEmployee ? (int) $u['employee_id'] : null];
+    if (!$hrWorkspace) return ['hrWaiting' => null, 'hrReplied' => count(hr_request_unseen($uid))];
+    return ['hrWaiting' => has_full_hr_access($user) ? hr_request_waiting_count($user) : null, 'hrReplied' => null];
 }

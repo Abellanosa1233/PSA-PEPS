@@ -432,7 +432,7 @@ function employee_updates(array $state, int $me): array
             'detail' => self_date_range($item['start'], $item['end'] ?: $item['start']) . ' · ' . date('M j', strtotime($item['decidedAt'])),
             'ok' => $item['status'] === 'approved', 'when' => $item['decidedAt'],
             'href' => $item['type'] === 'special_order' ? special_order_link($item)
-                : ($item['type'] === 'correction' ? page_url('my-attendance') : page_url('my-time-off')), // leave, travel orders and memos are listed there
+                : ($item['type'] === 'correction' ? (!empty($item['requestId']) ? page_url('contact-hr', ['id' => $item['requestId']]) : page_url('my-attendance')) : page_url('my-time-off')), // leave, travel orders and memos are listed there
         ];
     }
     $updates = array_merge($updates, calendar_event_updates(false, (int) ($state['user']['id'] ?? 0)));

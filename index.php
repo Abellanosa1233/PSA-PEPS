@@ -107,7 +107,7 @@ if (!$entry && $route === 'coe-scan') {
 }
 if (!$entry && $route === 'message-live') {
     // Live Mail and Chat counts (assets/js/messages-live.js), on every page: Mail's unread count and
-    // fingerprint, Chat's unread count. Also marks the account online for Chat.
+    // fingerprint, Chat's unread count, and HR requests (hr_request_live_counts). Also marks the account online for Chat.
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     try {
@@ -118,7 +118,7 @@ if (!$entry && $route === 'message-live') {
             exit;
         }
         chat_touch($uid);
-        echo json_encode(['signedIn' => true, 'chatUnread' => chat_unread_total($uid)] + message_live_state($uid));
+        echo json_encode(['signedIn' => true, 'chatUnread' => chat_unread_total($uid)] + hr_request_live_counts($uid) + message_live_state($uid));
     } catch (Throwable $e) {
         error_log((string) $e);
         http_response_code(500);
@@ -284,6 +284,7 @@ try {
             elseif ($action === 'attendance.biometrics') $result = act_attendance_biometrics($_FILES['biometricLog'] ?? []);
             elseif ($action === 'specialorder.sign') $result = act_special_order_sign($input, $user, leave_attachment_upload($_FILES['signedFile'] ?? [], 'signedFile'));
             elseif ($action === 'message.send') $result = act_message_send($input, $user, message_attachment_upload($_FILES['attachment'] ?? []));
+            elseif ($action === 'correction.create') $result = act_correction_create($input, $user, message_attachment_upload($_FILES['attachment'] ?? [])); // sent as an HR request, with the file
             elseif ($action === 'hrrequest.send') $result = act_hr_request_send($input, $user, message_attachment_upload($_FILES['attachment'] ?? []));
             elseif ($action === 'hrrequest.reply') $result = act_hr_request_reply($input, $user, message_attachment_upload($_FILES['attachment'] ?? []));
             elseif ($action === 'specialorder.generate') $result = act_special_order_generate($input, $user, is_admin($user) ? leave_attachment_upload($_FILES['soHeaderLogo'] ?? [], 'soHeaderLogo', 5) : null); // the header logo is HR's
@@ -321,6 +322,7 @@ try {
             elseif ($action === 'hrrequest.reply') $_SESSION['web_notice'] = $result['fromHr'] ? 'Reply sent. The employee can read it in Contact HR.' : 'Sent to HR.';
             elseif ($action === 'hrrequest.close') $_SESSION['web_notice'] = 'Request marked as resolved.';
             elseif ($action === 'hrrequest.reopen') $_SESSION['web_notice'] = 'Request reopened. It’s waiting for HR again.';
+            elseif ($action === 'correction.decide' && $page === 'hr-requests') $_SESSION['web_notice'] = (($input['status'] ?? '') === 'approved' ? 'Correction approved. The DTR now shows the corrected time' : 'Correction declined') . ', and the employee was told in this request.';
             elseif ($action === 'hrrequest.accept') $_SESSION['web_notice'] = 'You accepted this request. Only you can work on it now, until you pass it on.';
             elseif ($action === 'hrrequest.transfer') $_SESSION['web_notice'] = $result['self'] ? 'You took over this request.' : 'Request passed to ' . $result['to'] . '.';
             elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = is_admin($user) ? 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.' : 'Special Order changes saved.';

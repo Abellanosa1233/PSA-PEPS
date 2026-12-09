@@ -159,15 +159,20 @@ function self_correction_card(array $state, int $id, bool $openForm = false): vo
 {
     $mine = array_values(array_filter($state['corrections'] ?? [], function ($c) use ($id) { return $c['empId'] === $id; }));
     echo '<section class="card" id="correction"><div class="card-head"><h3>Attendance corrections</h3></div><div class="card-body">';
-    echo '<p class="muted">Report a missing or incorrect punch with the date and reason. HR will review your request.</p>';
-    echo '<details class="form-disclosure" data-form-dialog="form"' . ($openForm ? ' open data-auto-open' : '') . '><summary class="btn self-wide">Request a correction ' . icon('arrowRight', 14) . '</summary>';
-    post_form('correction.create', ['empId' => $id]);
-    field('date', 'Date', $state['today'], 'date');
-    field('in', 'Correct check-in', '', 'time', false);
-    field('out', 'Correct check-out', '', 'time', false);
-    field('reason', 'Reason', '', 'text', true, '', ['maxlength' => '255']);
-    echo '<p class="hint">Fill in the time that’s missing or wrong; leave the other blank to keep it as recorded.</p>';
-    end_form('Send to HR');
+    echo '<p class="muted">Report a missing or incorrect punch with the date and reason. It goes to HR as a request in <a href="' . h(page_url('contact-hr')) . '">Contact HR</a>, where you can follow it and reply.</p>';
+    // Sent to HR as a request in Contact HR (act_correction_create): HR may reply there, and decides it there.
+    echo '<details class="form-disclosure" data-form-dialog="form"' . ($openForm ? ' open data-auto-open' : '') . '><summary class="btn self-wide">Request an attendance correction ' . icon('arrowRight', 14) . '</summary>';
+    post_form('correction.create', ['empId' => $id], false, 'multipart/form-data');
+    echo '<p class="hint full correction-intro">' . icon('inbox', 14) . '<span>This opens a request to HR in <strong>Contact HR</strong> (topic: Attendance or DTR). HR may reply there with questions, and you’ll be notified when they approve or decline it.</span></p>';
+    field('date', 'Day to correct', $state['today'], 'date');
+    echo '<span class="correction-spacer" aria-hidden="true"></span>';
+    field('in', 'Correct time in', '', 'time', false);
+    field('out', 'Correct time out', '', 'time', false);
+    echo '<p class="hint full">Fill in only the time that’s missing or wrong; leave the other blank to keep it as recorded.</p>';
+    echo '<label class="field full"><span>What happened?</span><textarea class="input" name="reason" rows="3" maxlength="1000" required placeholder="e.g. The scanner didn’t read my fingerprint when I arrived. My supervisor can confirm."></textarea></label>';
+    echo '<label class="field full"><span>Supporting file <span class="muted">(optional)</span></span><input class="input" type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.xlsx,.xls">'
+        . '<small class="hint">For example a photo of the logbook or an approved pass slip. PDF, JPG, PNG, Word or Excel, up to ' . MESSAGE_ATTACHMENT_MAX_MB . ' MB.</small></label>';
+    end_form('Send request to HR');
     echo '</details>';
     if ($mine) {
         echo '<div class="self-corrections"><div class="side-label">Your requests</div>';
@@ -175,7 +180,8 @@ function self_correction_card(array $state, int $id, bool $openForm = false): vo
             $style = ['approved' => 'ok', 'rejected' => 'bad', 'pending' => 'warn'][$c['status']] ?? 'plain';
             $label = ['approved' => 'Approved', 'rejected' => 'Declined', 'pending' => 'Pending'][$c['status']] ?? $c['status'];
             $times = trim(($c['in'] ? 'In ' . self_clock12($c['in']) : '') . ($c['in'] && $c['out'] ? ' · ' : '') . ($c['out'] ? 'Out ' . self_clock12($c['out']) : ''));
-            echo '<div class="self-correction"><span><strong>' . h((new DateTimeImmutable($c['date']))->format('D, M j')) . '</strong><small>' . h($times) . '</small></span>'
+            echo '<div class="self-correction"><span><strong>' . h((new DateTimeImmutable($c['date']))->format('D, M j')) . '</strong><small>' . h($times) . '</small>'
+                . (!empty($c['requestId']) ? '<a class="self-correction-link" href="' . h(page_url('contact-hr', ['id' => $c['requestId']])) . '">View request</a>' : '') . '</span>'
                 . '<span class="badge ' . $style . '">' . h($label) . '</span>';
             if ($c['status'] === 'pending') confirm_action('correction.cancel', 'Cancel', 'Cancel this correction request?', ['id' => $c['id'], 'empId' => $id]);
             echo '</div>';
@@ -185,10 +191,11 @@ function self_correction_card(array $state, int $id, bool $openForm = false): vo
     echo '</div></section>';
 }
 
-/* HR: pending attendance corrections, with Approve / Decline. Shown on the Attendance page. */
+/* HR: pending attendance corrections sent before corrections became HR requests, with Approve / Decline. Shown on
+   the Attendance page. Newer ones are HR requests and are reviewed only in HR requests (hr_request_correction_panel). */
 function hr_corrections_card(array $state): void
 {
-    $pending = array_values(array_filter($state['corrections'] ?? [], function ($c) { return $c['status'] === 'pending'; }));
+    $pending = array_values(array_filter($state['corrections'] ?? [], function ($c) { return $c['status'] === 'pending' && empty($c['requestId']); }));
     if (!$pending) return;
     $people = array_column($state['employees'], null, 'id');
     card('Attendance corrections to review');

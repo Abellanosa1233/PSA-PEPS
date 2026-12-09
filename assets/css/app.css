@@ -164,6 +164,9 @@ html.sidebar-collapsed .sidebar .nav a { position: relative; }
 }
 .icon-btn:hover { background: var(--surface-2); color: var(--fg); }
 .dot { position: absolute; top: 7px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); border: 2px solid var(--bg); }
+/* A count on a top-bar icon (tools menu, notifications): easier to notice than a dot. */
+.icon-count { position: absolute; top: -3px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; border: 2px solid var(--bg);
+  background: var(--bad); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 14px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 .user-btn { display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 4px; border-radius: var(--radius-sm); border: 0; background: none; cursor: pointer; text-align: left; }
 .user-btn:hover { background: var(--surface-2); }
 .user-btn strong { display: block; font-size: 12.5px; font-weight: 600; }

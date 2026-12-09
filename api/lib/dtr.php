@@ -483,9 +483,13 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
 
 /* ---------- Attendance corrections ---------- */
 
-function act_correction_create(array $in): array
+/* An employee asks for a missing or wrong time to be fixed. It goes to HR as an HR request (Contact HR, topic
+   Attendance or DTR): HR accepts it like any request, talks it over with the employee there if needed, and
+   approves or declines the correction from the request (act_correction_decide). */
+function act_correction_create(array $in, array $user = [], ?array $file = null): array
 {
     ensure_attendance_corrections();
+    ensure_hr_requests(); // before the transaction: setup may change tables, which commits
     $emp = employee_exists(int_in($in, 'empId'));
     $day = date_in($in, 'date', true, 'Date');
     if ($day > today()) fail('You can only correct today or an earlier day.', 422, 'date');
@@ -494,19 +498,45 @@ function act_correction_create(array $in): array
     $out1 = time_in($in, 'out');
     if ($in1 === null && $out1 === null) fail('Enter the correct check-in, check-out, or both.', 422, 'in');
     if ($in1 !== null && $out1 !== null && $out1 <= $in1) fail('Check-out must be later than check-in.', 422, 'out');
-    $reason = str_in($in, 'reason', 255, true, 'Reason');
+    $reason = str_in($in, 'reason', 1000, true, 'What happened');
     if (q("SELECT COUNT(*) FROM attendance_corrections WHERE emp_id = ? AND work_date = ? AND status = 'pending'", [$emp['id'], $day])->fetchColumn()) {
         fail('You already have a pending correction for that day. Cancel it first to send a new one.', 422, 'date');
     }
-    q('INSERT INTO attendance_corrections (emp_id, work_date, time_in, time_out, reason) VALUES (?,?,?,?,?)', [$emp['id'], $day, $in1, $out1, $reason]);
-    return ['id' => (int) db()->lastInsertId()];
+    db()->beginTransaction();
+    try {
+        q('INSERT INTO attendance_corrections (emp_id, work_date, time_in, time_out, reason) VALUES (?,?,?,?,?)', [$emp['id'], $day, $in1, $out1, $reason]);
+        $id = (int) db()->lastInsertId();
+        $requestId = null;
+        if (!empty($user['id']) && !is_admin($user)) {
+            $label = (new DateTimeImmutable($day))->format('l, F j, Y');
+            q("INSERT INTO hr_requests (user_id, emp_id, topic, subject, status, employee_seen_at) VALUES (?,?,'attendance',?,'open',NOW())",
+                [$user['id'], $emp['id'], 'Attendance correction · ' . (new DateTimeImmutable($day))->format('M j, Y')]);
+            $requestId = (int) db()->lastInsertId();
+            hr_request_add_message($requestId, $user, false, 'Please correct my attendance on ' . $label . ".\n"
+                . 'Check-in: ' . ($in1 !== null ? date('g:i A', strtotime($in1)) : 'keep as recorded') . "\n"
+                . 'Check-out: ' . ($out1 !== null ? date('g:i A', strtotime($out1)) : 'keep as recorded') . "\n"
+                . 'What happened: ' . $reason, $file);
+            q('UPDATE attendance_corrections SET hr_request_id = ? WHERE id = ?', [$requestId, $id]);
+        }
+        db()->commit();
+    } catch (Throwable $e) {
+        if (db()->inTransaction()) db()->rollBack();
+        throw $e;
+    }
+    return ['id' => $id, 'requestId' => $requestId];
 }
 
-function act_correction_cancel(array $in): array
+/* The employee withdraws a pending correction; its HR request is resolved with a note saying so. */
+function act_correction_cancel(array $in, array $user = []): array
 {
     ensure_attendance_corrections();
-    $deleted = q("DELETE FROM attendance_corrections WHERE id = ? AND emp_id = ? AND status = 'pending'", [int_in($in, 'id'), int_in($in, 'empId')]);
-    if (!$deleted->rowCount()) fail('Only your own pending corrections can be cancelled.', 404);
+    $c = q("SELECT * FROM attendance_corrections WHERE id = ? AND emp_id = ? AND status = 'pending'", [int_in($in, 'id'), int_in($in, 'empId')])->fetch();
+    if (!$c) fail('Only your own pending corrections can be cancelled.', 404);
+    q('DELETE FROM attendance_corrections WHERE id = ?', [$c['id']]);
+    if ($c['hr_request_id'] && !empty($user['id']) && ($r = hr_request_row((int) $c['hr_request_id'])) && $r['status'] !== 'closed') {
+        hr_request_add_message((int) $r['id'], $user, false, 'I cancelled this correction request.', null);
+        q("UPDATE hr_requests SET status = 'closed', closed_at = NOW(), closed_by = ?, updated_at = NOW() WHERE id = ?", [$user['id'], $r['id']]);
+    }
     return [];
 }
 
@@ -519,6 +549,15 @@ function act_correction_decide(array $in, array $user): array
     $c = q('SELECT * FROM attendance_corrections WHERE id = ?', [$id])->fetch();
     if (!$c) fail('That correction no longer exists.', 404);
     if ($c['status'] !== 'pending') fail('This correction was already ' . ($c['status'] === 'rejected' ? 'declined' : $c['status']) . '.');
+    // Sent as an HR request: decided by the HR member handling it. Nobody has accepted it yet: deciding accepts it.
+    $request = $c['hr_request_id'] ? hr_request_row((int) $c['hr_request_id']) : null;
+    if ($request) {
+        $access = hr_request_access($request, $user);
+        if ($access === 'supervise') fail('This correction’s request is being handled by ' . hr_request_handler_name(hr_request_assignee($request)) . '. Take it over from the request first, or ask them to decide it.', 403);
+        if ($access === '') fail(hr_request_lock_message($request, $user), 403);
+    }
+    $note = trim((string) ($in['note'] ?? ''));
+    if (mb_strlen($note) > 1000) fail('Keep the note to HR’s reply under 1,000 characters.', 422, 'note');
     if ($status === 'approved') {
         $rec = q('SELECT time_in, time_out FROM attendance WHERE work_date = ? AND emp_id = ?', [$c['work_date'], $c['emp_id']])->fetch();
         $newIn = $c['time_in'] ?? ($rec['time_in'] ?? null);
@@ -529,7 +568,24 @@ function act_correction_decide(array $in, array $user): array
             [$c['work_date'], $c['emp_id'], $newIn, $newOut]);
     }
     q('UPDATE attendance_corrections SET status = ?, decided_at = NOW(), decided_by = ? WHERE id = ?', [$status, ($user['id'] ?? 0) ?: null, $id]);
-    return [];
+    if ($request) {
+        if (hr_request_assignee($request) === null) {
+            q('UPDATE hr_requests SET assigned_to = ?, assigned_at = NOW() WHERE id = ?', [$user['id'], $request['id']]);
+            hr_request_note((int) $request['id'], $user, 'Accepted by ' . hr_request_handler_name((int) $user['id']));
+        }
+        $day = (new DateTimeImmutable($c['work_date']))->format('l, F j, Y');
+        $times = trim(($c['time_in'] ? 'check-in ' . date('g:i A', strtotime($c['time_in'])) : '') . ($c['time_in'] && $c['time_out'] ? ' and ' : '') . ($c['time_out'] ? 'check-out ' . date('g:i A', strtotime($c['time_out'])) : ''));
+        $body = ($status === 'approved'
+            ? 'Your attendance correction for ' . $day . ' was approved. Your DTR now shows ' . $times . '.'
+            : 'Your attendance correction for ' . $day . ' was declined. Your DTR stays as recorded. You can reply here if you have questions.')
+            . ($note !== '' ? "\n\n" . $note : '');
+        $messageId = hr_request_add_message((int) $request['id'], $user, true, $body, null);
+        // Approved: done. Declined: the employee can still reply.
+        if ($status === 'approved') q("UPDATE hr_requests SET status = 'closed', closed_at = NOW(), closed_by = ?, updated_at = NOW() WHERE id = ?", [$user['id'], $request['id']]);
+        else q("UPDATE hr_requests SET status = 'answered', closed_at = NULL, closed_by = NULL, updated_at = NOW() WHERE id = ?", [$request['id']]);
+        hr_request_email_employee($request, $user, $body, null, $messageId);
+    }
+    return ['requestId' => $request ? (int) $request['id'] : null];
 }
 
 /* Approved corrections in a date range: [day => ['in' => 'HH:MM'|null, 'out' => ...]] (latest wins). */

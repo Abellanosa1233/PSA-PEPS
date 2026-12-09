@@ -506,6 +506,14 @@ function ensure_attendance_corrections(): void
         CONSTRAINT fk_correction_emp FOREIGN KEY (emp_id) REFERENCES employees(id) ON DELETE CASCADE,
         CONSTRAINT fk_correction_user FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    // The explanation can be longer now that it is the request's message (up to 1,000 characters).
+    if ((int) q("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns WHERE table_schema = ? AND table_name = 'attendance_corrections' AND column_name = 'reason'", [DB_NAME])->fetchColumn() < 1000) {
+        q('ALTER TABLE attendance_corrections MODIFY reason VARCHAR(1000) NOT NULL');
+    }
+    // The HR request (Contact HR ticket) the correction was sent as; HR decides it there (api/lib/hr-requests.php).
+    if (!q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'attendance_corrections' AND column_name = 'hr_request_id'", [DB_NAME])->fetchColumn()) {
+        q('ALTER TABLE attendance_corrections ADD COLUMN hr_request_id INT NULL, ADD INDEX idx_correction_request (hr_request_id)');
+    }
     $checked = true;
 }
 

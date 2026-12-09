@@ -43,6 +43,7 @@ if ($openId):
                     endif; ?>
                 </div>
             </header>
+            <?php hr_request_correction_panel($request, $user, true, $access, $own); ?>
             <?php hr_request_thread($request, hr_request_messages($openId), $user, true); ?>
             <?php if ($own): ?>
                 <p class="msg-closed">This is your own request. Someone else in HR handles it.</p>

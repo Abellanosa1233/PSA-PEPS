@@ -114,7 +114,8 @@ function build_state(array $user): array
     $hmOrNull = function ($t) { return $t === null ? null : substr($t, 0, 5); };
     $state['corrections'] = array_map(function ($c) use ($hmOrNull) {
         return ['id' => (int) $c['id'], 'empId' => (int) $c['emp_id'], 'date' => $c['work_date'], 'in' => $hmOrNull($c['time_in']), 'out' => $hmOrNull($c['time_out']),
-            'reason' => $c['reason'], 'status' => $c['status'], 'createdAt' => $c['created_at'], 'decidedAt' => $c['decided_at']];
+            'reason' => $c['reason'], 'status' => $c['status'], 'createdAt' => $c['created_at'], 'decidedAt' => $c['decided_at'],
+            'requestId' => isset($c['hr_request_id']) ? ((int) $c['hr_request_id'] ?: null) : null];
     }, q("SELECT * FROM attendance_corrections WHERE status = 'pending' OR decided_at >= NOW() - INTERVAL 60 DAY ORDER BY created_at DESC, id DESC")->fetchAll());
     $state['documents'] = documents_state($user); // already limited to what this account may see
     if (!is_admin($user)) return scope_state_to_employee($state, (int) $user['employeeId']);

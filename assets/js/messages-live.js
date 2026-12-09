@@ -1,4 +1,4 @@
-/* Live Mail (and the Chat badge): every few seconds, asks the server (page "message-live") whether any message to or
+/* Live Mail (and the Chat and HR request badges, and the dot on the top bar's tools menu): every few seconds, asks the server (page "message-live") whether any message to or
    from this account arrived, was sent or was read. If so, it updates the Messages count in the sidebar
    and, on the Messages and conversation pages, reloads just the parts marked data-live="…" in place,
    so nobody has to refresh. A half-written reply or new message is never touched. */
@@ -8,9 +8,14 @@
   let sig = page ? page.dataset.msgSig : null;
   let checking = false;
 
+  // A count on a page's link: in the sidebar and in the top bar's Mail, chat and administration menu.
   function setSidebarCount(unread, page = 'messages') {
-    const link = [...document.querySelectorAll('.nav a')].find((a) => a.pathname.endsWith('/' + page));
-    if (!link) return;
+    document.querySelectorAll('.nav a, .utility-menu a').forEach((link) => {
+      if (link.pathname.endsWith('/' + page)) setLinkCount(link, unread);
+    });
+  }
+
+  function setLinkCount(link, unread) {
     let count = link.querySelector('.count');
     if (!unread) {
       if (count) count.remove();
@@ -70,6 +75,17 @@
       if (!state.signedIn) return;
       setSidebarCount(state.unread);
       setSidebarCount(state.chatUnread, 'messenger');
+      if (state.hrWaiting !== null && state.hrWaiting !== undefined) setSidebarCount(state.hrWaiting, 'hr-requests');
+      if (state.hrReplied !== null && state.hrReplied !== undefined) setSidebarCount(state.hrReplied, 'contact-hr');
+      // The number on the menu's button: what's new in Mail, Chat and HR requests.
+      const badge = document.querySelector('[data-tools-count]');
+      if (badge) {
+        const total = (state.unread || 0) + (state.chatUnread || 0) + (state.hrWaiting || 0) + (state.hrReplied || 0);
+        badge.hidden = !total;
+        badge.textContent = total > 99 ? '99+' : String(total);
+        const button = badge.closest('[data-tools-label]');
+        if (button) button.setAttribute('aria-label', button.dataset.toolsLabel + (total ? ', ' + total + ' new' : ''));
+      }
       if (page && state.sig !== sig) await refreshPage();
     } catch {
       // Try again at the next check if the network is briefly unavailable.

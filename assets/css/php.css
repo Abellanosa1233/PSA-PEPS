@@ -4693,3 +4693,45 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
   .att-cal-dow { display: inline; color: var(--fg-2); font-size: 12px; font-weight: 600; min-width: 28px; }
   .att-cal-counts { display: flex; flex-wrap: wrap; gap: 4px; }
 }
+
+/* ---------- Attendance correction inside an HR request (hr_request_correction_panel) ---------- */
+.hr-request-correction { display: grid; gap: 10px; margin: 12px 16px 0; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: var(--radius-sm); background: var(--surface-2); }
+.hr-request-correction-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.hr-request-correction-head strong { display: inline-flex; align-items: center; gap: 6px; }
+.hr-request-correction dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 16px; margin: 0; }
+.hr-request-correction dt { color: var(--fg-2); font-size: 12px; }
+.hr-request-correction dd { margin: 2px 0 0; font-weight: 600; }
+.hr-request-correction form { display: grid; gap: 8px; margin: 0; }
+.hr-request-correction textarea { width: 100%; min-height: 56px; resize: vertical; }
+.hr-request-correction-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hr-request-correction .hint { margin: 0; }
+.self-correction-link { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; }
+
+/* Request an attendance correction (self_correction_card): it opens a Contact HR request. */
+.correction-intro { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--info-bg); color: var(--fg); }
+.correction-intro .ic { flex: none; margin-top: 2px; color: var(--primary); }
+.correction-spacer { display: block; }
+@media (max-width: 640px) { .correction-spacer { display: none; } }
+
+/* Counts in the sidebar and the top bar's tools menu: each part in its own colour, so it's clear at a glance where
+   something is new. Mail blue, Chat green, HR requests / Contact HR orange, Time off and team requests purple,
+   Attendance teal, Special Orders slate. The row's icon takes the colour while it has news. */
+:root { --news-leave: #7c3aed; }
+:root[data-theme="dark"] { --news-leave: #c4b5fd; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --news-leave: #c4b5fd; } }
+:is(.nav, .utility-menu) a[href="messages"] { --menu-news: var(--primary); }
+:is(.nav, .utility-menu) a:is([href="messenger"]) { --menu-news: var(--ok); --menu-news-dark-fg: #10141c; }
+:is(.nav, .utility-menu) a:is([href="hr-requests"], [href="contact-hr"]) { --menu-news: var(--important); --menu-news-dark-fg: #10141c; }
+:is(.nav, .utility-menu) a:is([href="time-off"], [href="supervisor"]) { --menu-news: var(--news-leave); --menu-news-dark-fg: #10141c; }
+:is(.nav, .utility-menu) a[href="attendance"] { --menu-news: #0f766e; --menu-news-dark-fg: #10141c; }
+:is(.nav, .utility-menu) a[href="special-orders"] { --menu-news: var(--info); --menu-news-dark-fg: #10141c; }
+:root[data-theme="dark"] :is(.nav, .utility-menu) a[href="attendance"] { --menu-news: #5eead4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.nav, .utility-menu) a[href="attendance"] { --menu-news: #5eead4; } }
+:is(.nav, .utility-menu) a .count { min-width: 20px; padding: 0 7px; border-radius: 999px; background: var(--menu-news, var(--bad)); color: var(--menu-news-fg, #fff); font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+:is(.nav, .utility-menu) a:has(.count) { font-weight: 600; }
+:is(.nav, .utility-menu) a:has(.count) > .ic { color: var(--menu-news, var(--bad)); }
+/* Dark theme: most of these colours are light there, so their numbers are dark. */
+:root[data-theme="dark"] :is(.nav, .utility-menu) a { --menu-news-fg: var(--menu-news-dark-fg, #fff); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.nav, .utility-menu) a { --menu-news-fg: var(--menu-news-dark-fg, #fff); } }
+/* Collapsed sidebar: the count sits small on the icon. */
+@media (min-width: 901px) { html.sidebar-collapsed .web-app .sidebar .nav a .count { min-width: 15px; padding: 0 3px; font-size: 9px; line-height: 15px; } }
