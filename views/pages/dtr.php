@@ -151,14 +151,19 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
     .day-btn { color: inherit; text-decoration: none; }
     .days tr.edited td { background: none; }
   }
-  @page { size: A4 portrait; margin: 10mm; }
+  /* Printed: each A4 page is two equal halves (105 mm each), one form centred in each, with a dashed cut line
+     down the middle, so the page can be cut in half into two DTRs of the same size. No page margins, so the
+     browser prints no date or address on the form; the halves keep their own white space. */
+  @page { size: A4 portrait; margin: 0; }
   @media print {
     body { background: #fff; }
     .toolbar, .no-print { display: none !important; }
     .sheets { padding: 0; gap: 0; display: block; }
-    .sheet { break-after: page; page-break-after: always; flex-wrap: nowrap; }
+    .sheet { position: relative; display: grid; grid-template-columns: 105mm 105mm; align-items: start; width: 210mm; height: 296mm; overflow: hidden; gap: 0; break-after: page; page-break-after: always; }
     .sheet:last-child { break-after: auto; page-break-after: auto; }
-    .card { box-shadow: none; }
+    .card { width: 92mm; margin: 10mm auto 0; padding: 0; box-shadow: none; border: 0; }
+    .sheet::before { content: ""; position: absolute; top: 0; bottom: 0; left: 105mm; border-left: .3mm dashed #9a9a9a; }
+    .sheet::after { content: "¸2"; position: absolute; top: 2mm; left: 105mm; transform: translateX(-50%) rotate(-90deg); padding: .5mm 0; background: #fff; color: #9a9a9a; font-size: 11pt; line-height: 1; }
   }
 </style>
 </head>
