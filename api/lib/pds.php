@@ -16,10 +16,11 @@ declare(strict_types=1);
    is changed in Edit employee only. The residential address parts are kept in the PDS and also make up
    the employee's one-line home address ('composes'). HR edits the PDS; employees view their own.
 
-   Field entries: ['key', 'label', 'type' => text|date|select|textarea, 'options', 'max', 'required',
+   Field entries: ['key', 'item' => the form's item number (1–42), 'label', 'type' => text|date|select|textarea, 'options', 'max', 'required',
    'wide', 'placeholder', 'source', 'composes', 'readonly' => hint]. ['heading' => …] starts a group of
    fields ('group' names the group in the system log; 'recordFallback' shows the address on record while
-   the parts are still blank; 'copyFrom' offers to copy another group's fields). */
+   the parts are still blank; 'copyFrom' offers to copy another group's fields). ['tableAt' => key] places one of the
+   section's tables among its fields (Children, item 23, between Spouse and Father). */
 
 const PDS_TEXT_MAX = 160;
 const PDS_LONG_MAX = 1000;
@@ -52,38 +53,39 @@ function pds_schema(): array
     $yesNo = ['Yes', 'No'];
     return $schema = [
         ['key' => 'personal', 'no' => 'I', 'title' => 'Personal information', 'fields' => array_merge([
-            ['key' => 'surname', 'label' => 'Surname', 'source' => 'last_name', 'required' => true, 'max' => 80],
-            ['key' => 'firstName', 'label' => 'First name', 'source' => 'first_name', 'required' => true, 'max' => 80],
+            ['key' => 'surname', 'item' => '1', 'label' => 'Surname', 'source' => 'last_name', 'required' => true, 'max' => 80],
+            ['key' => 'firstName', 'item' => '2', 'label' => 'First name', 'source' => 'first_name', 'required' => true, 'max' => 80],
             ['key' => 'middleName', 'label' => 'Middle name'],
             ['key' => 'nameExtension', 'label' => 'Name extension (Jr., Sr.)', 'max' => 20],
-            ['key' => 'birthDate', 'label' => 'Date of birth', 'type' => 'date'],
-            ['key' => 'birthPlace', 'label' => 'Place of birth'],
-            ['key' => 'sex', 'label' => 'Sex at birth', 'type' => 'select', 'options' => ['Male', 'Female']],
-            ['key' => 'civilStatus', 'label' => 'Civil status', 'type' => 'select', 'options' => ['Single', 'Married', 'Widow/er', 'Separated', 'Solo Parent', 'Others']],
-            ['key' => 'height', 'label' => 'Height (m)', 'max' => 10],
-            ['key' => 'weight', 'label' => 'Weight (kg)', 'max' => 10],
-            ['key' => 'bloodType', 'label' => 'Blood type', 'type' => 'select', 'options' => ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']],
-            ['key' => 'citizenship', 'label' => 'Citizenship', 'type' => 'select', 'options' => ['Filipino', 'Dual citizenship']],
-            ['key' => 'dualBy', 'label' => 'Dual citizenship by', 'type' => 'select', 'options' => ['Birth', 'Naturalization']],
-            ['key' => 'dualCountry', 'label' => 'Dual citizenship: country', 'max' => 80],
+            ['key' => 'birthDate', 'item' => '3', 'label' => 'Date of birth', 'type' => 'date'],
+            ['key' => 'birthPlace', 'item' => '4', 'label' => 'Place of birth'],
+            ['key' => 'sex', 'item' => '5', 'label' => 'Sex at birth', 'type' => 'select', 'options' => ['Male', 'Female']],
+            ['key' => 'civilStatus', 'item' => '6', 'label' => 'Civil status', 'type' => 'select', 'options' => ['Single', 'Married', 'Widow/er', 'Separated', 'Solo Parent', 'Others']],
+            ['key' => 'height', 'item' => '7', 'label' => 'Height (m)', 'max' => 10],
+            ['key' => 'weight', 'item' => '8', 'label' => 'Weight (kg)', 'max' => 10],
+            ['key' => 'bloodType', 'item' => '9', 'label' => 'Blood type', 'type' => 'select', 'options' => ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']],
             ['heading' => 'Government ID numbers'],
-            ['key' => 'umid', 'label' => 'UMID ID no.', 'max' => 40],
-            ['key' => 'pagibig', 'label' => 'Pag-IBIG ID no.', 'max' => 40],
-            ['key' => 'philhealth', 'label' => 'PhilHealth no.', 'max' => 40],
-            ['key' => 'philsys', 'label' => 'PhilSys Card Number (PCN)', 'max' => 40],
-            ['key' => 'tin', 'label' => 'TIN no.', 'max' => 40],
-            ['key' => 'agencyNo', 'label' => 'Agency employee no.', 'max' => 40],
-            ['heading' => 'Residential address', 'recordFallback' => 'homeAddress'],
+            ['key' => 'umid', 'item' => '10', 'label' => 'UMID ID no.', 'max' => 40],
+            ['key' => 'pagibig', 'item' => '11', 'label' => 'Pag-IBIG ID no.', 'max' => 40],
+            ['key' => 'philhealth', 'item' => '12', 'label' => 'PhilHealth no.', 'max' => 40],
+            ['key' => 'philsys', 'item' => '13', 'label' => 'PhilSys Card Number (PCN)', 'max' => 40],
+            ['key' => 'tin', 'item' => '14', 'label' => 'TIN no.', 'max' => 40],
+            ['key' => 'agencyNo', 'item' => '15', 'label' => 'Agency employee no.', 'max' => 40],
+            ['heading' => 'Citizenship', 'item' => '16'],
+            ['key' => 'citizenship', 'label' => 'Citizenship', 'type' => 'select', 'options' => ['Filipino', 'Dual citizenship']],
+            ['key' => 'dualBy', 'label' => 'If dual citizenship: by', 'type' => 'select', 'options' => ['Birth', 'Naturalization']],
+            ['key' => 'dualCountry', 'label' => 'If dual citizenship: country', 'max' => 80],
+            ['heading' => 'Residential address', 'item' => '17', 'recordFallback' => 'homeAddress'],
         ], pds_address_fields('res', 'Residential address', true), [
-            ['heading' => 'Permanent address', 'copyFrom' => 'res', 'copyTo' => 'perm'],
+            ['heading' => 'Permanent address', 'item' => '18', 'copyFrom' => 'res', 'copyTo' => 'perm'],
         ], pds_address_fields('perm', 'Permanent address', false), [
             ['heading' => 'Contact'],
-            ['key' => 'telephone', 'label' => 'Telephone no.', 'max' => 40],
-            ['key' => 'mobile', 'label' => 'Mobile no.', 'source' => 'phone', 'max' => 40],
-            ['key' => 'email', 'label' => 'Email address', 'source' => 'email', 'readonly' => 'The sign-in email: change it in Employment details.'],
+            ['key' => 'telephone', 'item' => '19', 'label' => 'Telephone no.', 'max' => 40],
+            ['key' => 'mobile', 'item' => '20', 'label' => 'Mobile no.', 'source' => 'phone', 'max' => 40],
+            ['key' => 'email', 'item' => '21', 'label' => 'Email address', 'source' => 'email', 'readonly' => 'The sign-in email: change it in Employment details.'],
         ])],
         ['key' => 'family', 'no' => 'II', 'title' => 'Family background', 'fields' => [
-            ['heading' => 'Spouse'],
+            ['heading' => 'Spouse', 'item' => '22'],
             ['key' => 'spouseSurname', 'label' => 'Surname', 'group' => 'Spouse'],
             ['key' => 'spouseFirstName', 'label' => 'First name', 'group' => 'Spouse'],
             ['key' => 'spouseMiddleName', 'label' => 'Middle name', 'group' => 'Spouse'],
@@ -92,23 +94,24 @@ function pds_schema(): array
             ['key' => 'spouseEmployer', 'label' => 'Employer / business name', 'group' => 'Spouse'],
             ['key' => 'spouseBusinessAddress', 'label' => 'Business address', 'max' => 255, 'group' => 'Spouse'],
             ['key' => 'spouseTelephone', 'label' => 'Telephone no.', 'max' => 40, 'group' => 'Spouse'],
-            ['heading' => 'Father'],
+            ['tableAt' => 'children'],
+            ['heading' => 'Father', 'item' => '24'],
             ['key' => 'fatherSurname', 'label' => 'Surname', 'group' => 'Father'],
             ['key' => 'fatherFirstName', 'label' => 'First name', 'group' => 'Father'],
             ['key' => 'fatherMiddleName', 'label' => 'Middle name', 'group' => 'Father'],
             ['key' => 'fatherExtension', 'label' => 'Name extension (Jr., Sr.)', 'max' => 20, 'group' => 'Father'],
-            ['heading' => 'Mother’s maiden name'],
+            ['heading' => 'Mother’s maiden name', 'item' => '25'],
             ['key' => 'motherSurname', 'label' => 'Surname', 'group' => 'Mother'],
             ['key' => 'motherFirstName', 'label' => 'First name', 'group' => 'Mother'],
             ['key' => 'motherMiddleName', 'label' => 'Middle name', 'group' => 'Mother'],
         ], 'tables' => [
-            ['key' => 'children', 'label' => 'Children', 'note' => 'Full name; list all', 'empty' => 'No children listed.', 'columns' => [
+            ['key' => 'children', 'item' => '23', 'label' => 'Children', 'note' => 'Full name; list all', 'empty' => 'No children listed.', 'columns' => [
                 ['key' => 'name', 'label' => 'Full name'],
                 ['key' => 'birthDate', 'label' => 'Date of birth', 'type' => 'date'],
             ]],
         ]],
         ['key' => 'education', 'no' => 'III', 'title' => 'Educational background', 'tables' => [
-            ['key' => 'education', 'empty' => 'No schools listed.', 'columns' => [
+            ['key' => 'education', 'item' => '26', 'empty' => 'No schools listed.', 'columns' => [
                 ['key' => 'level', 'label' => 'Level', 'type' => 'select', 'options' => ['Elementary', 'Secondary', 'Vocational / trade course', 'College', 'Graduate studies']],
                 ['key' => 'school', 'label' => 'Name of school'],
                 ['key' => 'degree', 'label' => 'Basic education / degree / course'],
@@ -120,7 +123,7 @@ function pds_schema(): array
             ], 'starter' => 'levels'],
         ]],
         ['key' => 'eligibility', 'no' => 'IV', 'title' => 'Civil service eligibility', 'note' => 'Career service, RA 1080 (board/bar), special laws, CES, CSEE, barangay eligibility, driver’s license', 'tables' => [
-            ['key' => 'eligibility', 'empty' => 'No eligibility listed.', 'columns' => [
+            ['key' => 'eligibility', 'item' => '27', 'empty' => 'No eligibility listed.', 'columns' => [
                 ['key' => 'name', 'label' => 'Eligibility'],
                 ['key' => 'rating', 'label' => 'Rating (if applicable)', 'max' => 20],
                 ['key' => 'examDate', 'label' => 'Date of examination / conferment', 'type' => 'date'],
@@ -130,7 +133,7 @@ function pds_schema(): array
             ]],
         ]],
         ['key' => 'work', 'no' => 'V', 'title' => 'Work experience', 'note' => 'Include private employment. Start from the most recent work.', 'tables' => [
-            ['key' => 'work', 'empty' => 'No work experience listed.', 'columns' => [
+            ['key' => 'work', 'item' => '28', 'empty' => 'No work experience listed.', 'columns' => [
                 ['key' => 'from', 'label' => 'From', 'type' => 'date'],
                 ['key' => 'to', 'label' => 'To', 'max' => 20, 'placeholder' => 'Date or Present'],
                 ['key' => 'position', 'label' => 'Position title'],
@@ -142,7 +145,7 @@ function pds_schema(): array
             ], 'starter' => 'current job'],
         ]],
         ['key' => 'training', 'no' => 'VI', 'title' => 'Learning and development', 'note' => 'L&D interventions / training programs attended', 'tables' => [
-            ['key' => 'training', 'empty' => 'No trainings listed.', 'columns' => [
+            ['key' => 'training', 'item' => '29', 'empty' => 'No trainings listed.', 'columns' => [
                 ['key' => 'title', 'label' => 'Title of training / program'],
                 ['key' => 'from', 'label' => 'From', 'type' => 'date'],
                 ['key' => 'to', 'label' => 'To', 'type' => 'date'],
@@ -152,7 +155,7 @@ function pds_schema(): array
             ]],
         ]],
         ['key' => 'voluntary', 'no' => 'VII', 'title' => 'Voluntary work', 'note' => 'Civic, non-government, people or voluntary organizations', 'tables' => [
-            ['key' => 'voluntary', 'empty' => 'No voluntary work listed.', 'columns' => [
+            ['key' => 'voluntary', 'item' => '30', 'empty' => 'No voluntary work listed.', 'columns' => [
                 ['key' => 'organization', 'label' => 'Name & address of organization', 'max' => 255],
                 ['key' => 'from', 'label' => 'From', 'type' => 'date'],
                 ['key' => 'to', 'label' => 'To', 'type' => 'date'],
@@ -161,44 +164,45 @@ function pds_schema(): array
             ]],
         ]],
         ['key' => 'other', 'no' => 'VIII', 'title' => 'Other information', 'fields' => [
-            ['key' => 'skills', 'label' => 'Special skills and hobbies', 'type' => 'textarea', 'wide' => true],
-            ['key' => 'distinctions', 'label' => 'Non-academic distinctions / recognition', 'type' => 'textarea', 'wide' => true],
-            ['key' => 'memberships', 'label' => 'Membership in associations / organizations', 'type' => 'textarea', 'wide' => true],
+            ['key' => 'skills', 'item' => '31', 'label' => 'Special skills and hobbies', 'type' => 'textarea', 'wide' => true],
+            ['key' => 'distinctions', 'item' => '32', 'label' => 'Non-academic distinctions / recognition', 'type' => 'textarea', 'wide' => true],
+            ['key' => 'memberships', 'item' => '33', 'label' => 'Membership in associations / organizations', 'type' => 'textarea', 'wide' => true],
         ]],
         ['key' => 'questions', 'no' => 'IX', 'title' => 'Additional questions', 'note' => 'Items 34–40 of the form', 'fields' => array_merge(
-            [['heading' => '34. Related by consanguinity or affinity to the appointing or recommending authority, the chief of bureau or office, or the person with immediate supervision over you in the bureau or department where you will be appointed:']],
+            [['item' => '34', 'heading' => 'Related by consanguinity or affinity to the appointing or recommending authority, the chief of bureau or office, or the person with immediate supervision over you in the bureau or department where you will be appointed:']],
             pds_question('q34a', 'a. Within the third degree?', []),
             pds_question('q34b', 'b. Within the fourth degree (for Local Government Unit career employees)?', [
                 ['key' => 'q34Details', 'label' => 'If yes to a or b, give details', 'detailOf' => 'q34a|q34b', 'max' => 255],
             ]),
-            [['heading' => '35. Offenses and charges']],
+            [['item' => '35', 'heading' => 'Offenses and charges']],
             pds_question('q35a', 'a. Ever found guilty of any administrative offense?', [['key' => 'q35aDetails', 'label' => 'If yes, give details', 'max' => 255]]),
             pds_question('q35b', 'b. Ever criminally charged before any court?', [
                 ['key' => 'q35bDetails', 'label' => 'If yes, give details', 'max' => 255],
                 ['key' => 'q35bDateFiled', 'label' => 'Date filed', 'type' => 'date', 'wide' => false],
                 ['key' => 'q35bStatus', 'label' => 'Status of case/s', 'max' => 120, 'wide' => false],
             ]),
-            [['heading' => '36 – 37. Conviction and separation from service']],
-            pds_question('q36', '36. Ever convicted of any crime or violation of any law, decree, ordinance or regulation by any court or tribunal?', [['key' => 'q36Details', 'label' => 'If yes, give details', 'max' => 255]]),
-            pds_question('q37', '37. Ever separated from the service (resignation, retirement, dropped from the rolls, dismissal, termination, end of term, finished contract or phased out) in the public or private sector?', [['key' => 'q37Details', 'label' => 'If yes, give details', 'max' => 255]]),
-            [['heading' => '38. Elections']],
+            [['item' => '36', 'heading' => 'Conviction']],
+            pds_question('q36', 'Ever convicted of any crime or violation of any law, decree, ordinance or regulation by any court or tribunal?', [['key' => 'q36Details', 'label' => 'If yes, give details', 'max' => 255]]),
+            [['item' => '37', 'heading' => 'Separation from service']],
+            pds_question('q37', 'Ever separated from the service (resignation, retirement, dropped from the rolls, dismissal, termination, end of term, finished contract or phased out) in the public or private sector?', [['key' => 'q37Details', 'label' => 'If yes, give details', 'max' => 255]]),
+            [['item' => '38', 'heading' => 'Elections']],
             pds_question('q38a', 'a. A candidate in a national or local election held within the last year (except barangay election)?', [['key' => 'q38aDetails', 'label' => 'If yes, give details', 'max' => 255]]),
             pds_question('q38b', 'b. Resigned from the government service during the three-month period before the last election to promote or campaign for a national or local candidate?', [['key' => 'q38bDetails', 'label' => 'If yes, give details', 'max' => 255]]),
-            [['heading' => '39. Immigration']],
+            [['item' => '39', 'heading' => 'Immigration']],
             pds_question('q39', 'Acquired the status of an immigrant or permanent resident of another country?', [['key' => 'q39Country', 'label' => 'If yes, which country', 'max' => 80]]),
-            [['heading' => '40. Indigenous Peoples’ Act (RA 8371), Magna Carta for Disabled Persons (RA 7277, as amended) and Expanded Solo Parents Welfare Act (RA 11861)']],
+            [['item' => '40', 'heading' => 'Indigenous Peoples’ Act (RA 8371), Magna Carta for Disabled Persons (RA 7277, as amended) and Expanded Solo Parents Welfare Act (RA 11861)']],
             pds_question('q40a', 'a. A member of any indigenous group?', [['key' => 'q40aSpecify', 'label' => 'If yes, specify', 'max' => 120]]),
             pds_question('q40b', 'b. A person with disability?', [['key' => 'q40bId', 'label' => 'If yes, PWD ID no.', 'max' => 60]]),
             pds_question('q40c', 'c. A solo parent?', [['key' => 'q40cId', 'label' => 'If yes, solo parent ID no.', 'max' => 60]])
         )],
         ['key' => 'references', 'no' => 'X', 'title' => 'References and declaration', 'note' => 'Items 41–42 of the form', 'tables' => [
-            ['key' => 'references', 'label' => 'References', 'note' => 'Not related by consanguinity or affinity to the applicant / appointee', 'empty' => 'No references listed.', 'columns' => [
+            ['key' => 'references', 'item' => '41', 'label' => 'References', 'note' => 'Not related by consanguinity or affinity to the applicant / appointee', 'empty' => 'No references listed.', 'columns' => [
                 ['key' => 'name', 'label' => 'Name'],
                 ['key' => 'address', 'label' => 'Office / residential address', 'max' => 255],
                 ['key' => 'contact', 'label' => 'Contact no. and/or email', 'max' => 120],
             ]],
         ], 'fields' => [
-            ['heading' => 'Government-issued ID (passport, GSIS, SSS, PRC, driver’s license, etc.)'],
+            ['heading' => 'Declaration: government-issued ID (passport, GSIS, SSS, PRC, driver’s license, etc.)', 'item' => '42'],
             ['key' => 'govId', 'label' => 'Government-issued ID'],
             ['key' => 'govIdNo', 'label' => 'ID / license / passport no.', 'max' => 60],
             ['key' => 'govIdIssued', 'label' => 'Date / place of issuance'],

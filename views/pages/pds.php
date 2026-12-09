@@ -15,6 +15,10 @@ if ($isAdmin && !$person) {
 }
 
 $editing = $isAdmin && $person && ($_GET['pdsEdit'] ?? '') === '1';
+// Two layouts to present to HR: Version 1, cards; Version 2, one A4-wide sheet ruled like the printed form
+// (A4 is the template's paper). The choice is remembered for the session.
+if (in_array($_GET['layout'] ?? '', ['cards', 'paper'], true)) $_SESSION['pds_layout'] = $_GET['layout'];
+$paper = ($_SESSION['pds_layout'] ?? 'cards') === 'paper';
 $listFilters = array_intersect_key($_GET, array_flip(['q', 'status', 'type']));
 $stored = $person ? pds_stored($pdsId) : ['data' => [], 'updatedAt' => null, 'updatedBy' => null];
 $values = $person ? pds_values($person, $stored['data']) : [];
@@ -25,6 +29,10 @@ if ($editing && is_array($draft) && (int) ($draft['empId'] ?? 0) === $pdsId) {
 }
 unset($_SESSION['pds_draft']);
 
+/* A label with the form's item number in front (1. Surname), as on CS Form 212. */
+$itemLabel = function (array $entry, string $text): string {
+    return (isset($entry['item']) ? '<span class="pds-item-no">' . h($entry['item']) . '.</span> ' : '') . h($text);
+};
 $display = function (array $field, $raw): string {
     $raw = trim((string) $raw);
     if ($raw === '') return '—';
@@ -35,13 +43,13 @@ $display = function (array $field, $raw): string {
     return $raw;
 };
 /* One field: its label and value, or (editing) its input. $name is the posted name. */
-$fieldCell = function (array $field, $raw, string $name, string $id) use ($editing, $display): void {
+$fieldCell = function (array $field, $raw, string $name, string $id) use ($editing, $display, $itemLabel): void {
     if (!$editing && isset($field['detailOf']) && trim((string) $raw) === '') return; // a blank "If yes…" only while editing
     $wide = !empty($field['wide']) || ($field['type'] ?? '') === 'textarea';
     $classes = trim(($wide ? 'wide' : '') . (!empty($field['question']) ? ' wide pds-question' : '') . (isset($field['detailOf']) ? ' pds-detail' : ''));
     echo '<div' . ($classes !== '' ? ' class="' . $classes . '"' : '') . '>';
     if (!$editing || !empty($field['readonly'])) {
-        echo '<dt>' . h($field['label']) . '</dt><dd>' . nl2br(h($display($field, $raw))) . '</dd>';
+        echo '<dt>' . $itemLabel($field, $field['label']) . '</dt><dd>' . nl2br(h($display($field, $raw))) . '</dd>';
         if ($editing && !empty($field['readonly'])) echo '<small class="pds-hint">' . h($field['readonly']) . '</small>';
         echo '</div>';
         return;
@@ -50,7 +58,7 @@ $fieldCell = function (array $field, $raw, string $name, string $id) use ($editi
     $value = is_string($raw) ? $raw : '';
     $max = $field['max'] ?? ($type === 'textarea' ? PDS_LONG_MAX : PDS_TEXT_MAX);
     $required = !empty($field['required']) ? ' required' : '';
-    echo '<dt><label for="' . h($id) . '">' . h($field['label']) . ($required ? ' *' : '') . '</label></dt><dd>';
+    echo '<dt><label for="' . h($id) . '">' . $itemLabel($field, $field['label']) . ($required ? ' *' : '') . '</label></dt><dd>';
     if ($type === 'select') {
         echo '<select class="input" id="' . h($id) . '" name="' . h($name) . '"><option value="">—</option>';
         foreach ($field['options'] as $option) echo '<option' . ($option === $value ? ' selected' : '') . '>' . h($option) . '</option>';
@@ -65,12 +73,18 @@ $fieldCell = function (array $field, $raw, string $name, string $id) use ($editi
 };
 /* A section's fields: a grid of fields, a new one under each sub-heading. A heading can show the address on
    record while its parts are blank, or (editing) copy another group's answers (Same as residential). */
-$fieldList = function (array $fields) use ($editing, $values, $person, $fieldCell): void {
+$fieldList = function (array $fields, callable $placeTable) use ($editing, $values, $person, $fieldCell, $itemLabel): void {
     $open = false;
     foreach ($fields as $field) {
+        if (isset($field['tableAt'])) {
+            if ($open) echo '</dl>';
+            $open = false;
+            $placeTable($field['tableAt']);
+            continue;
+        }
         if (isset($field['heading'])) {
             if ($open) echo '</dl>';
-            echo '<div class="pds-group-head"><h4 class="pds-subhead">' . h($field['heading']) . '</h4>';
+            echo '<div class="pds-group-head"><h4 class="pds-subhead">' . $itemLabel($field, $field['heading']) . '</h4>';
             if ($editing && isset($field['copyFrom'])) {
                 echo '<button type="button" class="btn sm" data-pds-copy-from="' . h($field['copyFrom']) . '" data-pds-copy-to="' . h($field['copyTo']) . '">' . icon('file', 14) . ' Same as residential</button>';
             }
@@ -105,10 +119,10 @@ $cellInput = function (array $table, array $column, $raw, $i) : string {
         . (isset($column['placeholder']) ? ' placeholder="' . h($column['placeholder']) . '"' : '') . '>';
 };
 /* A PDS table: its rows (or the rows it starts with), and in editing, inputs with Add row / Remove. */
-$tableBlock = function (array $table, array $section) use ($editing, $values, $person, $display, $cellInput): void {
+$tableBlock = function (array $table, array $section) use ($editing, $values, $person, $display, $cellInput, $itemLabel): void {
     $rows = is_array($values[$table['key']] ?? null) ? array_values($values[$table['key']]) : [];
     if (!$rows && !isset($values[$table['key']])) $rows = pds_starter_rows($table, $person);
-    if (isset($table['label'])) echo '<div class="pds-group-head"><h4 class="pds-subhead">' . h($table['label']) . '</h4>' . (isset($table['note']) ? '<span class="muted">' . h($table['note']) . '</span>' : '') . '</div>';
+    if (isset($table['label'])) echo '<div class="pds-group-head"><h4 class="pds-subhead">' . $itemLabel($table, $table['label']) . '</h4>' . (isset($table['note']) ? '<span class="muted">' . h($table['note']) . '</span>' : '') . '</div>';
     echo '<div class="table-wrap"><table class="data pds-table' . ($editing ? ' is-editing' : '') . '"' . ($editing ? ' data-pds-table="' . h($table['key']) . '"' : '') . '><thead><tr>';
     foreach ($table['columns'] as $column) echo '<th scope="col">' . h($column['label']) . '</th>';
     if ($editing) echo '<th scope="col"><span class="sr-only">Remove</span></th>';
@@ -137,9 +151,18 @@ $tableBlock = function (array $table, array $section) use ($editing, $values, $p
         <h1>Personal Data Sheet</h1>
         <p><?= $editing ? 'Editing this employee’s Personal Data Sheet. Save when you’re done.' : ($isAdmin ? 'This employee’s personal record, laid out like the CSC Personal Data Sheet.' : 'Your personal record, laid out like the CSC Personal Data Sheet.') ?></p>
     </div>
-    <?php if ($isAdmin && !$editing): // back to the list, keeping its search and filters ?>
-        <a class="btn" href="<?= h(page_url('pds', $listFilters)) ?>"><?= icon('arrowLeft') ?> All employees</a>
-    <?php endif; ?>
+    <div class="page-head-actions">
+        <?php if ($person):
+            $here = array_intersect_key($_GET, array_flip(['id', 'pdsEdit', 'q', 'status', 'type'])); ?>
+            <div class="pds-layout-switch" role="group" aria-label="Layout">
+                <a href="<?= h(page_url('pds', $here + ['layout' => 'cards'])) ?>"<?= $paper ? '' : ' class="active" aria-current="true"' ?>>Version 1 <small>Cards</small></a>
+                <a href="<?= h(page_url('pds', $here + ['layout' => 'paper'])) ?>"<?= $paper ? ' class="active" aria-current="true"' : '' ?>>Version 2 <small>A4 paper</small></a>
+            </div>
+        <?php endif; ?>
+        <?php if ($isAdmin && !$editing): // back to the list, keeping its search and filters ?>
+            <a class="btn" href="<?= h(page_url('pds', $listFilters)) ?>"><?= icon('arrowLeft') ?> All employees</a>
+        <?php endif; ?>
+    </div>
 </div>
 
 <?php if (!$person): ?>
@@ -150,8 +173,8 @@ $personName = employee_name($person);
 $position = $person['title'] === 'Employee' ? '' : $person['title'];
 $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
 ?>
-<?php if ($editing): ?><form method="post" action="<?= h(page_url('pds', ['id' => $pdsId, 'pdsEdit' => 1] + $listFilters)) ?>" class="pds is-editing" id="pds-form" data-pds-form><?php hidden_inputs(['_action' => 'pds.save', '_token' => $_SESSION['web_csrf'] ?? '', 'empId' => $pdsId]); ?>
-<?php else: ?><div class="pds"><?php endif; ?>
+<?php if ($editing): ?><form method="post" action="<?= h(page_url('pds', ['id' => $pdsId, 'pdsEdit' => 1] + $listFilters)) ?>" class="pds is-editing<?= $paper ? ' is-paper' : '' ?>" id="pds-form" data-pds-form><?php hidden_inputs(['_action' => 'pds.save', '_token' => $_SESSION['web_csrf'] ?? '', 'empId' => $pdsId]); ?>
+<?php else: ?><div class="pds<?= $paper ? ' is-paper' : '' ?>"><?php endif; ?>
     <section class="card pds-hero">
         <div class="pds-hero-person">
             <?= person_avatar($personName, 'lg', $isAdmin ? null : ($state['user']['avatarUrl'] ?? null), $personName) ?>
@@ -183,21 +206,37 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
         </dl>
     </section>
 
+    <?php if ($paper): // Version 2: the form's own heading, as on the printed copy ?>
+    <div class="pds-sheet">
+        <header class="pds-sheet-head">
+            <div class="pds-sheet-form">CS Form No. 212<em>Revised 2026</em></div>
+            <h2>Personal Data Sheet</h2>
+            <span></span>
+            <p class="pds-sheet-warning">WARNING: Any misrepresentation made in the Personal Data Sheet and the Work Experience Sheet shall cause the filing of administrative/criminal case/s against the person concerned.</p>
+        </header>
+    <?php endif; ?>
     <?php foreach (pds_schema() as $section): ?>
         <section class="card pds-section" id="pds-<?= h($section['key']) ?>">
-            <div class="card-head pds-section-head"><h3><span class="pds-section-number"><?= h($section['no']) ?></span> <?= h($section['title']) ?></h3><?php if (isset($section['note'])): ?><span class="muted"><?= h($section['note']) ?></span><?php endif; ?></div>
+            <div class="card-head pds-section-head"><h3><span class="pds-section-number"><?= h($section['no']) ?></span> <?php $only = array_values(array_filter($section['tables'] ?? [], function ($t) { return !isset($t['label']); })); // a one-table section: the table's item number (26–30) ?><?= $itemLabel($only[0] ?? [], $section['title']) ?></h3><?php if (isset($section['note'])): ?><span class="muted"><?= h($section['note']) ?></span><?php endif; ?></div>
             <?php
             // Fields first, then tables; in References the table of references comes first, as on the form.
             $parts = $section['key'] === 'references' ? ['tables', 'fields'] : ['fields', 'tables'];
             foreach ($parts as $part):
                 if ($part === 'fields' && !empty($section['fields'])): ?>
-                    <?php $fieldList($section['fields']); ?>
+                    <?php $fieldList($section['fields'], function (string $key) use ($section, $tableBlock): void {
+                        foreach ($section['tables'] ?? [] as $table) if ($table['key'] === $key) $tableBlock($table, $section);
+                    }); ?>
                 <?php elseif ($part === 'tables'):
-                    foreach ($section['tables'] ?? [] as $table) $tableBlock($table, $section);
+                    $placed = array_column(array_filter($section['fields'] ?? [], function ($f) { return isset($f['tableAt']); }), 'tableAt');
+                    foreach ($section['tables'] ?? [] as $table) if (!in_array($table['key'], $placed, true)) $tableBlock($table, $section);
                 endif;
             endforeach; ?>
         </section>
     <?php endforeach; ?>
+    <?php if ($paper): ?>
+        <footer class="pds-sheet-foot"><span>CS FORM 212 (Revised 2026)</span><span><?= h($personName) ?></span></footer>
+    </div>
+    <?php endif; ?>
 
 <?php if ($editing): ?>
     <div class="pds-savebar">
