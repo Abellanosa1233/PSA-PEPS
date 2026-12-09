@@ -4597,3 +4597,12 @@ span.so-paper-value { padding-top: 9px; font-weight: 600; }
 .self-pds-facts dt { color: var(--fg-3); font-size: 12px; }
 .self-pds-facts dd { margin: 2px 0 0; font-weight: 600; }
 .self-pds-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The breadcrumb trail in the top bar (web_breadcrumbs): earlier steps are links; long names are cut short. */
+.crumbs { overflow: hidden; }
+.crumbs a, .crumbs span { overflow: hidden; color: var(--fg-3); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.crumbs a:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.crumbs a:focus-visible { border-radius: 4px; outline: 2px solid var(--primary); outline-offset: 2px; }
+.crumbs .ic { flex: none; }
+.crumbs a, .crumbs span { flex: 0 1 auto; min-width: 2.5em; }
+.crumbs strong { flex: 0 0 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; } /* this page stays readable; earlier steps shrink first */

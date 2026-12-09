@@ -531,7 +531,7 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--line-strong)
 @media (max-width: 560px) {
   .kpis { grid-template-columns: minmax(0, 1fr); }
   .search { display: none; }
-  .crumbs span, .crumbs .ic { display: none; }
+  .crumbs > :not(:nth-last-child(-n+3)), .crumbs > :first-child, .crumbs > :first-child + .ic { display: none; } /* a phone: the page it came from and this page */
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   .dl { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
   .dl dd { margin-bottom: 8px; }

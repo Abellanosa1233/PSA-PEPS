@@ -212,14 +212,14 @@
                 </div>
                 <?php endif; ?>
             </div>
-            <?php if (!$isAdmin) $navIcons = ['overview' => 'grid', 'my-time-off' => 'calendar', 'my-coe' => 'file', 'special-orders' => 'file', 'my-attendance' => 'clock', 'my-profile' => 'user', 'pds' => 'userCheck']; ?>
+            <?php if (!$isAdmin) $navIcons = ['overview' => 'grid', 'my-time-off' => 'calendar', 'my-coe' => 'file', 'special-orders' => 'file', 'my-attendance' => 'clock', 'my-profile' => 'user']; // their PDS is on My profile ?>
             <?php $navIcons['work-calendar'] = 'calendar'; ?>
             <?php $unreadMessages = message_unread_count((int) $user['id']); $unreadChats = chat_unread_total((int) $user['id']); ?>
             <div>
                 <div class="side-label"><?= $isAdmin ? 'Manage' : 'My workspace' ?></div>
                 <nav class="nav">
                     <?php foreach ($navIcons as $key => $navIcon): ?>
-                        <a href="<?= h(page_url($key)) ?>" title="<?= h($pages[$key]) ?>"<?= $key === $page || ($key === 'my-time-off' && $page === 'request-leave') || ($key === 'special-orders' && in_array($page, ['special-order-edit', 'special-order-request'], true)) || ($key === 'coe-requests' && $page === 'coe-certificate') || ($key === 'my-coe' && in_array($page, ['coe-requests', 'coe-certificate'], true)) || ($key === 'messages' && $page === 'message') ? ' class="active" aria-current="page"' : '' ?>>
+                        <a href="<?= h(page_url($key)) ?>" title="<?= h($pages[$key]) ?>"<?= $key === $page || ($key === 'my-time-off' && $page === 'request-leave') || ($key === 'special-orders' && in_array($page, ['special-order-edit', 'special-order-request'], true)) || ($key === 'coe-requests' && $page === 'coe-certificate') || ($key === 'my-coe' && in_array($page, ['coe-requests', 'coe-certificate'], true)) || ($key === 'messages' && $page === 'message') || ($key === 'my-profile' && $page === 'pds') ? ' class="active" aria-current="page"' : '' ?>>
                             <?= icon($navIcon) ?><span><?= h($pages[$key]) ?></span>
                             <?php $navCount = $key === $reviewPage ? $pendingCount - count($pendingCorrections) : ($key === 'attendance' ? count($pendingCorrections) : ($key === 'special-orders' ? $openSpecialOrders : ($key === 'messages' ? $unreadMessages : ($key === 'messenger' ? $unreadChats : ($key === 'hr-requests' ? $hrWaiting : 0))))); if ($navCount): ?><span class="count" data-nav-count="<?= h($key) ?>"><?= $navCount ?></span><?php endif; ?>
                         </a>
@@ -240,7 +240,7 @@
         <div class="main">
             <header class="topbar">
                 <button class="icon-btn menu-btn" id="web-menu-btn" type="button" aria-label="Open navigation"><?= icon('menu', 18) ?></button>
-                <div class="crumbs"><span>Workspace</span><?= icon('chevRight', 13) ?><strong><?= h($page === 'request-leave' ? 'My time off / Request leave' : $pages[$page]) ?></strong></div>
+                <nav class="crumbs" aria-label="Breadcrumb"><?php $crumbs = web_breadcrumbs($page, $pages, $state, $isAdmin); foreach ($crumbs as $i => [$crumbLabel, $crumbUrl]): ?><?php if ($i): ?><?= icon('chevRight', 13) ?><?php endif; ?><?php if ($i === count($crumbs) - 1): ?><strong aria-current="page"><?= h($crumbLabel) ?></strong><?php elseif ($crumbUrl !== null): ?><a href="<?= h($crumbUrl) ?>"><?= h($crumbLabel) ?></a><?php else: ?><span><?= h($crumbLabel) ?></span><?php endif; ?><?php endforeach; ?></nav>
                 <div class="top-actions">
                     <button class="btn desktop-full-screen" type="button" hidden>Full screen</button>
                     <details class="popover-wrap web-tools-wrap">

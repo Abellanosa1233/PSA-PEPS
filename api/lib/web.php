@@ -744,3 +744,63 @@ require __DIR__ . '/../../views/partials/self-attendance.php';
 require __DIR__ . '/../../views/partials/self-profile.php';
 require __DIR__ . '/../../views/partials/special-order-doc.php';
 require __DIR__ . '/../../views/partials/system-access.php';
+
+/* The breadcrumb trail in the top bar: [label, url] from the workspace down to this page, the last one the
+   page itself (no url). A page opened from another (an employee's profile from Employees, Request leave from
+   My time off, an employee's PDS from My profile) shows that page in between, linked, so it is easy to go back. */
+function web_breadcrumbs(string $page, array $pages, ?array $state, bool $isAdmin): array
+{
+    $trail = [[$isAdmin ? 'HR workspace' : 'My workspace', $page === 'overview' ? null : page_url('overview')]];
+    if ($page === 'overview') return [[$trail[0][0], null], [$pages['overview'], null]];
+    $people = $state ? array_column($state['employees'] ?? [], null, 'id') : [];
+    $nameOf = function (int $id) use ($people): string { return isset($people[$id]) ? employee_name($people[$id]) : ''; };
+    $id = (int) ($_GET['id'] ?? 0);
+    $up = function (string $parent, array $query = []) use (&$trail, $pages): void { $trail[] = [$pages[$parent], page_url($parent, $query)]; };
+    $here = $pages[$page] ?? '';
+
+    switch ($page) {
+        case 'employees':
+            if ($id && ($name = $nameOf($id)) !== '') { $up('employees'); $here = $name; }
+            break;
+        case 'pds':
+            $editing = ($_GET['pdsEdit'] ?? '') === '1';
+            if ($isAdmin) {
+                $name = $id ? $nameOf($id) : '';
+                if ($name !== '') {
+                    $up('pds');
+                    if ($editing) { $trail[] = [$name, page_url('pds', ['id' => $id])]; $here = 'Edit PDS'; }
+                    else $here = $name;
+                }
+            } else {
+                $up('my-profile');
+                if ($editing) { $up('pds'); $here = 'Edit my PDS'; }
+            }
+            break;
+        case 'dtr':
+            $up($isAdmin ? 'attendance' : 'my-attendance');
+            break;
+        case 'request-leave':
+            $up('my-time-off');
+            break;
+        case 'special-order-edit': case 'special-order-request': case 'special-order-print': case 'special-order-file':
+            $up('special-orders');
+            break;
+        case 'coe-certificate':
+            $up($isAdmin ? 'coe-requests' : 'my-coe');
+            $here = 'Certificate';
+            break;
+        case 'message':
+            $up('messages');
+            $here = 'Conversation';
+            break;
+        case 'hr-requests': case 'contact-hr':
+            if ($id) { $up($page); $here = 'Request'; }
+            break;
+        case 'document':
+            $up('my-profile');
+            break;
+    }
+    if ($page === 'my-profile' && ($_GET['changePassword'] ?? '') === '1') { $up('my-profile'); $here = 'Change password'; }
+    $trail[] = [$here, null];
+    return $trail;
+}

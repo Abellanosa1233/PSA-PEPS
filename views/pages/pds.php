@@ -175,6 +175,8 @@ $tableBlock = function (array $table, array $section) use ($editing, $values, $p
         <?php endif; ?>
         <?php if ($isAdmin && !$editing): // back to the list, keeping its search and filters ?>
             <a class="btn" href="<?= h(page_url('pds', $listFilters)) ?>"><?= icon('arrowLeft') ?> All employees</a>
+        <?php elseif (!$isAdmin && !$editing): // an employee reaches their PDS from My profile ?>
+            <a class="btn" href="<?= h(page_url('my-profile') . '#pds') ?>"><?= icon('arrowLeft') ?> My profile</a>
         <?php endif; ?>
     </div>
 </div>
