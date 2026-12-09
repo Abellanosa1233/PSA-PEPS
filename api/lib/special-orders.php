@@ -81,6 +81,7 @@ function ensure_special_orders(): void
         header_logo_type VARCHAR(30) NULL,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    ensure_so_revisions(); // here, before any SO save opens its transaction (DDL would commit it)
     $checked = true;
 }
 
@@ -975,6 +976,7 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
         'signatoryDesignation' => $meta['signatoryDesignation'], 'initials' => $meta['initials'],
         'preparedName' => $meta['preparedName'], 'preparedTitle' => $meta['preparedTitle'], 'footer' => $meta['footer'], 'routing' => $meta['routing'],
     ]);
+    special_order_record_revision($leadId, $user, 'generate');
     db()->commit();
     return ['id' => $leadId, 'participants' => count($chosen)];
 }
@@ -1026,7 +1028,7 @@ function special_order_check_type(array $employee): void
    "Edit request" button, as on COE requests). Participants added to the SO share these details, so
    their rows are updated too. From the request form (persons=1), the employee can also change who is
    travelling, until the secretary prepares the SO; after that, who is on it is HR's to change. */
-function act_special_order_update(array $in): array
+function act_special_order_update(array $in, array $user = []): array
 {
     $row = special_order_row(int_in($in, 'id'));
     if ($row['signed_at']) fail('This Special Order is already signed, so its details can no longer be changed.');
@@ -1070,6 +1072,7 @@ function act_special_order_update(array $in): array
         }
         q('UPDATE employee_requests SET purpose=?, destination=?, start_date=?, end_date=?, details=? WHERE id=? OR so_group_id=?',
             [$purpose, $destination, $start, $end, str_in($in, 'details', 1000, false, 'Notes'), $row['id'], $row['id']]);
+        special_order_record_revision((int) $row['id'], $user, $added ? 'add' : 'update');
         db()->commit();
         return ['id' => (int) $row['id'], 'added' => count($added)];
     }
@@ -1097,6 +1100,7 @@ function act_special_order_update(array $in): array
     special_order_follow_details((int) $row['id'],
         ['purpose' => $row['purpose'], 'destination' => (string) $row['destination'], 'start' => $row['start_date'], 'end' => $row['end_date'] ?: null],
         ['purpose' => $purpose, 'destination' => $destination, 'start' => $start, 'end' => $end]);
+    special_order_record_revision((int) $row['id'], $user, 'update');
     return ['id' => (int) $row['id']];
 }
 
@@ -1139,6 +1143,7 @@ function act_special_order_sign(array $in, array $user, ?array $file): array
     q("UPDATE employee_requests SET signed_at=NOW(), status='approved', decision_role=COALESCE(decision_role, 'hr_admin'),
          decided_by_user_id=COALESCE(decided_by_user_id, ?), decided_at=COALESCE(decided_at, NOW()) WHERE id=? OR so_group_id=?",
         [$user['id'], $leadId, $leadId]);
+    special_order_record_revision($leadId, $user, 'sign');
     $added = 0;
     if (!(int) $row['calendar_added']) {
         $added = special_order_add_to_calendar($leadId);
@@ -1325,4 +1330,178 @@ function special_order_message(array $result): string
     $text = 'Signed Special Order saved';
     if (!empty($result['calendarDays'])) $text .= ' and added to the calendar';
     return $text . '. ' . special_order_email_message($result);
+}
+
+/* ---------- Revision history ----------
+   Every save of an SO (Edit SO, the request's details, people added, the signed copy) records a revision: a
+   snapshot of the SO as saved, who saved it and what changed since the revision before. HR sees the list in the
+   SO's details and can open any revision as it was (special-order-print?id=…&rev=…). */
+function ensure_so_revisions(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    q("CREATE TABLE IF NOT EXISTS so_revisions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        lead_id INT NOT NULL,
+        revision INT NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        user_id INT NULL,
+        user_name VARCHAR(120) NOT NULL DEFAULT '',
+        action VARCHAR(20) NOT NULL,
+        changes VARCHAR(1000) NOT NULL DEFAULT '',
+        snapshot MEDIUMTEXT NOT NULL,
+        UNIQUE KEY uq_so_revision (lead_id, revision)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $checked = true;
+}
+
+const SO_REVISION_ACTIONS = ['request' => 'Requested', 'generate' => 'Saved the SO', 'update' => 'Edited the request', 'add' => 'Added people', 'sign' => 'Uploaded the signed copy'];
+
+/* The SO as it is now in the database: its own row, and every person on it with their accommodation and travel time. */
+function special_order_snapshot(int $leadId): array
+{
+    $r = q('SELECT emp_id, so_number, so_office, so_body, so_meta, signatory_name, signatory_title, purpose, destination, start_date, end_date,
+                   details, generated_at, signed_at FROM employee_requests WHERE id = ?', [$leadId])->fetch();
+    if (!$r) return [];
+    $people = [];
+    foreach (q("SELECT r.id, r.emp_id, r.so_accommodation, r.so_travel_time, e.first_name, e.last_name FROM employee_requests r
+                JOIN employees e ON e.id = r.emp_id WHERE r.id = ? OR r.so_group_id = ? ORDER BY r.id", [$leadId, $leadId])->fetchAll() as $p) {
+        $people[] = ['id' => (int) $p['id'], 'empId' => (int) $p['emp_id'], 'name' => $p['first_name'] . ' ' . $p['last_name'],
+            'accommodation' => $p['so_accommodation'] ?: 'LIVE-OUT', 'travelTime' => $p['so_travel_time'] ?: 'INCLUSIVE'];
+    }
+    $meta = special_order_meta((string) $r['so_meta']);
+    foreach ((array) ($meta['proposedParticipants'] ?? []) as $empId) { // a request not prepared yet: the people the requester listed
+        $empId = (int) $empId;
+        if (in_array($empId, array_column($people, 'empId'), true)) continue;
+        $e = q('SELECT first_name, last_name FROM employees WHERE id = ?', [$empId])->fetch();
+        if ($e) $people[] = ['id' => 0, 'empId' => $empId, 'name' => $e['first_name'] . ' ' . $e['last_name'], 'proposed' => true,
+            'accommodation' => $meta['proposedAccommodation'][$empId] ?? 'LIVE-OUT', 'travelTime' => $meta['proposedTravelTime'][$empId] ?? 'INCLUSIVE'];
+    }
+    return [
+        'empId' => (int) $r['emp_id'], 'number' => (string) $r['so_number'], 'office' => (string) $r['so_office'], 'body' => (string) $r['so_body'],
+        'meta' => $meta, 'signatoryName' => (string) $r['signatory_name'], 'signatoryTitle' => (string) $r['signatory_title'],
+        'purpose' => (string) $r['purpose'], 'destination' => (string) $r['destination'], 'start' => (string) $r['start_date'], 'end' => (string) $r['end_date'],
+        'details' => (string) $r['details'], 'generatedAt' => $r['generated_at'], 'signedAt' => $r['signed_at'], 'people' => $people,
+    ];
+}
+
+/* What changed between two snapshots, in words ("SO text", "Travel dates: December 1-4, 2026 → December 7-11, 2026"). */
+function special_order_revision_changes(array $old, array $new): array
+{
+    $text = function ($v) { return trim(preg_replace('/\s+/u', ' ', special_order_plain_text((string) $v))); };
+    $changes = [];
+    $short = function (string $label, $a, $b) use (&$changes, $text) {
+        $a = $text($a); $b = $text($b);
+        if ($a === $b) return;
+        $changes[] = mb_strlen($a) <= 60 && mb_strlen($b) <= 60 ? $label . ': ' . ($a === '' ? '(blank)' : $a) . ' → ' . ($b === '' ? '(blank)' : $b) : $label;
+    };
+    $long = function (string $label, $a, $b) use (&$changes, $text) { if ($text($a) !== $text($b)) $changes[] = $label; };
+    $om = $old['meta'] ?? []; $nm = $new['meta'] ?? [];
+    $short('SO number', $old['number'] ?? '', $new['number'] ?? '');
+    $short('Reference No.', $om['refNo'] ?? '', $nm['refNo'] ?? '');
+    $short('Activity', $old['purpose'] ?? '', $new['purpose'] ?? '');
+    $short('Venue', $old['destination'] ?? '', $new['destination'] ?? '');
+    $dates = function ($s) { return ($s['start'] ?? '') === '' ? '' : special_order_dates_text($s['start'], ($s['end'] ?? '') ?: null); };
+    $short('Travel dates', $dates($old), $dates($new));
+    $short('Date', $om['issueDate'] ?? '', $nm['issueDate'] ?? '');
+    $long('Subject', $om['subject'] ?? '', $nm['subject'] ?? '');
+    $long('SO text', $old['body'] ?? '', $new['body'] ?? '');
+    $long('RTA paragraph', $om['memoBody'] ?? '', $nm['memoBody'] ?? '');
+    $long('Notes', $old['details'] ?? '', $new['details'] ?? '');
+    $group = function (string $label, array $keys) use (&$changes, $om, $nm, $text) {
+        foreach ($keys as $k) {
+            if ($text(is_bool($om[$k] ?? null) ? (int) $om[$k] : ($om[$k] ?? '')) !== $text(is_bool($nm[$k] ?? null) ? (int) $nm[$k] : ($nm[$k] ?? ''))) { $changes[] = $label; return; }
+        }
+    };
+    $group('Vehicle / transportation', ['vehicle', 'plate', 'driver', 'transport', 'personalPlate', 'personalDriver']);
+    $group('Expenses', ['allowances', 'meals', 'incidental', 'lodging', 'expenses', 'otherExpenses', 'terminal', 'fuel', 'othersOn', 'others']);
+    $group('Prepared by', ['preparedName', 'preparedTitle', 'initials', 'forLine']);
+    $group('Routing slip', ['routing']);
+    if (json_encode($om['days'] ?? []) !== json_encode($nm['days'] ?? [])) $changes[] = 'Day groups';
+    // People: who joined or left, and whose accommodation or travel time changed.
+    $names = function (array $s) {
+        $list = [];
+        foreach ($s['people'] ?? [] as $p) $list['e' . $p['empId']] = $p;
+        foreach ((array) ($s['meta']['guests'] ?? []) as $g) if (!empty($g['key'])) $list['g' . $g['key']] = ['name' => $g['name'] ?? '', 'office' => $g['office'] ?? '', 'title' => $g['title'] ?? ''];
+        return $list;
+    };
+    $was = $names($old); $now = $names($new);
+    $added = array_diff_key($now, $was); $removed = array_diff_key($was, $now);
+    if ($added) $changes[] = 'Added ' . implode(', ', array_column($added, 'name'));
+    if ($removed) $changes[] = 'Removed ' . implode(', ', array_column($removed, 'name'));
+    foreach (array_intersect_key($now, $was) as $k => $p) {
+        $before = $was[$k];
+        $what = [];
+        foreach (['accommodation' => 'accommodation', 'travelTime' => 'travel time', 'office' => 'office', 'title' => 'position'] as $key => $label) {
+            if (($p[$key] ?? '') !== ($before[$key] ?? '')) $what[] = $label . ' ' . (($before[$key] ?? '') ?: '(blank)') . ' → ' . (($p[$key] ?? '') ?: '(blank)');
+        }
+        if ($what) $changes[] = $p['name'] . ': ' . implode(', ', $what);
+    }
+    if (empty($old['signedAt']) && !empty($new['signedAt'])) $changes[] = 'Signed copy uploaded';
+    return $changes;
+}
+
+/* Records the SO as just saved, unless nothing changed since the last revision. */
+function special_order_record_revision(int $leadId, array $user, string $action): void
+{
+    ensure_so_revisions();
+    $snapshot = special_order_snapshot($leadId);
+    if (!$snapshot) return;
+    $last = q('SELECT revision, snapshot FROM so_revisions WHERE lead_id = ? ORDER BY revision DESC LIMIT 1', [$leadId])->fetch();
+    if ($last) {
+        $changes = special_order_revision_changes((array) json_decode((string) $last['snapshot'], true), $snapshot);
+        if (!$changes) return;
+        $summary = implode(' · ', $changes);
+    } else {
+        $summary = $action === 'request' ? 'Request submitted' : 'First recorded version'; // SOs from before the history began start here
+    }
+    $name = trim((string) ($user['name'] ?? '')) ?: (string) (q('SELECT display_name FROM users WHERE id = ?', [(int) ($user['id'] ?? 0)])->fetchColumn() ?: '');
+    q('INSERT INTO so_revisions (lead_id, revision, user_id, user_name, action, changes, snapshot) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+        $leadId, ($last ? (int) $last['revision'] : 0) + 1, ((int) ($user['id'] ?? 0)) ?: null, mb_substr($name, 0, 120), $action,
+        mb_strlen($summary) > 1000 ? mb_substr($summary, 0, 999) . '…' : $summary, json_encode($snapshot, JSON_UNESCAPED_UNICODE),
+    ]);
+}
+
+/* The revisions of these SOs, newest first, by SO (lead_id). */
+function special_order_revisions(array $leadIds): array
+{
+    $leadIds = array_values(array_unique(array_filter(array_map('intval', $leadIds))));
+    if (!$leadIds) return [];
+    ensure_so_revisions();
+    $list = [];
+    $rows = q('SELECT lead_id, revision, created_at, user_name, action, changes FROM so_revisions WHERE lead_id IN (' . implode(',', array_fill(0, count($leadIds), '?')) . ')
+               ORDER BY lead_id, revision DESC', $leadIds)->fetchAll();
+    foreach ($rows as $r) $list[(int) $r['lead_id']][] = $r;
+    return $list;
+}
+
+/* $state and $order as they were at a revision, for special_order_document: the SO's own fields and its people. */
+function special_order_at_revision(array $state, array $order, int $revision): ?array
+{
+    ensure_so_revisions();
+    $row = q('SELECT revision, created_at, user_name, snapshot FROM so_revisions WHERE lead_id = ? AND revision = ?', [$order['id'], $revision])->fetch();
+    if (!$row) return null;
+    $s = (array) json_decode((string) $row['snapshot'], true);
+    $order = array_merge($order, [
+        'soNumber' => $s['number'] ?? '', 'soOffice' => $s['office'] ?? '', 'soBody' => $s['body'] ?? '', 'soMeta' => special_order_meta(json_encode($s['meta'] ?? [])),
+        'signatoryName' => $s['signatoryName'] ?? '', 'signatoryTitle' => $s['signatoryTitle'] ?? '',
+        'purpose' => $s['purpose'] ?? '', 'destination' => $s['destination'] ?? '', 'start' => $s['start'] ?? $order['start'], 'end' => ($s['end'] ?? '') ?: null,
+        'details' => $s['details'] ?? '', 'generatedAt' => $s['generatedAt'] ?? $order['generatedAt'], 'signedAt' => $s['signedAt'] ?? null,
+    ]);
+    $requests = array_values(array_filter($state['employeeRequests'], function ($r) use ($order) { return $r['docId'] !== $order['id']; }));
+    foreach ($s['people'] ?? [] as $p) {
+        if (!empty($p['proposed'])) continue; // in soMeta['proposedParticipants']
+        $person = ['accommodation' => $p['accommodation'], 'travelTime' => $p['travelTime']];
+        $requests[] = (int) $p['empId'] === (int) $order['empId'] ? $person + $order
+            : ['id' => (int) $p['id'], 'empId' => (int) $p['empId'], 'type' => 'special_order', 'docId' => $order['id'], 'groupId' => $order['id']] + $person;
+    }
+    // People no longer in the employee list are still named as they were.
+    $known = array_column($state['employees'], 'id');
+    foreach ($s['people'] ?? [] as $p) {
+        if (in_array((int) $p['empId'], $known, true)) continue;
+        $parts = explode(' ', $p['name'], 2);
+        $state['employees'][] = ['id' => (int) $p['empId'], 'firstName' => $parts[0], 'lastName' => $parts[1] ?? '', 'title' => '', 'type' => '', 'department' => '', 'status' => 'Inactive'];
+    }
+    $state['employeeRequests'] = $requests;
+    return ['state' => $state, 'order' => $order, 'revision' => (int) $row['revision'], 'savedAt' => $row['created_at'], 'savedBy' => $row['user_name']];
 }

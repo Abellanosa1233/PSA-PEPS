@@ -3351,6 +3351,15 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
   overflow-wrap: anywhere;
 }
 #so-requests-dashboard .so-request-facts > .so-fact-wide { grid-column: 1 / -1; }
+/* Revision history of an SO (special_order_revisions), newest first. */
+#so-requests-dashboard .so-revisions { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+#so-requests-dashboard .so-revisions > summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+#so-requests-dashboard .so-revisions ol { display: grid; gap: 0; max-height: 280px; margin: 0; padding: 0 12px 6px; overflow-y: auto; list-style: none; }
+#so-requests-dashboard .so-revisions li { display: grid; gap: 3px; padding: 9px 0; border-top: 1px solid var(--line); }
+#so-requests-dashboard .so-revision-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12.5px; }
+#so-requests-dashboard .so-revision-head .muted { font-size: 11.5px; }
+#so-requests-dashboard .so-revision-head .link-btn { margin-left: auto; }
+#so-requests-dashboard .so-revisions small { color: var(--fg-2); font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; }
 #so-requests-dashboard .so-request-facts > span > strong {
   color: var(--fg-3);
   font-size: 11px;

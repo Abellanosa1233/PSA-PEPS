@@ -418,7 +418,7 @@ function coe_request_values(array $in, array $employee): array
     return [$project, $area, $start, $end, $details];
 }
 
-function act_employee_request_create(array $in): array
+function act_employee_request_create(array $in, array $user = []): array
 {
     ensure_employee_requests_table();
     $employee = employee_exists(int_in($in, 'empId'));
@@ -450,6 +450,9 @@ function act_employee_request_create(array $in): array
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$employee['id'], $type, $purpose, $destination, $start, $end, $details, null, $draft['office'], $draft['body'],
              json_encode($draft['meta'], JSON_UNESCAPED_UNICODE), $draft['signatoryName'], $draft['signatoryTitle']]);
+        $id = (int) db()->lastInsertId();
+        special_order_record_revision($id, $user, 'request'); // the SO's history starts with what the employee asked for
+        return ['id' => $id];
     } else {
         q('INSERT INTO employee_requests (emp_id, request_type, purpose, destination, start_date, end_date, details) VALUES (?,?,?,?,?,?,?)',
             [$employee['id'], $type, $purpose, $destination, $start, $end, $details]);

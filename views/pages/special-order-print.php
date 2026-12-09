@@ -21,6 +21,12 @@ if ($order && ($_GET['form'] ?? '') === 'request') {
     require __DIR__ . '/../partials/special-order-request-form.php';
     return;
 }
+// ?rev=N (HR): the SO as it was saved at that revision (special_order_at_revision), marked as an earlier version.
+$past = null;
+if ($order && $isAdmin && isset($_GET['rev']) && is_numeric($_GET['rev'])) {
+    $past = special_order_at_revision($state, $order, (int) $_GET['rev']);
+    if ($past) { $state = $past['state']; $order = $past['order']; }
+}
 // A request HR hasn't prepared yet is shown as a DRAFT, like a certificate preview: the employee's
 // details on the office's template, with the number, date and signatory filled in when HR prepares it.
 $draft = $order && !$order['generatedAt'] && special_order_stage($order) === 'requested';
@@ -51,8 +57,10 @@ if ($draft) {
   .draft-note { max-width: 595pt; margin: 12px auto 0; padding: 10px 14px; border-radius: 8px; background: #fff7e0; border: 1px solid #f0d58a; font: 13px/1.45 "Segoe UI", Arial, sans-serif; color: #5c4400; }
   @media (max-width: 900px) { .toolbar { grid-template-columns: minmax(0, 1fr); } .print-guide { justify-self: stretch; max-width: none; } }
   /* DRAFT across each page, on screen and on paper, so an unprepared SO can't pass as issued. */
+  .past-note { max-width: 595pt; margin: 12px auto 0; padding: 10px 14px; border-radius: 8px; background: #eef3fb; border: 1px solid #b9cbe6; font: 13px/1.45 "Segoe UI", Arial, sans-serif; color: #1f3a63; }
+  .so-past .so-sheet::after { content: "EARLIER VERSION"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 64pt/1 Arial, sans-serif; color: rgba(31, 78, 140, .08); transform: rotate(-32deg); pointer-events: none; }
   .so-draft .so-sheet::after { content: "DRAFT"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 120pt/1 Arial, sans-serif; color: rgba(180, 30, 30, .09); transform: rotate(-32deg); pointer-events: none; }
-  @media print { body { background: #fff; } .toolbar, .draft-note { display: none; } .sheet-wrap { padding: 0; overflow: visible; } }
+  @media print { body { background: #fff; } .toolbar, .draft-note, .past-note { display: none; } .sheet-wrap { padding: 0; overflow: visible; } }
 </style>
 </head>
 <body>
@@ -60,7 +68,8 @@ if ($draft) {
     <div class="toolbar-actions">
         <a class="btn" href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a>
         <?php if ($doc): ?>
-            <?php if ($isAdmin && !$doc['signed']): ?><a class="btn<?= $draft ? ' primary' : '' ?>" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>"><?= $draft ? 'Prepare SO' : 'Edit' ?></a><?php endif; ?>
+            <?php if ($past): ?><a class="btn" href="<?= h(page_url('special-order-print', ['id' => $doc['id']])) ?>">Current version</a><?php endif; ?>
+            <?php if ($isAdmin && !$doc['signed'] && !$past): ?><a class="btn<?= $draft ? ' primary' : '' ?>" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>"><?= $draft ? 'Prepare SO' : 'Edit' ?></a><?php endif; ?>
             <?php if (!$draft): ?><button class="btn primary" type="button" onclick="window.print()">Print SO/RTA</button><?php endif; ?>
         <?php endif; ?>
     </div>
@@ -69,7 +78,7 @@ if ($draft) {
             <strong class="print-guide-title">Print setup</strong>
             <span>3 pages: Special Order, Request for Travel Authority, and participant list.</span>
             <span>Print on A4 paper with “Margins: None”.</span>
-            <?php if ($isAdmin && !$doc['signed']): ?><span class="print-guide-followup">After signing, scan the copy and use <b>Send signed copy</b>.</span><?php endif; ?>
+            <?php if ($isAdmin && !$doc['signed'] && !$past): ?><span class="print-guide-followup">After signing, scan the copy and use <b>Send signed copy</b>.</span><?php endif; ?>
         </aside>
     <?php endif; ?>
 </div>
@@ -81,7 +90,12 @@ if ($draft) {
             ? 'Choose <b>Prepare SO</b> to complete it: the SO number, date and signatory are set then, and it can be printed for signing.'
             : 'HR hasn’t prepared it yet. The SO number, date and signatory are set when HR does, and then you can print it.' ?></p>
     <?php endif; ?>
-    <div class="sheet-wrap<?= $draft ? ' so-draft' : '' ?>"><?php so_pages($doc); ?></div>
+    <?php if ($past): ?>
+        <p class="past-note"><strong>Revision <?= (int) $past['revision'] ?></strong>, saved <?= h(date('M j, Y g:i A', strtotime($past['savedAt']))) ?><?= $past['savedBy'] !== '' ? ' by ' . h($past['savedBy']) : '' ?>. This is an earlier version of the Special Order, kept for the record; the current one may differ.</p>
+    <?php elseif (isset($_GET['rev']) && $isAdmin): ?>
+        <p class="past-note">That revision wasn’t found, so the current version is shown.</p>
+    <?php endif; ?>
+    <div class="sheet-wrap<?= $draft ? ' so-draft' : '' ?><?= $past ? ' so-past' : '' ?>"><?php so_pages($doc); ?></div>
 <?php endif; ?>
 </body>
 </html>

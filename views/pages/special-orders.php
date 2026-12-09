@@ -61,6 +61,7 @@ if ($openId) {
 }
 $pageRows = paginate($orders, 'p', 10);
 $rows = $pageRows['rows'];
+$revisions = $isAdmin ? special_order_revisions(array_column($rows, 'docId')) : []; // each SO's saved versions (special_order_record_revision)
 $editFields = function (array $o) {
     field('purpose', 'Activity', $o['purpose'], 'text', true, '', ['maxlength' => '160']);
     field('destination', 'Venue', $o['destination'], 'text', false, '', ['maxlength' => '160']);
@@ -235,6 +236,25 @@ $editFields = function (array $o) {
                         : ($o['emailedAt'] ? 'The signed copy was emailed to you.' : 'The signed copy is ready to view.') ?></span>
                 <?php elseif (!$isAdmin && $stage === 'for_signature'): ?>
                     <span class="muted">HR has prepared your Special Order for the CSS’s signature. You can still edit it (Edit SO) or correct the details until it’s signed.</span>
+                <?php endif; ?>
+
+                <?php if ($isAdmin && !empty($revisions[$o['docId']])): $revs = $revisions[$o['docId']]; ?>
+                    <details class="so-revisions">
+                        <summary>Revision history <span class="pill"><?= count($revs) ?></span></summary>
+                        <ol>
+                            <?php foreach ($revs as $revIndex => $rev): ?>
+                                <li>
+                                    <div class="so-revision-head">
+                                        <strong>Revision <?= (int) $rev['revision'] ?></strong>
+                                        <?php if ($revIndex === 0): ?><span class="pill">Current</span><?php endif; ?>
+                                        <span class="muted"><?= h(date('M j, Y g:i A', strtotime($rev['created_at']))) ?><?= $rev['user_name'] !== '' ? ' · ' . h($rev['user_name']) : '' ?> · <?= h(SO_REVISION_ACTIONS[$rev['action']] ?? $rev['action']) ?></span>
+                                        <a class="link-btn" href="<?= h(page_url('special-order-print', $revIndex === 0 ? ['id' => $o['docId']] : ['id' => $o['docId'], 'rev' => (int) $rev['revision']])) ?>" target="_blank" rel="noopener">View</a>
+                                    </div>
+                                    <small><?= h($rev['changes']) ?></small>
+                                </li>
+                            <?php endforeach; ?>
+                        </ol>
+                    </details>
                 <?php endif; ?>
 
                 <?php if ($isAdmin && $stage === 'for_signature'): ?>
