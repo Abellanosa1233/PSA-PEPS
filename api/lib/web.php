@@ -740,6 +740,7 @@ require __DIR__ . '/../../views/partials/employee-form.php';
 require __DIR__ . '/../../views/partials/leave.php';
 require __DIR__ . '/../../views/partials/workspace.php';
 require __DIR__ . '/../../views/partials/self.php';
+require __DIR__ . '/../../views/partials/notification-bell.php';
 require __DIR__ . '/../../views/partials/self-attendance.php';
 require __DIR__ . '/../../views/partials/self-profile.php';
 require __DIR__ . '/../../views/partials/special-order-doc.php';

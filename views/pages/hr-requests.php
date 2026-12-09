@@ -78,7 +78,7 @@ $inTab = function (array $r, string $tab) use ($me): bool {
 };
 $rows = array_values(array_filter($all, function ($r) use ($inTab, $tab) { return $inTab($r, $tab); }));
 $counts = [
-    'new' => count(array_filter($all, function ($r) use ($inTab, $user) { return $inTab($r, 'new') && !hr_request_own($r, $user); })),
+    'new' => count(array_filter($all, function ($r) use ($inTab, $user) { return $inTab($r, 'new') && (!hr_request_own($r, $user) || hr_request_own_decision($r, $user)); })),
     'mine' => count(array_filter($all, function ($r) use ($inTab) { return $inTab($r, 'mine') && $r['status'] === 'open'; })),
 ];
 $list = paginate($rows, 'p', 10);

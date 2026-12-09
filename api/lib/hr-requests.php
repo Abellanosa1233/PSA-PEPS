@@ -121,6 +121,14 @@ function hr_request_supervises(array $user): bool
     return in_array(staff_level($user), ['super', 'office_head', 'hr_head'], true);
 }
 
+/* The Office Head's own request with an attendance correction still to decide: theirs to decide (decides_own_requests). */
+function hr_request_own_decision(array $r, array $user): bool
+{
+    if (!decides_own_requests($user) || !hr_request_own($r, $user)) return false;
+    $c = hr_request_correction((int) $r['id']);
+    return $c !== null && $c['status'] === 'pending';
+}
+
 /* An HR member's own request, filed from their Personal workspace. */
 function hr_request_own(array $r, array $user): bool
 {
@@ -322,7 +330,7 @@ function hr_request_waiting(array $user): array
     $rows = q("SELECT r.*, e.first_name, e.last_name, e.title FROM hr_requests r LEFT JOIN employees e ON e.id = r.emp_id
                WHERE r.status <> 'closed' ORDER BY r.updated_at DESC, r.id DESC")->fetchAll();
     return array_values(array_filter($rows, function ($r) use ($user) {
-        if (hr_request_own($r, $user)) return false;
+        if (hr_request_own($r, $user) && !hr_request_own_decision($r, $user)) return false;
         $access = hr_request_access($r, $user);
         return $access === 'open' || ($access === 'mine' && $r['status'] === 'open');
     }));
@@ -530,7 +538,7 @@ function hr_request_correction_panel(array $request, array $user, bool $asStaff,
         $last = $s['otOut'] ?? $s['pmOut'] ?? $s['amOut'];
         $now = $first || $last ? ($first ? $clock($first) : '—') . ' – ' . ($last && $last !== $first ? $clock($last) : '—') : ($row['note'] !== '' ? $row['note'] : 'No times');
     }
-    $canDecide = $asStaff && $c['status'] === 'pending' && in_array($access, ['open', 'mine'], true) && !$own && decision_allowed((int) $c['emp_id']);
+    $canDecide = $asStaff && $c['status'] === 'pending' && in_array($access, ['open', 'mine'], true) && (!$own || decides_own_requests($user)) && decision_allowed((int) $c['emp_id']);
     ?>
     <section class="hr-request-correction" aria-label="Attendance correction">
         <div class="hr-request-correction-head">

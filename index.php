@@ -105,6 +105,35 @@ if (!$entry && $route === 'coe-scan') {
     require __DIR__ . '/api/coe-scan-web.php';
     exit;
 }
+if (!$entry && $route === 'notifications-live') {
+    // The notification bell, re-rendered (views/partials/notification-bell.php), plus the sidebar's request counts,
+    // for assets/js/messages-live.js. Doesn't extend the sign-in.
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    try {
+        $liveUser = current_user(false);
+        session_write_close();
+        if (!$liveUser) {
+            http_response_code(401);
+            echo '{"signedIn":false}';
+            exit;
+        }
+        $bell = notification_data(build_state($liveUser), $liveUser);
+        ob_start();
+        notification_bell($bell);
+        $counts = $bell['documentRole'] ? [] : [
+            $bell['reviewPage'] => $bell['pendingCount'] - count($bell['pendingCorrections']),
+            'attendance' => count($bell['pendingCorrections']),
+            'special-orders' => $bell['openSpecialOrders'],
+        ];
+        echo json_encode(['signedIn' => true, 'html' => ob_get_clean(), 'counts' => $counts]);
+    } catch (Throwable $e) {
+        error_log((string) $e);
+        http_response_code(500);
+        echo '{"error":true}';
+    }
+    exit;
+}
 if (!$entry && $route === 'message-live') {
     // Live Mail and Chat counts (assets/js/messages-live.js), on every page: Mail's unread count and
     // fingerprint, Chat's unread count, and HR requests (hr_request_live_counts). Also marks the account online for Chat.

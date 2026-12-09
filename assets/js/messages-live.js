@@ -94,7 +94,33 @@
     }
   }
 
+  // The notification bell: re-rendered by the server every BELL_INTERVAL, so its number and list stay current.
+  // Not while its list is open (it would jump under the reader), and not in a hidden tab.
+  const BELL_INTERVAL = 20000;
+  let checkingBell = false;
+  async function checkBell() {
+    const wrap = document.querySelector('.web-notifications-wrap');
+    if (!wrap || checkingBell || document.hidden || wrap.open) return;
+    checkingBell = true;
+    try {
+      const response = await fetch('notifications-live', { cache: 'no-store', credentials: 'same-origin' });
+      if (!response.ok) return;
+      const state = await response.json();
+      if (!state.signedIn || typeof state.html !== 'string' || wrap.open) return;
+      const hadFocus = wrap.contains(document.activeElement);
+      wrap.innerHTML = state.html;
+      if (hadFocus) document.getElementById('notification-bell')?.focus();
+      for (const [key, count] of Object.entries(state.counts || {})) setSidebarCount(count, key);
+    } catch {
+      // Try again next time.
+    } finally {
+      checkingBell = false;
+    }
+  }
+
   window.setInterval(check, INTERVAL);
+  window.setInterval(checkBell, BELL_INTERVAL);
+  document.addEventListener('visibilitychange', checkBell);
   document.addEventListener('visibilitychange', check);
   check(); // right away too: opening a conversation reads its messages, so the sidebar count drops at once
 })();

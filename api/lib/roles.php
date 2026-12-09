@@ -174,7 +174,7 @@ function authorize_staff_action(string $action, array &$in, array $user): void
         }
     }
     $self = (int) ($user['selfEmployeeId'] ?? 0);
-    if ($self) block_own_request_decision($action, $in, $self);
+    if ($self) block_own_request_decision($action, $in, $self, decides_own_requests($user));
 }
 
 function staff_rank(string $role): int
@@ -183,8 +183,18 @@ function staff_rank(string $role): int
 }
 
 /* Nobody approves, decides or issues their own request, or edits their own employment record. */
-function block_own_request_decision(string $action, array $in, int $self): void
+/* The Office Head (whoever holds the CSS position) has nobody above them in the office, so they decide their own
+   requests (leave, Special and Travel Orders, attendance corrections, Certificates of Employment), and are
+   notified of them like anyone else's. Their own attendance, DTR, record and login still go to someone else. */
+const OWN_REQUEST_DECISIONS = ['leave.decide', 'leave.create', 'employee.request.decide', 'correction.decide', 'coe.send'];
+function decides_own_requests(?array $user): bool
 {
+    return $user !== null && staff_level($user) === 'office_head';
+}
+
+function block_own_request_decision(string $action, array $in, int $self, bool $ownRequestsAllowed = false): void
+{
+    if ($ownRequestsAllowed && in_array($action, OWN_REQUEST_DECISIONS, true)) return;
     $id = (int) ($in['id'] ?? 0);
     $owner = null;
     $what = '';
@@ -425,7 +435,7 @@ function decision_allowed(int $empId): bool
     if (!$user) return false;
     if (is_document_role($user)) return false;
     $self = (int) ($user['selfEmployeeId'] ?? 0);
-    return !$self || $self !== $empId;
+    return !$self || $self !== $empId || decides_own_requests($user);
 }
 
 /* Giving someone the CSS position makes them Office Head, so only the role managers may; taking it

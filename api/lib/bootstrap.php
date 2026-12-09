@@ -355,12 +355,17 @@ function sign_in_account(int $id): void
     unset($_SESSION['account_session_replaced']);
 }
 
-function current_user(): ?array
+/* The signed-in account. $extend = false (live checks in an open tab) checks the sign-in without extending it, so
+   an open tab doesn't keep an idle account signed in. */
+function current_user(bool $extend = true): ?array
 {
     start_session();
     $hash = account_session_hash();
     if (empty($_SESSION['uid']) || $hash === null || !installed()) return null;
     ensure_account_columns();
+    if (!$extend) {
+        if (account_session_status() !== 'active') return null;
+    } else {
     $refreshed = q('UPDATE users SET session_expires_at = GREATEST(
                         TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP(6)),
                         TIMESTAMPADD(MICROSECOND, 1, session_expires_at))
@@ -370,6 +375,7 @@ function current_user(): ?array
         if (account_session_status() === 'replaced') $_SESSION['account_session_replaced'] = true;
         unset($_SESSION['uid'], $_SESSION['account_session_token']);
         return null;
+    }
     }
     ensure_profile_image_columns();
     ensure_employee_requests_table();
