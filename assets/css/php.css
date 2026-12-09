@@ -759,6 +759,24 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .work-calendar-entry-facts dd { margin: 3px 0 0; color: var(--fg); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .work-calendar-entry-detail .modal-body { display: grid; gap: 14px; }
 .work-calendar-entry-detail .work-calendar-entry-facts { margin: 0; }
+/* Personal Data Sheet (views/pages/pds.php): a draft layout following CS Form 212. */
+.pds { display: grid; gap: 14px; }
+.pds-draft-note { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; padding: 11px 14px; border: 1px dashed var(--warn); border-radius: 10px; background: var(--warn-bg); color: var(--fg); font-size: 12.5px; line-height: 1.5; }
+.pds-draft-note > svg { flex: none; margin-top: 2px; color: var(--warn); }
+.pds-draft-note strong { display: block; }
+.pds-draft-note span { color: var(--fg-2); }
+.pds-identity { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pds-identity h2 { margin: 0; font-size: 18px; }
+.pds-identity p { margin: 2px 0 0; }
+.pds-section-head h3 { display: flex; align-items: center; gap: 8px; }
+.pds-section-number { display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 6px; border-radius: 6px; background: var(--primary); color: var(--primary-fg); font-size: 11px; font-weight: 700; }
+.pds-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.pds-facts > div { min-width: 0; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.pds-facts > div.wide { grid-column: 1 / -1; }
+.pds-facts dt { color: var(--fg-2); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.pds-facts dd { margin: 3px 0 0; color: var(--fg); font-size: 13px; overflow-wrap: anywhere; }
+.pds-subhead { margin: 4px 0 8px; font-size: 12.5px; }
+.pds-table td:first-child { font-weight: 600; }
 /* Time off: a leave request's details (leave_review_dialogs), opened by clicking its row. */
 .data tbody tr.is-clickable { cursor: pointer; }
 .data tbody tr.is-clickable:hover td { background: var(--surface-2); }

@@ -20,7 +20,15 @@ function ensure_employee_type_capacity(): void
 {
     $length = q("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns
                  WHERE table_schema = ? AND table_name = 'employees' AND column_name = 'emp_type'", [DB_NAME])->fetchColumn();
-    if ((int) $length < 40) q("ALTER TABLE employees MODIFY emp_type VARCHAR(40) NOT NULL DEFAULT 'Full-time'");
+    if ((int) $length < 40) q("ALTER TABLE employees MODIFY emp_type VARCHAR(40) NOT NULL DEFAULT 'Regular'");
+}
+
+/* Openings take PSA's employment types too; "Contract of Service Worker" needs more than the old 20 characters. */
+function ensure_position_type_capacity(): void
+{
+    $length = q("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns
+                 WHERE table_schema = ? AND table_name = 'positions' AND column_name = 'emp_type'", [DB_NAME])->fetchColumn();
+    if ((int) $length < 40) q("ALTER TABLE positions MODIFY emp_type VARCHAR(40) NOT NULL DEFAULT 'Regular'");
 }
 
 function save_employee(array $in, bool $importing = false): array
@@ -29,7 +37,7 @@ function save_employee(array $in, bool $importing = false): array
     $existing = $id ? employee_exists($id) : null;
     $onboard = !$id && !$importing;
     $type = str_in($in, 'type', 40, true, 'Employment type');
-    $allowedTypes = $importing ? array_merge(EMPLOYEE_TYPES, EMP_TYPES) : EMPLOYEE_TYPES;
+    $allowedTypes = EMPLOYEE_TYPES;
     if ($existing && $type === $existing['emp_type']) $allowedTypes[] = $type;
     if (!in_array($type, $allowedTypes, true)) fail('Choose a valid employment type.', 422, 'type');
     $email = strtolower(str_in($in, 'email', 160, true, 'Email'));
@@ -693,10 +701,11 @@ function act_event_delete(array $in): array
 /* ---------- Recruitment ---------- */
 function act_position_save(array $in): array
 {
+    ensure_position_type_capacity(); // before any transaction: DDL commits
     $id = int_in($in, 'id', false);
     $vals = [
         str_in($in, 'title', 160, true, 'Role title'),
-        one_of(str_in($in, 'type', 20, true, 'Employment type'), EMP_TYPES, 'Employment type'),
+        one_of(str_in($in, 'type', 40, true, 'Employment type'), EMPLOYEE_TYPES, 'Employment type'),
         str_in($in, 'location', 80, false),
     ];
     // Department isn't asked for now; an existing role keeps the one it has.

@@ -59,7 +59,7 @@ function recruitment_pipeline(array $state, array $position, int $id): void
                     <summary class="btn"><?= $position ? icon('edit', 14) . ' Edit role' : 'Add role' ?></summary>
                     <?php post_form('position.save', $position ? ['id' => $id] : []);
                     field('title', 'Role title', $position['title'] ?? '');
-                    choice('type', 'Employment type', options(EMP_TYPES), $position['type'] ?? '');
+                    choice('type', 'Employment type', options(EMPLOYEE_TYPES), $position['type'] ?? '');
                     field('location', 'Location', $position['location'] ?? '', 'text', false);
                     end_form('Save role'); ?>
                 </details>

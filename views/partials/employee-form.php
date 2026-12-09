@@ -92,7 +92,7 @@ function add_employee_modal(array $state, string $page, array $formError): void
 {
     $failed = !empty($formError['employeeModal']);
     $employees = array_column($state['employees'], null, 'id');
-    $editing = $page === 'employees' ? ($employees[(int) ($formError['values']['id'] ?? $_GET['edit'] ?? 0)] ?? null) : null;
+    $editing = in_array($page, ['employees', 'pds'], true) ? ($employees[(int) ($formError['values']['id'] ?? $_GET['edit'] ?? 0)] ?? null) : null;
     $open = $failed || $editing || isset($_GET['add']) || ($_GET['id'] ?? '') === 'new';
     $query = array_intersect_key($_GET, array_flip(['q', 'status', 'type', 'todayStatus', 'p', 'date', 'week']));
     if (!empty($_GET['id']) && $editing) $query['id'] = $editing['id'];
@@ -144,3 +144,98 @@ function add_employee_modal(array $state, string $page, array $formError): void
     <?php
 }
 
+
+/* The list of employees with its search, filters, Export, Import and Add employee: on Employees, and (a draft for
+   now, while the team decides) on Personal Data Sheet, where a name opens that employee's PDS instead of
+   their profile. Every link and form stays on $page. */
+function employee_directory(array $state, string $page): void
+{
+    $todayStatuses = employee_today_statuses($state);
+    $list = employee_list($state, $todayStatuses);
+    $searchIndex = array_values(array_map(function ($person) use ($todayStatuses, $page) {
+        return [
+            'name' => employee_name($person),
+            'email' => $person['email'],
+            'title' => $person['title'],
+            'type' => $person['type'],
+            'status' => $person['status'],
+            'todayStatus' => $todayStatuses[$person['id']] ?? 'none',
+            'profile' => page_url($page, ['id' => $person['id']]),
+        ];
+    }, $state['employees']));
+    $filters = array_intersect_key($_GET, array_flip(['q', 'status', 'type', 'todayStatus', 'role']));
+    $pagination = paginate($list, 'p', 10);
+    $accounts = (array) ($state['accounts'] ?? []);
+    $attendanceOptions = ['present' => 'Present today', 'office' => 'In office', 'remote' => 'Remote', 'special_order' => 'On Special Order', 'travel_order' => 'On Travel Order', 'away' => 'Away', 'leave' => 'On leave', 'none' => 'No record', 'offboarded' => 'Offboarded'];
+    $active = count(array_filter($state['employees'], function ($e) { return $e['status'] === 'Active'; }));
+    ?>
+    <div class="page-head">
+        <div><h1><?= $page === 'pds' ? 'Personal Data Sheet' : 'Employees' ?></h1><p><?= $active ?> active employee<?= $active === 1 ? '' : 's' ?>.<?= $page === 'pds' ? ' Choose one to see their Personal Data Sheet.' : '' ?></p></div>
+        <div class="actions">
+            <a class="btn" id="employee-export" href="<?= h(page_url($page, ['export' => 'xlsx'] + $filters)) ?>"><?= icon('download') ?> Export Excel</a>
+            <details class="employee-import">
+                <summary class="btn"><?= icon('file') ?> Import CSV</summary>
+                <div class="employee-import-panel">
+                    <strong>Import employee records</strong>
+                    <p>Required: First name, Last name, Email, Job title, Type, Start date, and Annual salary.</p>
+                    <a href="<?= h(page_url($page, ['template' => 1])) ?>">Download CSV template</a>
+                    <?php post_form('employee.import', [], false, 'multipart/form-data'); ?>
+                    <div class="field"><label for="employeeCsv">CSV file</label><input class="input" id="employeeCsv" name="employeeCsv" type="file" accept=".csv,text/csv" required></div>
+                    <?php end_form('Import employees'); ?>
+                    <small>Maximum 2 MB and 500 employees. The import is all-or-nothing if any row is invalid.</small>
+                </div>
+            </details>
+            <?php add_employee_button($page, array_intersect_key($_GET, ['p' => true]) + $filters); ?>
+        </div>
+    </div>
+    <section class="card web-directory" id="employee-directory">
+        <form class="card-body toolbar" method="get" action="<?= h(page_url($page)) ?>">
+            <div class="grow employee-search">
+                <input class="input" name="q" type="search" placeholder="Search by name, email or title" aria-label="Search by name, email or title" value="<?= h($_GET['q'] ?? '') ?>">
+                <div id="employee-suggestions" role="listbox" aria-label="Employee suggestions"
+                    data-employees="<?= html_json($searchIndex) ?>" hidden></div>
+            </div>
+            <?php foreach ([
+                ['type', 'Employment type', ['' => 'All types'] + options(EMPLOYEE_TYPES), ''],
+                ['status', 'Employment status', ['' => 'Everyone'] + options(['Active', 'Offboarded']), 'Active'],
+                ['todayStatus', 'Today’s attendance', ['' => 'Any status today'] + $attendanceOptions, ''],
+                ['role', 'System role', EMPLOYEE_ROLE_FILTERS, ''],
+            ] as [$name, $label, $items, $default]): ?>
+                <select class="input" name="<?= h($name) ?>" aria-label="<?= h($label) ?>">
+                    <?php foreach ($items as $value => $text): ?>
+                        <option value="<?= h($value) ?>"<?= ($_GET[$name] ?? $default) === $value ? ' selected' : '' ?>><?= h($text) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endforeach; ?>
+            <?php link_to($page, 'Clear filters', [], 'btn ghost'); ?>
+            <span class="muted" id="employee-count" role="status"><?= count($list) ?> <?= count($list) === 1 ? 'person' : 'people' ?></span>
+        </form>
+        <div id="employee-results">
+        <div class="table-wrap">
+            <table class="data">
+                <thead><tr><th>Name</th><th>Job title</th><th>Type</th><th>Role</th><th>Start date</th><th>Today</th><th class="num">Actions</th></tr></thead>
+                <tbody>
+                    <?php if (!$list): ?><tr><td colspan="8"><div class="empty"><strong>No one matches these filters</strong><?php link_to($page, 'Clear filters', [], 'btn sm'); ?></div></td></tr><?php endif; ?>
+                    <?php foreach ($pagination['rows'] as $person):
+                        $name = employee_name($person);
+                        $profile = page_url($page, ['id' => $person['id']]);
+                    ?>
+                        <tr>
+                            <td><a class="who" href="<?= h($profile) ?>"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['email']) ?></small></span></a></td>
+                            <td><?= h($person['title']) ?></td>
+                            <td><?= h($person['type']) ?></td>
+                            <td class="employee-role"><?php $role = employee_role_of((int) $person['id']); echo $role === 'nologin' ? '<span class="muted">No login</span>' : staff_role_badge($role); ?></td>
+                            <td class="tabular"><?= h((new DateTimeImmutable($person['startDate']))->format('M j, Y')) ?></td>
+                            <td><?php status_badge($todayStatuses[$person['id']] ?? 'none'); ?></td>
+                            <td class="actions"><a class="sq" href="<?= h(page_url($page, ['edit' => $person['id']] + array_intersect_key($_GET, ['p' => true]) + $filters)) ?>" data-edit-employee="<?= html_json($person + ['loginUsername' => $accounts[$person['id']]['username'] ?? '']) ?>" aria-label="<?= h("Edit $name") ?>" title="<?= h("Edit $name") ?>"><?= icon('edit', 14) ?></a></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php pagination($pagination, $page, $filters, 'employees'); ?>
+        </div>
+    </section>
+    <script src="<?= h(versioned_asset('assets/js/employee-search.js')) ?>" defer></script>
+    <?php
+}

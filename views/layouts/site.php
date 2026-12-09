@@ -130,7 +130,7 @@
     <?php endif; ?>
 <?php else:
     $navIcons = [
-        'overview' => 'grid', 'employees' => 'users', 'attendance' => 'clock', 'time-off' => 'calendar',
+        'overview' => 'grid', 'employees' => 'users', 'pds' => 'userCheck', 'attendance' => 'clock', 'time-off' => 'calendar',
         'coe-requests' => 'file', 'special-orders' => 'file', 'recruitment' => 'briefcase', 'reports' => 'chart',
     ];
     $isAdmin = is_admin($user);
@@ -212,7 +212,7 @@
                 </div>
                 <?php endif; ?>
             </div>
-            <?php if (!$isAdmin) $navIcons = ['overview' => 'grid', 'my-time-off' => 'calendar', 'my-coe' => 'file', 'special-orders' => 'file', 'my-attendance' => 'clock', 'my-profile' => 'user']; ?>
+            <?php if (!$isAdmin) $navIcons = ['overview' => 'grid', 'my-time-off' => 'calendar', 'my-coe' => 'file', 'special-orders' => 'file', 'my-attendance' => 'clock', 'my-profile' => 'user', 'pds' => 'userCheck']; ?>
             <?php $navIcons['work-calendar'] = 'calendar'; ?>
             <?php $unreadMessages = message_unread_count((int) $user['id']); $unreadChats = chat_unread_total((int) $user['id']); ?>
             <div>
@@ -322,11 +322,11 @@
                 </div>
             </header>
             <main class="content">
-                <?php if (!in_array($page, ['overview', 'employees', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'messenger', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests', 'system-log', 'contact-hr', 'hr-requests'], true) || !$state): ?>
+                <?php if (!in_array($page, ['overview', 'employees', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'messenger', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests', 'system-log', 'contact-hr', 'hr-requests', 'pds'], true) || !$state): ?>
                     <div class="page-head"><h1><?= h($pages[$page]) ?></h1></div>
                 <?php endif; ?>
                 <?php
-                $hasEmployeeModal = $state && $page === 'employees'
+                $hasEmployeeModal = $state && in_array($page, ['employees', 'pds'], true) && $isAdmin
                     && ((int) ($_GET['id'] ?? 0) === 0 || !empty($_GET['edit']) || !empty($formError['employeeModal']));
                 web_message($hasEmployeeModal && !empty($formError['employeeModal']) ? '' : $error, '');
                 ?>
@@ -380,7 +380,7 @@
     </script>
     <script src="<?= h(versioned_asset('assets/js/form-dialog.js')) ?>" defer></script>
     <script src="<?= h(versioned_asset('assets/js/messages-live.js')) ?>" defer></script>
-    <?php if (in_array($page, ['employees', 'recruitment'], true)): ?>
+    <?php if (in_array($page, ['employees', 'recruitment', 'pds'], true)): ?>
         <script src="<?= h(versioned_asset('assets/js/employee-position.js')) ?>" defer></script>
         <script src="<?= h(versioned_asset('assets/js/system-access.js')) ?>" defer></script>
     <?php endif; ?>

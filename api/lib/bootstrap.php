@@ -46,9 +46,9 @@ date_default_timezone_set(APP_TIMEZONE);
 const LEAVE_TYPES = ['Annual leave', 'Personal leave', 'Sick leave', 'Parental leave', 'Unpaid leave'];
 const DEPARTMENTS = ['Design', 'Engineering', 'People', 'Product', 'Marketing', 'Sales', 'Finance', 'Operations'];
 const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired'];
-const EMP_TYPES = ['Full-time', 'Part-time', 'Contract'];
 // How important a work calendar event is; each has its own color on the calendar (php.css .is-important / .is-urgent).
 const EVENT_IMPORTANCE = ['normal' => 'Normal', 'important' => 'Important', 'urgent' => 'Urgent'];
+// PSA's four kinds of employment: the only ones for employees and recruitment openings.
 const EMPLOYEE_TYPES = ['Regular', 'Job Order', 'Contract of Service Worker', 'Co-Term'];
 
 /* The offices of PSA Region X (RSSO 10), as written on the regional list of participants. Each

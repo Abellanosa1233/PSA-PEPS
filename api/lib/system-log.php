@@ -390,7 +390,7 @@ function system_log_export(array $user, string $page): void
 {
     $xlsx = ($_GET['export'] ?? '') === 'xlsx' ? ' (Excel)' : ' (CSV)';
     switch ($page) {
-        case 'employees': system_log_access($user, 'export', 'Employees', 'Exported the employee list' . $xlsx); return;
+        case 'employees': case 'pds': system_log_access($user, 'export', 'Employees', 'Exported the employee list' . $xlsx); return;
         case 'attendance': system_log_access($user, 'export', 'Attendance', 'Exported the attendance for ' . system_log_dates(selected_date(date('Y-m-d'))) . $xlsx); return;
         case 'reports': system_log_access($user, 'export', 'Reports', 'Exported a report' . $xlsx); return;
         case 'system-log': if (can_view_system_log($user)) system_log_access($user, 'export', 'Settings', 'Exported the system log' . $xlsx); return;

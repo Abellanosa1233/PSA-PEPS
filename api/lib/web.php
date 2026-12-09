@@ -640,7 +640,7 @@ function export_page(string $page, array $state): void
                 $rows[] = [$at->format('Y-m-d'), $at->format('H:i:s'), $r['actor_name'], $r['actor_role'], $r['category'], $r['outcome'], $r['summary']];
             }
             break;
-        case 'employees':
+        case 'employees': case 'pds': // the PDS page shows the same list
             $names = employee_options($state['employees']);
             $rows = [['ID', 'First name', 'Last name', 'Email', 'Phone', 'Job title', 'Type', 'Location', 'Start date', 'End date', 'Annual salary', 'Manager', 'Status']];
             foreach (employee_list($state) as $e) {
@@ -671,7 +671,7 @@ function export_page(string $page, array $state): void
             return;
     }
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="' . $page . '.csv"');
+    header('Content-Disposition: attachment; filename="' . ($page === 'pds' ? 'employees' : $page) . '.csv"');
     $output = fopen('php://output', 'w');
     foreach ($rows as $row) {
         $safe = array_map(function ($v) { return is_string($v) && preg_match('/^(?:\s*[=+@-]|[\t\r\n])/', $v) ? "'" . $v : $v; }, $row);

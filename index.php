@@ -33,6 +33,7 @@ $pages = [
     'system-log' => 'System log', // who changed what (Office Head, HR Head)
     'self-service' => 'Personal', 'preferences' => 'Settings', 'help' => 'Help & resources',
     'dtr' => 'Daily Time Record',
+    'pds' => 'Personal Data Sheet', // the employee's PDS (HR: any employee; employee: their own). Draft layout for now
     'work-calendar' => 'Work calendar',
     // Employee-account pages
     'my-time-off' => 'My time off', 'my-attendance' => 'My attendance', 'my-profile' => 'My profile',
@@ -183,7 +184,7 @@ try {
             }
             $page = 'my-profile';
         }
-        $allowedPages = array_merge(['overview', 'help', 'dtr', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'hr-request-file'], $employeeOnlyPages);
+        $allowedPages = array_merge(['overview', 'help', 'dtr', 'pds', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'hr-request-file'], $employeeOnlyPages);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
             if (!$isPost) {
@@ -383,7 +384,7 @@ if ($isPost) {
     } catch (Throwable $e) {
         error_log((string) $e);
     }
-    $employeeModal = $page === 'employees'
+    $employeeModal = in_array($page, ['employees', 'pds'], true)
         && ($_POST['_action'] ?? '') === 'employee.save'
         && ($_POST['_employee_modal'] ?? '') === '1';
     $fields = array_flip(['id', 'firstName', 'lastName', 'email', 'phone', 'title', 'department', 'type', 'location', 'startDate', 'salary', 'managerId', 'biometricId', 'loginUsername']); // never the password
@@ -433,7 +434,7 @@ if ($user) {
         if (db()->inTransaction()) db()->rollBack();
         $state = build_state($user);
         if (is_admin($user)) {
-            if ($page === 'employees' && isset($_GET['template'])) employee_import_template();
+            if (in_array($page, ['employees', 'pds'], true) && isset($_GET['template'])) employee_import_template();
             if ($page === 'attendance' && isset($_GET['template'])) attendance_import_template();
             if (isset($_GET['export'])) {
                 system_log_export($user, $page);
