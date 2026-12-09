@@ -6,6 +6,35 @@ A web-based HRMS for the **Philippine Statistics Authority – Provincial Statis
 
 Plain PHP (7.2 or newer, with PDO MySQL, mbstring and cURL) and MySQL/MariaDB. Pages are rendered on the server; JavaScript only adds enhancements. Philippine defaults: pesos (₱), Asia/Manila time, phone numbers saved as `+63 917 123 4567`, and the nationwide holidays (regular and special non-working days) on the calendar.
 
+## Requirement status
+
+Where the system stands against the client's requirements (the five modules and the user roles), as of December 2026.
+**Done** means it's built and in use on the live site; **Partial** means part of it is; **Not yet** means it still needs to be built.
+
+| Module | Requirement | Status | Notes |
+| --- | --- | --- | --- |
+| COE | Employee requests a COE through a form | Done | |
+| COE | Review, then edit the certificate: name, designation, assigned location, project, trainings, date issued | Done | Reviewed by HR; there's no separate **Focal Person** role yet (the Secretary role prepares and sends). |
+| COE | Generate, sign, scan or upload the signed copy, send to the employee | Done | **Choose PDF** or **Scan with phone**; the employee gets it by email and in the system. |
+| SO | Request form for Special Orders and Travel Orders | Done | Laid out like the paper form, with a printable copy. |
+| SO | The Secretary generates the SO (with the RTA and participants list) | Done | |
+| SO | Stays editable, and every revision is recorded | Done | Editable until signed; revision history and the System log. |
+| SO | SO number and reference number; numbering restarts at No. 1 in 2027 | Done | |
+| SO | Up to 3 personnel named per SO | Done | With 4 or more, "All concerned PSA Misamis Oriental officials and personnel". |
+| Leave | Employment types: Regular, Job Order, Contract of Service Worker, Co-Term | Done | |
+| Leave | Filing (by the employee) and approval; credits and balance; calendar of filed and approved leave | Done | |
+| Leave | Credits by employment type: Wellness Leave by type, contract-based credits for COSW and JO, 5 credits for Regular | Not yet | Allowances are set per leave type in **Settings**, the same for everyone. Still to clarify: whether Regular's 5 credits are per month, per year or per leave type. |
+| Leave | CTO (compensatory time-off) earned through overtime | Not yet | The DTR already records overtime. |
+| Leave | Printing leave forms | Not yet | |
+| PDS | PDS profiles (CS Form 212), including COSW and JO employees | Done | Printable, laid out like the form. |
+| PDS | Authorized users view and update; the admin adds employees; all records centralized | Done | Employees also update their own PDS from **My profile**. CSV import and Excel export. |
+| Attendance | Biometric records brought in and converted to the DTR | Done | Import the device's attendance log. |
+| Attendance | DTR generated and monitored per employee | Done | CS Form No. 48, printed two to a page with a cut line. |
+| Attendance | DTR editable by authorized users | Done | From the DTR or the **Attendance** daily register; the employee is notified. |
+| Attendance | Attendance monitoring with a calendar view | Done | **Calendar view**, for HR (everyone or one employee) and for each employee. |
+| Attendance | Details to agree with the client | Partial | Undertime follows the fixed office hours in **Settings** (8:00–5:00). To confirm: whether the office uses flexible time. |
+| Users | Employee, HR admin, Secretary, plus Office Head, HR Head and Temporary access | Done | See **Roles and access**. The Focal Person role isn't separate (see COE). |
+
 ## The five modules
 
 ### 1. Certificate of Employment (COE)
@@ -54,8 +83,12 @@ Time in and out comes from the office biometric device:
 
 The **DTR** (`/dtr`) uses **CS Form No. 48**: Morning IN/OUT, Afternoon IN/OUT, Overtime IN/OUT and the daily total, for days 1–15, 16–end, or the whole month, with the certification line and signatures. Late clock-ins show in red. Days on a signed SO or a Travel Order show the order number instead of times, and leave days show the leave type. Punches are placed in order: the first morning punch is Morning IN, the lunch punches are Morning OUT and Afternoon IN, the next is Afternoon OUT, and any later ones are Overtime. Scans within 2 minutes count once. An in/out-only day has the lunch hour deducted.
 
-* The DTR stays editable: authorized HR users can correct a day, and employees can **Request correction** for a missing or wrong time from **My attendance**. An approved correction replaces that day's times on the attendance record and the DTR.
-* Employees print their own DTR from **My attendance**. HR prints one from an employee's profile, or everyone's with **Attendance → Print DTRs**.
+Undertime (CS Form 48) counts only time inside office hours (from **Settings**, 8:00–12:00 and 1:00–5:00): arriving early doesn't make up for arriving late, leaving early or a missing half day.
+
+* **The DTR stays editable.** Authorized HR users edit a day's four times (with a reason) from the DTR or from the **Attendance** daily register, and can remove the edit to bring back the recorded times. HR can't edit their own attendance. The employee is notified when HR changes their attendance.
+* **Attendance corrections.** From **My attendance**, an employee asks to correct any of the four times (morning in/out, afternoon in/out) and explains what happened, with an optional supporting file. It opens a request in **Contact HR**, where HR can ask questions and approves or declines it. Approving changes only the times asked for, so the morning and the afternoon can be corrected separately.
+* **Calendar view.** **Attendance → Calendar view** shows a month at a glance for everyone or one employee (present, late, incomplete, absent, on leave, on an order, holidays), in the work calendar's colours. Employees have the same for themselves.
+* Employees print their own DTR from **My attendance**. HR prints one from an employee's profile, or everyone's with **Attendance → Print DTRs**. Two DTRs fit on one A4 page, with a cut line between them.
 * Web clock-ins also count as punches. **Attendance** shows each day's status (office, remote, away, on SO/TO, on leave) with CSV import and export.
 
 ## More in the system
@@ -64,13 +97,14 @@ The **DTR** (`/dtr`) uses **CS Form No. 48**: Morning IN/OUT, Afternoon IN/OUT, 
 | --- | --- |
 | Overview | KPIs, weekly attendance chart, calendar with events, pending requests and who is out on official business today. Employees get their own: leave balances, today's attendance and clock in/out, schedule and company updates. |
 | Work calendar | Signed SOs, approved Travel Orders and leave, released COEs, company events and Philippine holidays, by month. |
-| Contact HR / HR requests | Employees send HR a request (topic, subject, message, attachment) and follow the replies. In **HR requests**, one HR member accepts a request; from then on only they can open and work on it, and they can pass it on to another HR member with a reason. The HR Head, Office Head and Super Admin can reassign any request or take it over. The employee always just sees "HR", and internal notes stay hidden from them. |
+| Contact HR / HR requests | Employees send HR a request (topic, subject, message, attachment) and follow the replies. Attendance corrections arrive here too, and HR decides them inside the request. In **HR requests**, one HR member accepts a request; from then on only they can open and work on it, and they can pass it on to another HR member with a reason. The HR Head, Office Head and Super Admin can reassign any request or take it over. The employee always just sees "HR", and internal notes stay hidden from them. |
 | Mail | Internal mail between HR and employees with subjects, attachments, replies and an optional email alert. |
 | Chat | Instant messenger: one-to-one and group chats, pictures and files, emoji, GIFs, reactions, replies, edit/delete, "typing…" and "Seen". Chat stays inside the system; formal messages go through Mail. |
 | Recruitment | Roles, candidate pipeline (Applied → Hired), convert a hire into an employee. |
 | Reports | Headcount, turnover, attendance rate, leave by type and other summaries by employment type. |
 | Supervisor workspace | For anyone someone reports to: their team's attendance today, and the team's Special/Travel Order requests to approve or decline. Teammates also see who is out (on leave, on an SO or TO) without the details. |
 | System log | Every change: who made it, with which role, to whom and when. Filter by area, employee, result and dates; download as CSV. Entries can't be edited or deleted. Message contents are never logged. |
+| Notifications | The bell lists what needs attention (requests to decide, decisions on your requests, HR replies, attendance changes, new calendar events) and updates by itself. Opening one marks it read; **Mark all as read** clears them; the number counts only unread ones. Someone with a role sees the notifications of both workspaces in either one. The grid menu (Mail, Chat, HR requests / Contact HR) shows live counts, each in its own colour, as does the sidebar. |
 | Settings | Company details, office hours, leave allowances, company updates and documents, profile photo, password and theme (light/dark). |
 | Help & resources | How-tos for each workspace. Employees reach HR from **Contact HR**. |
 
@@ -88,7 +122,7 @@ Everyone signs in with their own account. Someone who holds a role switches betw
 | Temporary | e.g. OJT trainees in HR | Same as Secretary, until an end date; switches off by itself. |
 | Employee | Everyone else | Only their own records: overview, time off, COE, Special Orders, attendance and DTR, profile, Contact HR, Mail and Chat. |
 
-Nobody can approve, decide or issue their own requests, and nobody can change their own role. The rules are enforced on the server (`authorize_action()` in `api/lib/dispatch.php`, `api/lib/roles.php` and `scope_state_to_employee()` in `api/lib/state.php`), not only hidden in the menus. Offboarding or deleting an employee stops their sign-in immediately.
+Nobody can approve, decide or issue their own requests, except the **Office Head**: with nobody above them in the office, they decide their own leave, Special and Travel Orders, attendance corrections and COEs (and are notified of them). Nobody can change their own role, attendance or employee record. The rules are enforced on the server (`authorize_action()` in `api/lib/dispatch.php`, `api/lib/roles.php` and `scope_state_to_employee()` in `api/lib/state.php`), not only hidden in the menus. Offboarding or deleting an employee stops their sign-in immediately.
 
 Employee logins are created by HR in the **Add employee** / **Edit employee** form, under **Sign-in access**: a username and a temporary password, which the employee changes after signing in. Roles are given on the **Employees** page.
 
@@ -136,7 +170,7 @@ PSA-PEPS/
   .htaccess               clean page addresses (each page route is listed here)
   views/pages/            one PHP template per screen
   views/layouts/site.php  sidebar, header, notifications and sign-in markup
-  views/partials/         shared forms, icons, the SO document and request form
+  views/partials/         shared forms, icons, the SO document and request form, the PDS form, the notification bell
   assets/css/             app.css (design tokens, light + dark), php.css, special-order.css
   assets/js/              small enhancements (SO editor, chat, dialogs, live search, phone scan)
   api/index.php           profile photos and a JSON API
@@ -146,7 +180,7 @@ PSA-PEPS/
     roles.php                   system roles
     special-orders.php          Special Orders
     profile.php, coe-scan.php   My profile, COE release and phone scan
-    dtr.php                     biometrics, DTR and automatic attendance
+    dtr.php                     biometrics, DTR, HR edits, corrections and automatic attendance
     hr-requests.php             Contact HR / HR requests
     messages.php, chat.php      Mail and Chat
     system-log.php              System log
@@ -160,5 +194,5 @@ To change a screen, edit its template in `views/pages/` and refresh the browser.
 ## Database
 
 * Database `horizon_hrms`. Credentials are in `api/config.php`.
-* Main tables: `users`, `employees`, `positions`, `settings`, `leave_requests`, `employee_requests` (COE, Special Order and Travel Order requests), `attendance`, `attendance_punches`, `attendance_corrections`, `events`, `announcements`, `employee_documents`, `document_acknowledgements`, `candidates`, `role_changes`, `role_transfer_requests`, `system_log`, `hr_requests` and `hr_request_messages`, `messages`, the `chat_*` tables, `coe_scans` and `so_branding`. Newer tables and columns are added automatically on first use.
+* Main tables: `users`, `employees`, `positions`, `settings`, `leave_requests`, `employee_requests` (COE, Special Order and Travel Order requests), `attendance`, `attendance_punches`, `attendance_corrections`, `dtr_edits`, `events`, `announcements`, `employee_documents`, `document_acknowledgements`, `candidates`, `role_changes`, `role_transfer_requests`, `system_log`, `hr_requests` and `hr_request_messages`, `messages`, the `chat_*` tables, `coe_scans`, `so_branding` and `notification_reads`. Newer tables and columns are added automatically on first use.
 * Back up with phpMyAdmin (**Export**).
