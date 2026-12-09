@@ -71,7 +71,8 @@ function ensure_staff_roles(): void
     if ($superId && q('SELECT COUNT(*) FROM users WHERE is_super <> (id = ?)', [$superId])->fetchColumn()) {
         q('UPDATE users SET is_super = (id = ?)', [$superId]);
     }
-    q("CREATE TABLE IF NOT EXISTS role_changes (
+    // Check first: CREATE TABLE commits an open transaction (db_table_exists).
+    if (!db_table_exists('role_changes')) q("CREATE TABLE role_changes (
         id INT AUTO_INCREMENT PRIMARY KEY,
         user_id INT NOT NULL,
         from_role VARCHAR(20) NULL,
@@ -81,7 +82,7 @@ function ensure_staff_roles(): void
         changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_role_changes_user (user_id)
     )");
-    q("CREATE TABLE IF NOT EXISTS role_transfer_requests (
+    if (!db_table_exists('role_transfer_requests')) q("CREATE TABLE role_transfer_requests (
         id INT AUTO_INCREMENT PRIMARY KEY,
         from_user_id INT NOT NULL,
         to_user_id INT NOT NULL,

@@ -23,7 +23,8 @@ function ensure_system_log(): void
 {
     static $checked = false;
     if ($checked) return;
-    q("CREATE TABLE IF NOT EXISTS system_log (
+    // Check first: CREATE TABLE commits an open transaction, and the log is written as actions finish (db_table_exists).
+    if (!db_table_exists('system_log')) q("CREATE TABLE system_log (
         id INT AUTO_INCREMENT PRIMARY KEY,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         user_id INT NULL,

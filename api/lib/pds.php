@@ -221,7 +221,7 @@ function ensure_employee_pds(): void
 {
     static $checked = false;
     if ($checked) return;
-    q('CREATE TABLE IF NOT EXISTS employee_pds (
+    if (!db_table_exists('employee_pds')) q('CREATE TABLE employee_pds (
         emp_id INT NOT NULL PRIMARY KEY,
         data MEDIUMTEXT NOT NULL,
         updated_at DATETIME NOT NULL,

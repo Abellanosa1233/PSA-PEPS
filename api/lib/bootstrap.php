@@ -483,6 +483,13 @@ function ensure_leave_extras(): void
     $checked = true;
 }
 
+/* Whether a table exists. Setup code checks this before CREATE TABLE: in MySQL any CREATE TABLE, even
+   "IF NOT EXISTS" on a table that is already there, silently commits an open transaction. */
+function db_table_exists(string $table): bool
+{
+    return (bool) q('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = ?', [DB_NAME, $table])->fetchColumn();
+}
+
 /* Employees ask HR to fix a missing or wrong time; an approved correction replaces that day's times. */
 function ensure_attendance_corrections(): void
 {
