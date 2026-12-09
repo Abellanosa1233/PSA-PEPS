@@ -219,7 +219,7 @@
                 <div class="side-label"><?= $isAdmin ? 'Manage' : 'My workspace' ?></div>
                 <nav class="nav">
                     <?php foreach ($navIcons as $key => $navIcon): ?>
-                        <a href="<?= h(page_url($key)) ?>" title="<?= h($pages[$key]) ?>"<?= $key === $page || ($key === 'my-time-off' && $page === 'request-leave') || ($key === 'special-orders' && in_array($page, ['special-order-edit', 'special-order-request'], true)) || ($key === 'coe-requests' && $page === 'coe-certificate') || ($key === 'my-coe' && in_array($page, ['coe-requests', 'coe-certificate'], true)) || ($key === 'messages' && $page === 'message') || ($key === 'my-profile' && $page === 'pds') ? ' class="active" aria-current="page"' : '' ?>>
+                        <a href="<?= h(page_url($key)) ?>" title="<?= h($pages[$key]) ?>"<?= $key === $page || ($key === 'my-time-off' && $page === 'request-leave') || ($key === 'special-orders' && in_array($page, ['special-order-edit', 'special-order-request'], true)) || ($key === 'coe-requests' && $page === 'coe-certificate') || ($key === 'my-coe' && in_array($page, ['coe-requests', 'coe-certificate'], true)) || ($key === 'messages' && $page === 'message') || ($key === 'my-profile' && $page === 'pds') || (in_array($key, ['attendance', 'my-attendance'], true) && $page === 'attendance-calendar') ? ' class="active" aria-current="page"' : '' ?>>
                             <?= icon($navIcon) ?><span><?= h($pages[$key]) ?></span>
                             <?php $navCount = $key === $reviewPage ? $pendingCount - count($pendingCorrections) : ($key === 'attendance' ? count($pendingCorrections) : ($key === 'special-orders' ? $openSpecialOrders : ($key === 'messages' ? $unreadMessages : ($key === 'messenger' ? $unreadChats : ($key === 'hr-requests' ? $hrWaiting : 0))))); if ($navCount): ?><span class="count" data-nav-count="<?= h($key) ?>"><?= $navCount ?></span><?php endif; ?>
                         </a>
@@ -322,7 +322,7 @@
                 </div>
             </header>
             <main class="content">
-                <?php if (!in_array($page, ['overview', 'employees', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'messenger', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests', 'system-log', 'contact-hr', 'hr-requests', 'pds'], true) || !$state): ?>
+                <?php if (!in_array($page, ['overview', 'employees', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'messenger', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests', 'system-log', 'contact-hr', 'hr-requests', 'pds', 'attendance-calendar'], true) || !$state): ?>
                     <div class="page-head"><h1><?= h($pages[$page]) ?></h1></div>
                 <?php endif; ?>
                 <?php

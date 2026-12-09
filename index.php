@@ -34,6 +34,7 @@ $pages = [
     'system-log' => 'System log', // who changed what (Office Head, HR Head)
     'self-service' => 'Personal', 'preferences' => 'Settings', 'help' => 'Help & resources',
     'dtr' => 'Daily Time Record',
+    'attendance-calendar' => 'Attendance calendar', // a month of attendance (HR: everyone or one person; employee: their own)
     'pds' => 'Personal Data Sheet', // the employee's PDS (HR: any employee; employee: their own). Draft layout for now
     'work-calendar' => 'Work calendar',
     // Employee-account pages
@@ -185,7 +186,7 @@ try {
             }
             $page = 'my-profile';
         }
-        $allowedPages = array_merge(['overview', 'help', 'dtr', 'pds', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'hr-request-file'], $employeeOnlyPages);
+        $allowedPages = array_merge(['overview', 'help', 'dtr', 'attendance-calendar', 'pds', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'hr-request-file'], $employeeOnlyPages);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
             if (!$isPost) {

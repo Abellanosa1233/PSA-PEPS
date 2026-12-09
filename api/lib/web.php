@@ -776,7 +776,7 @@ function web_breadcrumbs(string $page, array $pages, ?array $state, bool $isAdmi
                 if ($editing) { $up('pds'); $here = 'Edit my PDS'; }
             }
             break;
-        case 'dtr':
+        case 'dtr': case 'attendance-calendar':
             $up($isAdmin ? 'attendance' : 'my-attendance');
             break;
         case 'request-leave':

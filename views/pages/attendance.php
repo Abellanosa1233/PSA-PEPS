@@ -82,6 +82,7 @@ $orderLabel = function (int $empId) use ($date): string {
                     <small>Up to 10 MB. Times show on each employee’s Daily Time Record.</small>
                 </div>
             </details>
+            <a class="btn" href="<?= h(page_url('attendance-calendar', ['month' => substr($date, 0, 7)])) ?>"><?= icon('calendar') ?> Calendar view</a>
             <a class="btn" href="<?= h(page_url('dtr', ['emp' => 'all', 'month' => substr($date, 0, 7), 'half' => (int) substr($date, 8, 2) <= 15 ? 'first' : 'second'])) ?>"><?= icon('file') ?> Print DTRs</a>
         </div>
         <?php if (!$future && !$past): ?>

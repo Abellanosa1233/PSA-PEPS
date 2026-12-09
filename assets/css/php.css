@@ -4616,3 +4616,80 @@ span.so-paper-value { padding-top: 9px; font-weight: 600; }
 .attendance-set-aside { color: var(--warn-fg, #b45309); font-weight: 600; }
 .self-today-device { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; }
 .self-today-device .ic { flex: none; margin-top: 2px; }
+
+/* ---------- Attendance calendar (views/pages/attendance-calendar.php) ----------
+   Same look and colours as the work calendar: amber holidays, green leave, slate work assignments (Special/Travel
+   Orders), the day number in a circle that is filled blue today. Attendance's own statuses take colours the work
+   calendar doesn't use for those: blue on time, orange late or no time-out, red absent. */
+.att-cal { padding: 18px; display: grid; gap: 14px; }
+.att-cal-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.att-cal-month { display: flex; align-items: center; gap: 8px; }
+.att-cal-month h2 { margin: 0; min-width: 10ch; text-align: center; font-size: 18px; letter-spacing: -.015em; }
+.att-cal-month .btn.sq { width: 36px; padding: 0; justify-content: center; }
+.att-cal-who { display: flex; align-items: center; gap: 8px; margin: 0; }
+.att-cal-who label { font-weight: 600; color: var(--fg-2); }
+.att-cal-who select { min-width: 220px; }
+
+/* One colour pair per status */
+.att-cal .is-present { --att: var(--primary); --att-bg: color-mix(in srgb, var(--primary) 13%, var(--surface)); }
+.att-cal .is-late, .att-cal .is-incomplete { --att: var(--important); --att-bg: var(--important-bg); }
+.att-cal .is-absent { --att: var(--bad); --att-bg: var(--bad-bg); }
+.att-cal .is-leave { --att: var(--ok); --att-bg: var(--ok-bg); }
+.att-cal .is-order { --att: var(--info); --att-bg: var(--surface-2); }
+.att-cal .is-holiday { --att: var(--holiday); --att-bg: var(--holiday-bg); }
+.att-cal .is-remote, .att-cal .is-pending { --att: var(--fg-3); --att-bg: var(--surface-2); }
+
+.att-cal-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 0; }
+.att-cal-totals > div { padding: 9px 12px; border: 1px solid var(--line); border-left: 4px solid var(--att, var(--line-strong)); border-radius: var(--radius-sm); background: var(--surface); }
+.att-cal-totals dt { font-size: 12px; color: var(--fg-2); }
+.att-cal-totals dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.att-cal-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--fg-2); font-size: 12px; }
+.att-cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.att-cal-legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--att); }
+.att-cal-note { margin: -4px 0 0; color: var(--fg-2); font-size: 13px; }
+
+.att-cal-grid { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.att-cal-head, .att-cal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.att-cal-head span { height: 40px; padding: 9px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line); color: var(--fg-2); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-align: center; text-transform: uppercase; }
+.att-cal-days > * { min-height: 122px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.att-cal-days > :nth-child(7n) { border-right: 0; }
+.att-cal-blank { background: var(--surface-2); }
+.att-cal-day { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 8px 9px; color: var(--fg); text-decoration: none; background: var(--surface); min-width: 0; }
+a.att-cal-day:hover { background: var(--surface-2); }
+a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; z-index: 1; }
+.att-cal-day.is-today { background: var(--surface-2); }
+.att-cal-date { align-self: center; display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.att-cal-num { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--fg-2); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.att-cal-day.is-today .att-cal-num { background: var(--primary); color: var(--primary-fg); }
+.att-cal-day.is-today .att-cal-num, .att-cal-day.is-weekend .att-cal-num { box-shadow: none; }
+.att-cal-dow { display: none; }
+.att-cal-date em { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* "Today", for screen readers: the filled circle shows it */
+.att-cal-day.is-future, .att-cal-day.is-outside { color: var(--fg-3); }
+
+/* Entries: the work calendar's bars (coloured left edge, tinted background) */
+.att-cal-holiday, .att-cal-status { display: block; max-width: 100%; padding: 5px 6px; border-left: 3px solid var(--att, var(--primary)); border-radius: 5px; background: var(--att-bg, var(--surface-2)); color: var(--att, var(--fg)); font-size: 11px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.att-cal-holiday { --att: var(--holiday); --att-bg: var(--holiday-bg); }
+.att-cal-holiday::before, .is-holiday .att-cal-status::before { content: "Holiday · "; font-weight: 500; }
+.att-cal .is-order .att-cal-status { color: var(--fg); }
+.att-cal-times { font-size: 11.5px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.att-cal-edited { font-size: 10.5px; font-style: italic; color: var(--fg-2); }
+.att-cal-counts { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.att-cal-counts li { padding: 3px 6px; border-left: 3px solid var(--att); border-radius: 5px; background: var(--att-bg); color: var(--fg); font-size: 11px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.att-cal-counts b { font-variant-numeric: tabular-nums; }
+
+/* Phones: the month becomes a list of days (blank lead-in cells and the weekday row go away). */
+@media (max-width: 720px) {
+  .att-cal { padding: 14px; }
+  .att-cal-who, .att-cal-who select { width: 100%; min-width: 0; }
+  .att-cal-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .att-cal-totals > div { padding: 6px 8px; }
+  .att-cal-totals dt { font-size: 11px; line-height: 1.25; }
+  .att-cal-totals dd { font-size: 17px; }
+  .att-cal-head, .att-cal-blank { display: none; }
+  .att-cal-days { grid-template-columns: 1fr; }
+  .att-cal-days > * { min-height: 0; border-right: 0; }
+  .att-cal-day { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; }
+  .att-cal-date { align-self: center; min-width: 70px; margin: 0; }
+  .att-cal-dow { display: inline; color: var(--fg-2); font-size: 12px; font-weight: 600; min-width: 28px; }
+  .att-cal-counts { display: flex; flex-wrap: wrap; gap: 4px; }
+}
