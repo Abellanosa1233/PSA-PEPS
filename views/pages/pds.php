@@ -15,10 +15,19 @@ if ($isAdmin && !$person) {
 }
 
 $editing = $isAdmin && $person && ($_GET['pdsEdit'] ?? '') === '1';
-// Two layouts to present to HR: Version 1, cards; Version 2, one A4-wide sheet ruled like the printed form
-// (A4 is the template's paper). The choice is remembered for the session.
-if (in_array($_GET['layout'] ?? '', ['cards', 'paper'], true)) $_SESSION['pds_layout'] = $_GET['layout'];
-$paper = ($_SESSION['pds_layout'] ?? 'cards') === 'paper';
+// Three layouts to present to HR, the choice remembered for the session:
+//   Version 1 (cards): the record as cards.
+//   Version 2 (paper): one A4-wide sheet ruled like the printed form; it can be edited on the sheet.
+//   Version 3 (form): a 1:1 copy of HR's CS Form 212 template, page by page on A4 (views/partials/pds-form212.php).
+//     Its boxes are too small to type in, so Edit PDS from it opens the Version 1 form.
+// Print (Versions 2 and 3) prints the version on screen; from Version 1 it prints Version 2.
+if (in_array($_GET['layout'] ?? '', ['cards', 'paper', 'form'], true)) $_SESSION['pds_layout'] = $_GET['layout'];
+$layout = $_SESSION['pds_layout'] ?? 'cards';
+$printing = $person && !$editing && ($_GET['print'] ?? '') === '1';
+$form = !$editing && $layout === 'form';
+$paper = !$form && ($layout === 'paper' || $printing);
+if ($form) require_once __DIR__ . '/../partials/pds-form212.php';
+if ($printing) system_log_open($state['user'], 'pds-print', $pdsId); // HR only (system_log_access)
 $listFilters = array_intersect_key($_GET, array_flip(['q', 'status', 'type']));
 $stored = $person ? pds_stored($pdsId) : ['data' => [], 'updatedAt' => null, 'updatedBy' => null];
 $values = $person ? pds_values($person, $stored['data']) : [];
@@ -146,17 +155,19 @@ $tableBlock = function (array $table, array $section) use ($editing, $values, $p
     }
 };
 ?>
-<div class="page-head">
+<div class="page-head pds-page-head">
     <div>
         <h1>Personal Data Sheet</h1>
         <p><?= $editing ? 'Editing this employee’s Personal Data Sheet. Save when you’re done.' : ($isAdmin ? 'This employee’s personal record, laid out like the CSC Personal Data Sheet.' : 'Your personal record, laid out like the CSC Personal Data Sheet.') ?></p>
     </div>
     <div class="page-head-actions">
-        <?php if ($person):
+        <?php if ($person && !($editing && $layout === 'form')): // while editing from Version 3, the form is Version 1's
             $here = array_intersect_key($_GET, array_flip(['id', 'pdsEdit', 'q', 'status', 'type'])); ?>
             <div class="pds-layout-switch" role="group" aria-label="Layout">
-                <a href="<?= h(page_url('pds', $here + ['layout' => 'cards'])) ?>"<?= $paper ? '' : ' class="active" aria-current="true"' ?>>Version 1 <small>Cards</small></a>
-                <a href="<?= h(page_url('pds', $here + ['layout' => 'paper'])) ?>"<?= $paper ? ' class="active" aria-current="true"' : '' ?>>Version 2 <small>A4 paper</small></a>
+                <?php foreach (['cards' => ['Version 1', 'Cards'], 'paper' => ['Version 2', 'A4 paper'], 'form' => ['Version 3', 'CS Form 212']] as $key => [$name, $note]):
+                    $on = $key === ($form ? 'form' : ($paper ? 'paper' : 'cards')); ?>
+                    <a href="<?= h(page_url('pds', $here + ['layout' => $key])) ?>"<?= $on ? ' class="active" aria-current="true"' : '' ?>><?= h($name) ?> <small><?= h($note) ?></small></a>
+                <?php endforeach; ?>
             </div>
         <?php endif; ?>
         <?php if ($isAdmin && !$editing): // back to the list, keeping its search and filters ?>
@@ -174,7 +185,7 @@ $position = $person['title'] === 'Employee' ? '' : $person['title'];
 $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
 ?>
 <?php if ($editing): ?><form method="post" action="<?= h(page_url('pds', ['id' => $pdsId, 'pdsEdit' => 1] + $listFilters)) ?>" class="pds is-editing<?= $paper ? ' is-paper' : '' ?>" id="pds-form" data-pds-form><?php hidden_inputs(['_action' => 'pds.save', '_token' => $_SESSION['web_csrf'] ?? '', 'empId' => $pdsId]); ?>
-<?php else: ?><div class="pds<?= $paper ? ' is-paper' : '' ?>"><?php endif; ?>
+<?php else: ?><div class="pds<?= $paper ? ' is-paper' : '' ?><?= $form ? ' is-form' : '' ?>"><?php endif; ?>
     <section class="card pds-hero">
         <div class="pds-hero-person">
             <?= person_avatar($personName, 'lg', $isAdmin ? null : ($state['user']['avatarUrl'] ?? null), $personName) ?>
@@ -196,6 +207,9 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
             <?php else: ?>
                 <a class="btn primary" href="<?= h(page_url('my-profile', ['edit' => 1])) ?>"><?= icon('edit', 15) ?> Edit my details</a>
             <?php endif; ?>
+            <?php if (($paper || $form) && !$editing): // Versions 2 and 3: the A4 pages as they print ?>
+                <a class="btn" href="<?= h(page_url('pds', ($isAdmin ? ['id' => $pdsId] : []) + ['print' => 1] + $listFilters)) ?>" data-pds-print><?= icon('printer', 15) ?> Print</a>
+            <?php endif; ?>
         </div>
         <dl class="pds-hero-facts">
             <div><dt>Employment type</dt><dd><?= h($person['type']) ?></dd></div>
@@ -206,6 +220,9 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
         </dl>
     </section>
 
+    <?php if ($form): // Version 3: the form itself, page by page ?>
+        <?= pds_form212($values) ?>
+    <?php else: ?>
     <?php if ($paper): // Version 2: the form's own heading, as on the printed copy ?>
     <div class="pds-sheet">
         <header class="pds-sheet-head">
@@ -236,6 +253,7 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
     <?php if ($paper): ?>
         <footer class="pds-sheet-foot"><span>CS FORM 212 (Revised 2026)</span><span><?= h($personName) ?></span></footer>
     </div>
+    <?php endif; ?>
     <?php endif; ?>
 
 <?php if ($editing): ?>
@@ -287,5 +305,16 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
 </script>
 <?php else: ?>
 </div>
+<?php if ($printing): ?>
+<script>
+    // Opened with Print: show the browser's print window once, and take ?print off the address so a reload doesn't print again.
+    (function () {
+        var url = new URL(window.location.href);
+        url.searchParams.delete('print');
+        window.history.replaceState(null, '', url.toString());
+        window.addEventListener('load', function () { window.print(); });
+    }());
+</script>
+<?php endif; ?>
 <?php endif; ?>
 <?php endif; ?>

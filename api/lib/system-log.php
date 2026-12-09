@@ -375,7 +375,7 @@ function system_log_sign_in(?array $user, string $username, bool $ok, string $re
 
 /* ---------- What HR looks at and takes out of the system ----------
    Not changes, but worth tracing: exporting a list, opening an employee's file (a leave document, a
-   shared document, a signed SO) and opening a COE, DTR or SO to print. Only staff (HR) access is recorded,
+   shared document, a signed SO) and opening a COE, DTR, SO or PDS to print. Only staff (HR) access is recorded,
    not employees opening their own. Opening the same thing again within 10 minutes is recorded once. */
 function system_log_access(array $user, string $action, string $category, string $summary, ?int $targetEmpId = null): void
 {
@@ -425,6 +425,9 @@ function system_log_open(array $user, string $page, int $id, array $row = []): v
                 $text = ['special-order-file' => 'Opened the signed copy of ', 'special-order-print' => 'Opened for printing ', 'coe-certificate' => 'Opened for printing '][$page] . $what;
                 if ($page === 'special-order-print' && !empty($_GET['rev'])) $text .= ' (earlier version ' . (int) $_GET['rev'] . ')';
                 system_log_access($user, $page === 'special-order-file' ? 'open.file' : 'open.print', $r['request_type'] === 'coe' ? 'COE' : 'Special Orders', $text, (int) $r['emp_id']);
+                return;
+            case 'pds-print':
+                system_log_access($user, 'open.print', 'Employees', 'Opened ' . system_log_name(system_log_employee($id)) . '’s Personal Data Sheet for printing', $id ?: null);
                 return;
             case 'dtr':
                 system_log_access($user, 'open.print', 'Attendance', 'Opened ' . ($id ? system_log_name(system_log_employee($id)) . '’s DTR' : 'everyone’s DTRs') . ' for ' . ($row['period'] ?? ''), $id ?: null);
