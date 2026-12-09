@@ -618,7 +618,7 @@ function act_correction_decide(array $in, array $user): array
         for ($i = 1; $i < count($set); $i++) {
             if ($set[$i] <= $set[$i - 1]) fail('With this correction the DTR’s times would be out of order (' . correction_asked_text(array_filter($times)) . '). Decline it and ask for the right times.');
         }
-        act_dtr_edit(['empId' => $emp['id'], 'date' => $c['work_date'], 'reason' => 'Attendance correction' . ($c['hr_request_id'] ? ' (HR request #' . $c['hr_request_id'] . ')' : '')] + $times, $user);
+        act_dtr_edit(['empId' => $emp['id'], 'date' => $c['work_date'], 'reason' => 'Attendance correction' . ($c['hr_request_id'] ? ' (HR request #' . $c['hr_request_id'] . ')' : '')] + $times, $user, true);
     } elseif ($status === 'approved') {
         $rec = q('SELECT time_in, time_out FROM attendance WHERE work_date = ? AND emp_id = ?', [$c['work_date'], $c['emp_id']])->fetch();
         $newIn = $c['time_in'] ?? ($rec['time_in'] ?? null);
@@ -699,6 +699,12 @@ function ensure_dtr_edits(): void
         CONSTRAINT fk_dtr_edit_emp FOREIGN KEY (emp_id) REFERENCES employees(id) ON DELETE CASCADE,
         CONSTRAINT fk_dtr_edit_user FOREIGN KEY (edited_by) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    // Made by approving an attendance correction: the employee hears of that decision, not of an HR edit.
+    if (!q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'dtr_edits' AND column_name = 'from_correction'", [DB_NAME])->fetchColumn()) {
+        q('ALTER TABLE dtr_edits ADD COLUMN from_correction TINYINT(1) NOT NULL DEFAULT 0');
+        // Edits made so far by approving a correction (82fd408) carry this reason.
+        q("UPDATE dtr_edits SET from_correction = 1 WHERE reason LIKE 'Attendance correction%'");
+    }
     $checked = true;
 }
 
@@ -735,7 +741,7 @@ function dtr_edit_slots(array $edit): array
     return ['amIn' => $edit['amIn'], 'amOut' => $edit['amOut'], 'pmIn' => $edit['pmIn'], 'pmOut' => $edit['pmOut'], 'otIn' => null, 'otOut' => null];
 }
 
-function act_dtr_edit(array $in, array $user): array
+function act_dtr_edit(array $in, array $user, bool $fromCorrection = false): array
 {
     ensure_dtr_edits(); // before the transaction: DDL commits
     $emp = employee_exists(int_in($in, 'empId'));
@@ -778,13 +784,13 @@ function act_dtr_edit(array $in, array $user): array
         $reason = str_in($in, 'reason', 255, true, 'Reason');
         if (!$existing) {
             $prev = q('SELECT status, time_in, time_out FROM attendance WHERE emp_id = ? AND work_date = ?', [$emp['id'], $day])->fetch();
-            q('INSERT INTO dtr_edits (emp_id, work_date, am_in, am_out, pm_in, pm_out, reason, prev_existed, prev_status, prev_in, prev_out, edited_by)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+            q('INSERT INTO dtr_edits (emp_id, work_date, am_in, am_out, pm_in, pm_out, reason, prev_existed, prev_status, prev_in, prev_out, edited_by, from_correction)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [$emp['id'], $day, $times['amIn'], $times['amOut'], $times['pmIn'], $times['pmOut'], $reason,
-                 $prev ? 1 : 0, $prev['status'] ?? null, $prev['time_in'] ?? null, $prev['time_out'] ?? null, ($user['id'] ?? 0) ?: null]);
+                 $prev ? 1 : 0, $prev['status'] ?? null, $prev['time_in'] ?? null, $prev['time_out'] ?? null, ($user['id'] ?? 0) ?: null, $fromCorrection ? 1 : 0]);
         } else {
-            q('UPDATE dtr_edits SET am_in = ?, am_out = ?, pm_in = ?, pm_out = ?, reason = ?, edited_by = ?, edited_at = NOW() WHERE emp_id = ? AND work_date = ?',
-                [$times['amIn'], $times['amOut'], $times['pmIn'], $times['pmOut'], $reason, ($user['id'] ?? 0) ?: null, $emp['id'], $day]);
+            q('UPDATE dtr_edits SET am_in = ?, am_out = ?, pm_in = ?, pm_out = ?, reason = ?, edited_by = ?, edited_at = NOW(), from_correction = ? WHERE emp_id = ? AND work_date = ?',
+                [$times['amIn'], $times['amOut'], $times['pmIn'], $times['pmOut'], $reason, ($user['id'] ?? 0) ?: null, $fromCorrection ? 1 : 0, $emp['id'], $day]);
         }
         // The day's summary (Attendance list, Today's attendance): first arrival and last departure.
         if ($set) {

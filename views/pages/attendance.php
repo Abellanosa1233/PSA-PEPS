@@ -26,6 +26,9 @@ $leaveTypes = [];
 foreach ($state['leaves'] as $l) {
     if ($l['status'] === 'approved' && $l['start'] <= $date && $l['end'] >= $date && ($l['dayLength'] ?? 'full') !== 'half') $leaveTypes[$l['empId']] = $l['type'];
 }
+// HR edits a day here as on the DTR (act_dtr_edit): not their own, and not the COE / SO-only roles.
+$canEdit = !$future && !is_document_role($user);
+$selfId = (int) ($user['selfEmployeeId'] ?? 0);
 $orderLabel = function (int $empId) use ($date): string {
     $orders = dtr_official_orders($empId, $date, $date);
     return $orders ? $orders[0]['label'] : '';
@@ -132,7 +135,7 @@ $orderLabel = function (int $empId) use ($date): string {
             <h3>Daily register</h3>
             <p>Attendance records for <?= h($day->format('M j, Y')) ?></p>
         </div>
-        <span class="attendance-readonly">Read-only</span>
+        <?php if ($canEdit): ?><span class="attendance-edit-hint">Edit a day’s times; the employee is notified and their DTR shows the change.</span><?php else: ?><span class="attendance-readonly">Read-only</span><?php endif; ?>
     </div>
     <form class="card-body toolbar attendance-directory-filter" method="get" action="<?= h(page_url('attendance')) ?>">
         <input type="hidden" name="date" value="<?= h($date) ?>">
@@ -161,6 +164,7 @@ $orderLabel = function (int $empId) use ($date): string {
                     <col class="attendance-col-time">
                     <col class="attendance-col-time">
                     <col class="attendance-col-hours">
+                    <?php if ($canEdit): ?><col class="attendance-col-edit"><?php endif; ?>
                 </colgroup>
                 <thead>
                     <tr>
@@ -169,6 +173,7 @@ $orderLabel = function (int $empId) use ($date): string {
                         <th colspan="2" scope="colgroup" class="attendance-shift-heading">Morning</th>
                         <th colspan="2" scope="colgroup" class="attendance-shift-heading attendance-afternoon-heading">Afternoon</th>
                         <th rowspan="2" scope="col">Hours</th>
+                        <?php if ($canEdit): ?><th rowspan="2" scope="col"><span class="sr-only">Edit</span></th><?php endif; ?>
                     </tr>
                     <tr>
                         <th scope="col">Time in</th>
@@ -217,6 +222,23 @@ $orderLabel = function (int $empId) use ($date): string {
                         <?php endforeach; ?>
                         <td><?= $minutes > 0 ? h(sprintf('%dh %02dm', intdiv((int) $minutes, 60), $minutes % 60)) : '—' ?></td>
                         <?php endif; ?>
+                        <?php if ($canEdit): ?>
+                            <td class="attendance-edit-cell">
+                                <?php $employed = $date >= $person['startDate'] && (!$person['endDate'] || $date <= $person['endDate']);
+                                if ((int) $person['id'] === $selfId): ?><span class="muted" title="Someone else in HR edits your attendance"><?= icon('lock', 13) ?></span>
+                                <?php elseif ($employed):
+                                    $dtrRow = dtr_card(['id' => (int) $person['id'], 'startDate' => $person['startDate'], 'endDate' => $person['endDate']], $day, $day, $state['today'])['rows'][0];
+                                    $edit = $dtrRow['edited'] ?? null; ?>
+                                    <button type="button" class="btn sm" data-attendance-edit="<?= h(json_encode([
+                                        'empId' => (int) $person['id'], 'name' => $name, 'date' => $date, 'label' => $day->format('l, F j, Y'),
+                                        'times' => array_intersect_key($dtrRow['slots'], array_flip(['amIn', 'amOut', 'pmIn', 'pmOut'])),
+                                        'recorded' => array_intersect_key($dtrRow['recorded'], array_flip(['amIn', 'amOut', 'pmIn', 'pmOut'])),
+                                        'reason' => $edit['reason'] ?? '', 'edited' => $edit !== null,
+                                    ])) ?>" aria-label="<?= h('Edit ' . $name . '’s attendance') ?>"><?= icon('edit', 13) ?> Edit</button>
+                                    <?php if ($edit): ?><small class="attendance-edited" title="<?= h('Edited by HR: ' . $edit['reason']) ?>">Edited</small><?php endif; ?>
+                                <?php endif; ?>
+                            </td>
+                        <?php endif; ?>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -225,5 +247,54 @@ $orderLabel = function (int $empId) use ($date): string {
         <?php pagination($pageRows, 'attendance', ['date' => $date] + $filters, 'employees'); ?>
     <?php endif; ?>
 </section>
+<?php if ($canEdit && !$future): ?>
+<dialog class="modal attendance-edit-dialog" id="attendance-edit" aria-labelledby="attendance-edit-title">
+    <form method="post" action="<?= h(page_url('attendance', ['date' => $date] + array_filter($filters))) ?>">
+        <?php hidden_inputs(['_action' => 'dtr.edit', '_token' => $_SESSION['web_csrf'] ?? '', 'empId' => '', 'date' => '']); ?>
+        <div class="modal-head"><div><h2 id="attendance-edit-title">Edit attendance</h2><p class="muted" data-edit-who></p></div></div>
+        <div class="modal-body">
+            <p class="attendance-edit-recorded" data-edit-recorded></p>
+            <div class="attendance-edit-times">
+                <label class="field"><span>Morning in</span><input class="input" type="time" name="amIn"></label>
+                <label class="field"><span>Morning out</span><input class="input" type="time" name="amOut"></label>
+                <label class="field"><span>Afternoon in</span><input class="input" type="time" name="pmIn"></label>
+                <label class="field"><span>Afternoon out</span><input class="input" type="time" name="pmOut"></label>
+            </div>
+            <label class="field"><span>Reason</span><textarea class="input" name="reason" rows="2" maxlength="255" required placeholder="For example: scanner was down; confirmed with the supervisor"></textarea></label>
+            <p class="hint">Leave a time blank to clear it. The scanner’s and website times are kept, so removing the edit brings them back. The employee is notified, and their DTR shows the change.</p>
+        </div>
+        <div class="modal-foot">
+            <button class="btn danger" type="submit" name="remove" value="1" formnovalidate data-edit-remove hidden>Remove HR edit</button>
+            <button class="btn" type="button" data-edit-close>Cancel</button>
+            <button class="btn primary" type="submit">Save</button>
+        </div>
+    </form>
+</dialog>
+<script>
+(function () {
+    var dialog = document.getElementById('attendance-edit');
+    if (!dialog || !dialog.showModal) return;
+    var form = dialog.querySelector('form');
+    var slots = ['amIn', 'amOut', 'pmIn', 'pmOut'];
+    var clock = function (t) { if (!t) return '—'; var h = +t.slice(0, 2); return ((h % 12) || 12) + ':' + t.slice(3, 5) + (h < 12 ? ' AM' : ' PM'); };
+    var show = function (t) { return clock(t.amIn) + ' – ' + clock(t.amOut) + ' · ' + clock(t.pmIn) + ' – ' + clock(t.pmOut); };
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-attendance-edit]');
+        if (!button) return;
+        var day = JSON.parse(button.getAttribute('data-attendance-edit'));
+        form.empId.value = day.empId;
+        form.date.value = day.date;
+        slots.forEach(function (k) { form[k].value = day.times[k] || ''; });
+        form.reason.value = day.reason;
+        dialog.querySelector('[data-edit-who]').textContent = day.name + ' · ' + day.label;
+        dialog.querySelector('[data-edit-recorded]').textContent = 'Recorded: ' + show(day.recorded) + (day.edited ? '. Now shows the HR edit: ' + show(day.times) : '');
+        dialog.querySelector('[data-edit-remove]').hidden = !day.edited;
+        dialog.showModal();
+        form.amIn.focus();
+    });
+    dialog.querySelector('[data-edit-close]').addEventListener('click', function () { dialog.close(); });
+}());
+</script>
+<?php endif; ?>
 <script src="<?= h(versioned_asset('assets/js/employee-search.js')) ?>" defer></script>
 </div>

@@ -105,6 +105,28 @@ if (!$entry && $route === 'coe-scan') {
     require __DIR__ . '/api/coe-scan-web.php';
     exit;
 }
+if (!$entry && $route === 'notification-read' && $method === 'POST') {
+    // Marks bell notifications read (views/partials/notification-bell.php): the one opened, or all shown.
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    try {
+        $readUser = current_user(false);
+        $token = (string) ($_SESSION['web_csrf'] ?? '');
+        session_write_close();
+        if (!$readUser || $token === '' || !hash_equals($token, (string) ($_POST['_token'] ?? ''))) {
+            http_response_code(403);
+            echo '{"ok":false}';
+            exit;
+        }
+        notification_mark_read((int) $readUser['id'], (array) ($_POST['keys'] ?? []));
+        echo '{"ok":true}';
+    } catch (Throwable $e) {
+        error_log((string) $e);
+        http_response_code(500);
+        echo '{"ok":false}';
+    }
+    exit;
+}
 if (!$entry && $route === 'notifications-live') {
     // The notification bell, re-rendered (views/partials/notification-bell.php), plus the sidebar's request counts,
     // for assets/js/messages-live.js. Doesn't extend the sign-in.
@@ -196,6 +218,14 @@ try {
     start_session();
     if (!isset($_SESSION['web_csrf'])) $_SESSION['web_csrf'] = bin2hex(random_bytes(32));
     $theme = $_SESSION['web_theme'] ?? 'light';
+    // A notification from the other workspace (views/partials/notification-bell.php) opens in that workspace.
+    if (!$isPost && in_array($_GET['workspace'] ?? '', ['hr', 'self'], true)) {
+        $_SESSION['workspace'] = $_GET['workspace'];
+        $rest = $_GET;
+        unset($rest['workspace']);
+        header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?') . ($rest ? '?' . http_build_query($rest) : ''), true, 302);
+        exit;
+    }
     $user = current_user();
     if (!$user && !empty($_SESSION['account_session_replaced'])) {
         unset($_SESSION['account_session_replaced']);

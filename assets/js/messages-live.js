@@ -118,6 +118,37 @@
     }
   }
 
+  // Opening a notification marks it read, and "Mark all as read" every one shown (route notification-read);
+  // the bell's number then counts only unread ones. The link opens as usual.
+  function markRead(keys) {
+    const popover = document.getElementById('notification-popover');
+    if (!popover || !keys.length) return;
+    const body = new URLSearchParams({ _token: popover.dataset.token || '' });
+    keys.forEach((key) => body.append('keys[]', key));
+    fetch('notification-read', { method: 'POST', body, credentials: 'same-origin', keepalive: true }).catch(() => {});
+    let unread = 0;
+    popover.querySelectorAll('[data-notification-key]').forEach((item) => {
+      if (keys.includes(item.dataset.notificationKey)) item.classList.add('is-read');
+      if (!item.classList.contains('is-read')) unread++;
+    });
+    const count = document.querySelector('#notification-bell .icon-count');
+    if (count) { count.hidden = !unread; count.textContent = unread > 99 ? '99+' : String(unread); }
+    const pill = popover.querySelector('.notification-popover-head .pill');
+    if (pill) pill.textContent = unread + ' new';
+    if (!unread) popover.querySelectorAll('.notification-popover-head .pill, [data-notification-read-all]').forEach((el) => el.remove());
+    document.getElementById('notification-bell')?.setAttribute('aria-label', 'Notifications' + (unread ? ', ' + unread + ' new' : ''));
+  }
+  document.addEventListener('click', (event) => {
+    const all = event.target.closest('[data-notification-read-all]');
+    if (all) {
+      event.preventDefault();
+      markRead([...document.querySelectorAll('#notification-popover [data-notification-key]:not(.is-read)')].map((item) => item.dataset.notificationKey));
+      return;
+    }
+    const item = event.target.closest('#notification-popover [data-notification-key]');
+    if (item && !item.classList.contains('is-read')) markRead([item.dataset.notificationKey]);
+  });
+
   window.setInterval(check, INTERVAL);
   window.setInterval(checkBell, BELL_INTERVAL);
   document.addEventListener('visibilitychange', checkBell);

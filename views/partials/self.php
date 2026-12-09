@@ -418,7 +418,7 @@ function special_order_link(array $request): string
 
 /* An employee's own leave and orders that were approved or declined in the last 14 days, and new events on the
    work calendar (calendar_event_updates), for the bell. */
-function employee_updates(array $state, int $me): array
+function employee_updates(array $state, int $me, bool $withCalendar = true): array
 {
     $since = date('Y-m-d H:i:s', strtotime('-14 days'));
     $kinds = ['travel_order' => 'travel order', 'special_order' => 'special order', 'employment_memo' => 'employment memo', 'correction' => 'attendance correction'];
@@ -430,12 +430,22 @@ function employee_updates(array $state, int $me): array
         $updates[] = [
             'title' => 'Your ' . ($kinds[$item['type']] ?? strtolower($item['type'])) . ' was ' . ($item['status'] === 'approved' ? 'approved' : 'declined'),
             'detail' => self_date_range($item['start'], $item['end'] ?: $item['start']) . ' · ' . date('M j', strtotime($item['decidedAt'])),
-            'ok' => $item['status'] === 'approved', 'when' => $item['decidedAt'],
+            'ok' => $item['status'] === 'approved', 'when' => $item['decidedAt'], 'key' => 'decided:' . $item['type'] . ':' . $item['id'] . ':' . $item['decidedAt'],
             'href' => $item['type'] === 'special_order' ? special_order_link($item)
                 : ($item['type'] === 'correction' ? (!empty($item['requestId']) ? page_url('contact-hr', ['id' => $item['requestId']]) : page_url('my-attendance')) : page_url('my-time-off')), // leave, travel orders and memos are listed there
         ];
     }
-    $updates = array_merge($updates, calendar_event_updates(false, (int) ($state['user']['id'] ?? 0)));
+    // HR edited their DTR (act_dtr_edit), other than by approving their own correction (heard of above).
+    if (dtr_edits_ready()) {
+        ensure_dtr_edits(); // the from_correction column on older databases
+        foreach (q('SELECT work_date, edited_at FROM dtr_edits WHERE emp_id = ? AND edited_at >= ? AND from_correction = 0 ORDER BY edited_at DESC LIMIT 5', [$me, $since])->fetchAll() as $e) {
+            $d = new DateTimeImmutable($e['work_date']);
+            $updates[] = ['title' => 'HR changed your attendance', 'detail' => $d->format('D, M j') . ' · ' . date('M j', strtotime($e['edited_at'])),
+                'ok' => true, 'class' => 'is-warn', 'icon' => 'clock', 'when' => $e['edited_at'], 'key' => 'dtr-edit:' . $me . ':' . $e['work_date'] . ':' . $e['edited_at'],
+                'href' => page_url('dtr', ['emp' => $me, 'month' => $d->format('Y-m'), 'half' => (int) $d->format('j') <= 15 ? 'first' : 'second'])];
+        }
+    }
+    if ($withCalendar) $updates = array_merge($updates, calendar_event_updates(false, (int) ($state['user']['id'] ?? 0)));
     usort($updates, function ($a, $b) { return strcmp($b['when'], $a['when']); });
     return array_slice($updates, 0, 5);
 }
@@ -453,7 +463,7 @@ function calendar_event_updates(bool $allEvents, int $userId): array
         $updates[] = [
             'title' => ($e['importance'] === 'urgent' ? 'Urgent event: ' : ($e['importance'] === 'important' ? 'Important event: ' : 'New event: ')) . $e['title'],
             'detail' => date('D, M j', strtotime($e['event_date'])) . ' · ' . date('g:i A', strtotime($e['start_time'])),
-            'ok' => true, 'class' => $e['importance'] === 'urgent' ? 'is-bad' : ($e['importance'] === 'important' ? 'is-warn' : 'is-ok'), 'icon' => 'calendar', 'when' => $e['created_at'],
+            'ok' => true, 'class' => $e['importance'] === 'urgent' ? 'is-bad' : ($e['importance'] === 'important' ? 'is-warn' : 'is-ok'), 'icon' => 'calendar', 'when' => $e['created_at'], 'calendar' => true, 'key' => 'event:' . $e['id'],
             'href' => page_url('work-calendar', ['date' => $e['event_date']]),
         ];
     }
