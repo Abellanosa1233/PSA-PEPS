@@ -1,6 +1,6 @@
 <?php
 /* Personal Data Sheet: an employee's profile laid out like the CSC PDS (CS Form 212).
-   DRAFT: the sections and fields follow the CSC form until HR confirms what the office's PDS holds.
+   The sections and fields follow HR's CS Form 212 (Revised 2026) template; see api/lib/pds.php.
    Every field comes from pds_schema() (api/lib/pds.php): this page shows it, and HR edits all of it here
    (?pdsEdit=1). HR first sees the list of employees and opens one's PDS from it; an employee sees their own. */
 $people = array_column($state['employees'], null, 'id');
@@ -36,8 +36,10 @@ $display = function (array $field, $raw): string {
 };
 /* One field: its label and value, or (editing) its input. $name is the posted name. */
 $fieldCell = function (array $field, $raw, string $name, string $id) use ($editing, $display): void {
+    if (!$editing && isset($field['detailOf']) && trim((string) $raw) === '') return; // a blank "If yes…" only while editing
     $wide = !empty($field['wide']) || ($field['type'] ?? '') === 'textarea';
-    echo '<div' . ($wide ? ' class="wide"' : '') . '>';
+    $classes = trim(($wide ? 'wide' : '') . (!empty($field['question']) ? ' wide pds-question' : '') . (isset($field['detailOf']) ? ' pds-detail' : ''));
+    echo '<div' . ($classes !== '' ? ' class="' . $classes . '"' : '') . '>';
     if (!$editing || !empty($field['readonly'])) {
         echo '<dt>' . h($field['label']) . '</dt><dd>' . nl2br(h($display($field, $raw))) . '</dd>';
         if ($editing && !empty($field['readonly'])) echo '<small class="pds-hint">' . h($field['readonly']) . '</small>';
@@ -61,6 +63,33 @@ $fieldCell = function (array $field, $raw, string $name, string $id) use ($editi
     }
     echo '</dd></div>';
 };
+/* A section's fields: a grid of fields, a new one under each sub-heading. A heading can show the address on
+   record while its parts are blank, or (editing) copy another group's answers (Same as residential). */
+$fieldList = function (array $fields) use ($editing, $values, $person, $fieldCell): void {
+    $open = false;
+    foreach ($fields as $field) {
+        if (isset($field['heading'])) {
+            if ($open) echo '</dl>';
+            echo '<div class="pds-group-head"><h4 class="pds-subhead">' . h($field['heading']) . '</h4>';
+            if ($editing && isset($field['copyFrom'])) {
+                echo '<button type="button" class="btn sm" data-pds-copy-from="' . h($field['copyFrom']) . '" data-pds-copy-to="' . h($field['copyTo']) . '">' . icon('file', 14) . ' Same as residential</button>';
+            }
+            echo '</div>';
+            if (isset($field['recordFallback']) && trim((string) ($person[$field['recordFallback']] ?? '')) !== '') {
+                // Until the parts are filled in, the one-line address the employee record already has.
+                $partsBlank = true;
+                foreach ($fields as $part) if (($part['composes'] ?? '') !== '' && trim((string) ($values[$part['key']] ?? '')) !== '') $partsBlank = false;
+                if ($partsBlank) echo '<p class="pds-hint pds-record-hint">On record: ' . h($person[$field['recordFallback']]) . ($editing ? '. Fill in the parts below; saving them replaces it.' : '') . '</p>';
+            }
+            echo '<dl class="pds-facts">';
+            $open = true;
+            continue;
+        }
+        if (!$open) { echo '<dl class="pds-facts">'; $open = true; }
+        $fieldCell($field, $values[$field['key']] ?? '', 'pds[' . $field['key'] . ']', 'pds-' . $field['key']);
+    }
+    if ($open) echo '</dl>';
+};
 /* One table cell's input (editing) for row $i. */
 $cellInput = function (array $table, array $column, $raw, $i) : string {
     $name = 'pds[' . $table['key'] . '][' . $i . '][' . $column['key'] . ']';
@@ -79,7 +108,7 @@ $cellInput = function (array $table, array $column, $raw, $i) : string {
 $tableBlock = function (array $table, array $section) use ($editing, $values, $person, $display, $cellInput): void {
     $rows = is_array($values[$table['key']] ?? null) ? array_values($values[$table['key']]) : [];
     if (!$rows && !isset($values[$table['key']])) $rows = pds_starter_rows($table, $person);
-    if (isset($table['label'])) echo '<h4 class="pds-subhead">' . h($table['label']) . '</h4>';
+    if (isset($table['label'])) echo '<div class="pds-group-head"><h4 class="pds-subhead">' . h($table['label']) . '</h4>' . (isset($table['note']) ? '<span class="muted">' . h($table['note']) . '</span>' : '') . '</div>';
     echo '<div class="table-wrap"><table class="data pds-table' . ($editing ? ' is-editing' : '') . '"' . ($editing ? ' data-pds-table="' . h($table['key']) . '"' : '') . '><thead><tr>';
     foreach ($table['columns'] as $column) echo '<th scope="col">' . h($column['label']) . '</th>';
     if ($editing) echo '<th scope="col"><span class="sr-only">Remove</span></th>';
@@ -111,14 +140,6 @@ $tableBlock = function (array $table, array $section) use ($editing, $values, $p
     <?php if ($isAdmin && !$editing): // back to the list, keeping its search and filters ?>
         <a class="btn" href="<?= h(page_url('pds', $listFilters)) ?>"><?= icon('arrowLeft') ?> All employees</a>
     <?php endif; ?>
-</div>
-
-<div class="pds-draft-note" role="note">
-    <?= icon('help', 16) ?>
-    <div>
-        <strong>Draft layout</strong>
-        <span>The sections follow the CSC Personal Data Sheet (CS Form 212) for now and will change once HR confirms what the office’s PDS should hold. Blank fields show “—”.</span>
-    </div>
 </div>
 
 <?php if (!$person): ?>
@@ -170,13 +191,7 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
             $parts = $section['key'] === 'references' ? ['tables', 'fields'] : ['fields', 'tables'];
             foreach ($parts as $part):
                 if ($part === 'fields' && !empty($section['fields'])): ?>
-                    <dl class="pds-facts">
-                        <?php foreach ($section['fields'] as $field) $fieldCell($field, $values[$field['key']] ?? '', 'pds[' . $field['key'] . ']', 'pds-' . $field['key']); ?>
-                        <?php if ($section['key'] === 'references'): // from the employee's own record (My profile) ?>
-                            <div class="wide"><dt>Emergency contact</dt><dd><?= h(trim(($person['emergencyName'] ?? '') . (($person['emergencyRelationship'] ?? '') !== '' ? ' (' . $person['emergencyRelationship'] . ')' : '') . (($person['emergencyPhone'] ?? '') !== '' ? ' · ' . $person['emergencyPhone'] : '')) ?: '—') ?></dd>
-                                <?php if ($editing): ?><small class="pds-hint">The employee updates this on My profile.</small><?php endif; ?></div>
-                        <?php endif; ?>
-                    </dl>
+                    <?php $fieldList($section['fields']); ?>
                 <?php elseif ($part === 'tables'):
                     foreach ($section['tables'] ?? [] as $table) $tableBlock($table, $section);
                 endif;
@@ -197,6 +212,17 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
         if (!form) return;
         // Add row: a copy of the table's empty row, numbered after the last one.
         form.addEventListener('click', function (event) {
+            var copy = event.target.closest('[data-pds-copy-from]');
+            if (copy) {
+                // Same as residential: each permanent address part gets the residential one.
+                var from = copy.dataset.pdsCopyFrom, to = copy.dataset.pdsCopyTo;
+                form.querySelectorAll('[name^="pds[' + from + '"]').forEach(function (input) {
+                    var target = form.querySelector('[name="' + input.name.replace('pds[' + from, 'pds[' + to) + '"]');
+                    if (target) target.value = input.value;
+                });
+                changed = true;
+                return;
+            }
             var add = event.target.closest('[data-pds-add]');
             if (add) {
                 var key = add.dataset.pdsAdd;

@@ -761,10 +761,6 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .work-calendar-entry-detail .work-calendar-entry-facts { margin: 0; }
 /* Personal Data Sheet (views/pages/pds.php): a draft layout following CS Form 212. */
 .pds { display: grid; gap: 14px; }
-.pds-draft-note { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; padding: 11px 14px; border: 1px dashed var(--warn); border-radius: 10px; background: var(--warn-bg); color: var(--fg); font-size: 12.5px; line-height: 1.5; }
-.pds-draft-note > svg { flex: none; margin-top: 2px; color: var(--warn); }
-.pds-draft-note strong { display: block; }
-.pds-draft-note span { color: var(--fg-2); }
 /* The employee at the top: a large name, their job at a glance, and Edit. */
 .pds-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px 16px; padding: 22px 22px 18px; border-top: 4px solid var(--primary); }
 .pds-hero-person { display: flex; align-items: center; gap: 16px; min-width: 0; }
@@ -795,6 +791,20 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .pds-facts dt { color: var(--fg-2); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .pds-facts dd { margin: 3px 0 0; color: var(--fg); font-size: 13px; overflow-wrap: anywhere; }
 .pds-subhead { margin: 4px 0 8px; font-size: 12.5px; }
+/* Sub-headings inside a section (Residential address, Spouse, item 34…), with a note or a button beside. */
+.pds-section > .pds-group-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 2px 16px 0; }
+.pds-section > .pds-section-head + .pds-group-head { margin-top: 14px; }
+.pds-section > .pds-group-head + .pds-facts, .pds-section > .pds-group-head + .table-wrap, .pds-section > .pds-record-hint + .pds-facts { margin-top: 8px; }
+.pds-group-head .pds-subhead { margin: 0; font-size: 13px; color: var(--fg); }
+.pds-group-head .muted { font-size: 12px; }
+.pds-section > .pds-record-hint { margin: 6px 16px 0; }
+.pds-section > .pds-facts + .pds-facts { margin-top: 0; }
+/* Yes / No questions (items 34–40): the question takes the row, the answer beside it. */
+.pds-facts > .pds-question { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.pds-facts > .pds-question dt { flex: 1; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--fg); font-weight: 500; }
+.pds-facts > .pds-question dd { margin: 0; flex: 0 0 auto; font-weight: 600; }
+.pds.is-editing .pds-facts > .pds-question dd { margin: 0; flex: 0 0 120px; }
+@media (max-width: 720px) { .pds-facts > .pds-question { flex-direction: column; align-items: stretch; } .pds.is-editing .pds-facts > .pds-question dd { flex-basis: auto; } }
 /* Editing the PDS (views/pages/pds.php ?pdsEdit=1): every field becomes its input; tables get Add row / Remove. */
 .pds .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pds.is-editing .pds-facts > div { background: var(--surface); }
