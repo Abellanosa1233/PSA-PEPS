@@ -185,7 +185,8 @@ function staff_rank(string $role): int
 /* Nobody approves, decides or issues their own request, or edits their own employment record. */
 /* The Office Head (whoever holds the CSS position) has nobody above them in the office, so they decide their own
    requests (leave, Special and Travel Orders, attendance corrections, Certificates of Employment), and are
-   notified of them like anyone else's. Their own attendance, DTR, record and login still go to someone else. */
+   notified of them like anyone else's. They also edit their own employee record (block_own_request_decision); their own attendance, DTR, employment status and
+   login still go to someone else. */
 const OWN_REQUEST_DECISIONS = ['leave.decide', 'leave.create', 'employee.request.decide', 'correction.decide', 'coe.send'];
 function decides_own_requests(?array $user): bool
 {
@@ -227,6 +228,11 @@ function block_own_request_decision(string $action, array $in, int $self, bool $
             if ((int) ($in['empId'] ?? 0) === $self) fail('You can’t edit your own DTR. Send a correction from My attendance; another administrator will review it.', 403);
             return;
         case 'employee.save':
+            // The Office Head keeps their own details up to date (no one is above them in the office). Their CSS
+            // position still changes only by handing over the role (office_head_position_guard).
+            if ($ownRequestsAllowed) return;
+            if ((int) ($in['id'] ?? 0) === $self) fail('You can’t change your own employee record. Ask another administrator.', 403);
+            return;
         case 'employee.status':
         case 'employee.delete':
             if ((int) ($in['id'] ?? 0) === $self) fail('You can’t change your own employee record. Ask another administrator.', 403);
