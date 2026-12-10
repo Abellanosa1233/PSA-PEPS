@@ -323,6 +323,8 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             return ['Documents', 'Removed the document “' . ($d['title'] ?? '') . '”' . ($d && $d['emp_id'] ? ' from ' . system_log_name(system_log_employee((int) $d['emp_id'])) : ''), $d && $d['emp_id'] ? (int) $d['emp_id'] : null];
         case 'document.acknowledge':
             return ['Documents', 'Acknowledged the document “' . ($before['document']['title'] ?? '') . '”', $self ?: null];
+        case 'specialorder.numbering': return ['Special Orders', 'Set the ' . ($result['year'] ?? '') . ' SO numbering to start at ' . ($result['year'] ?? '') . '-' . str_pad((string) ($result['start'] ?? 1), 4, '0', STR_PAD_LEFT)
+            . ' (was ' . str_pad((string) ($result['was'] ?? 1), 4, '0', STR_PAD_LEFT) . ')', null];
         case 'settings.save': return ['Settings', 'Changed the organization settings (name, leave allowances or office hours)', null];
         case 'vehicle.add': return ['Settings', 'Added the vehicle ' . ($in['plate'] ?? ''), null];
         case 'vehicle.delete': return ['Settings', 'Removed the vehicle ' . ($before['vehicle']['plate'] ?? ''), null];

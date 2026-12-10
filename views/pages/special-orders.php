@@ -75,6 +75,23 @@ $editFields = function (array $o) {
         <div><h1>Special Orders</h1><p><?= $isAdmin
             ? 'View employee requests, correct details, prepare the SO/RTA and send the signed copy.'
             : 'Request a Special Order, check what you submitted and correct it until it’s signed.' ?></p></div>
+        <?php if ($isAdmin):
+            // SO numbering (act_special_order_numbering): continue after SOs already issued outside the system.
+            $thisYear = (int) date('Y');
+            $startAt = settings()['soNumberStart'] ?? [];
+            $numberingYear = (string) ((int) date('n') === 12 ? $thisYear + 1 : $thisYear); // in December, set up next year ?>
+            <div class="actions">
+                <details class="form-disclosure" data-form-dialog="form"><summary class="btn"><?= icon('settings', 14) ?> SO numbering</summary>
+                    <?php post_form('specialorder.numbering', []); ?>
+                        <p class="hint full">Next SO number: <?php foreach ([$thisYear, $thisYear + 1] as $y): ?><strong><?= h(special_order_next_number(0, (string) $y)) ?></strong><?= $y === $thisYear ? ' this year, ' : ' next year.' ?><?php endforeach; ?>
+                            If the office already issued SOs outside the system, set where the numbering continues so it doesn’t start again at 0001. It can’t go below a number the system already gave.</p>
+                        <?php choice('year', 'Year', [(string) $thisYear => (string) $thisYear, (string) ($thisYear + 1) => (string) ($thisYear + 1)], $numberingYear); ?>
+                        <?php field('start', 'Next SO number', (string) ($startAt[$numberingYear] ?? ''), 'number', false, '', ['placeholder' => 'e.g. 15 for ' . $numberingYear . '-0015', 'inputmode' => 'numeric']); ?>
+                        <p class="hint full">For example, if 2027-0001 to 2027-0014 were made on paper, enter 15. Leave blank to start at 0001.</p>
+                    <?php end_form('Save numbering'); ?>
+                </details>
+            </div>
+        <?php endif; ?>
         <?php if (!$isAdmin): ?>
             <div class="actions">
                 <?php if (isset($people[$me]['type']) && !special_order_type_allowed($people[$me])): // Job Order: special_order_type_allowed ?>

@@ -44,7 +44,7 @@ const STAFF_ROLE_HINTS = [
 const DOCUMENT_ROLE_PAGES = ['coe-requests', 'coe-certificate', 'special-orders', 'special-order-edit', 'special-order-print',
     'special-order-file', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'help', 'work-calendar', 'preferences'];
 // What they can do there: document work only.
-const DOCUMENT_ROLE_ACTIONS = ['specialorder.generate', 'specialorder.update', 'specialorder.email', 'specialorder.sign',
+const DOCUMENT_ROLE_ACTIONS = ['specialorder.generate', 'specialorder.numbering', 'specialorder.update', 'specialorder.email', 'specialorder.sign',
     'coe.update', 'coe.send', 'message.send', 'password.change', 'profile.photo', 'profile.photo.remove', 'workspace.switch'];
 
 function ensure_staff_roles(): void

@@ -660,6 +660,7 @@ function default_settings(): array
         'systemOffice' => DEFAULT_SYSTEM_OFFICE, // the PSA office this system serves (PSA_BRANCHES)
         'workStart' => '08:00', // office hours, shown as each employee's schedule
         'workEnd' => '17:00',
+        'soNumberStart' => [], // per year, the first number the system may give: ['2027' => 15] (special_order_next_number)
     ];
 }
 

@@ -9,7 +9,7 @@ function action_handler(string $action): string
         'employee.request.cancel' => 'act_employee_request_cancel',
         // Special Orders: HR/secretary; employees only as allowed in authorize_action (edit their own SO)
         'specialorder.generate' => 'act_special_order_generate', 'specialorder.email' => 'act_special_order_email',
-        'specialorder.update' => 'act_special_order_update',
+        'specialorder.update' => 'act_special_order_update', 'specialorder.numbering' => 'act_special_order_numbering',
         'coe.request' => 'act_coe_request',
         'coe.update' => 'act_coe_update',
         'leave.create' => 'act_leave_create', 'leave.decide' => 'act_leave_decide', 'leave.cancel' => 'act_leave_cancel',

@@ -395,14 +395,46 @@ function special_order_used_numbers(int $exceptLeadId = 0): array
     return array_map(function ($n) { return special_order_plain_text((string) $n); }, $numbers); // the editor stores formatted text
 }
 
-function special_order_next_number(int $exceptLeadId = 0): string
+function special_order_next_number(int $exceptLeadId = 0, ?string $year = null): string
 {
-    $year = date('Y');
+    $year = $year ?? date('Y');
+    $highest = special_order_highest_used($year, $exceptLeadId);
+    // SOs the office already numbered outside the system (on paper) that year: HR sets where to continue from.
+    $start = (int) ((settings()['soNumberStart'] ?? [])[$year] ?? 1);
+    return $year . '-' . str_pad((string) max($highest + 1, $start), 4, '0', STR_PAD_LEFT);
+}
+
+/* The highest SO number the system has given in a year (0 when none). */
+function special_order_highest_used(string $year, int $exceptLeadId = 0): int
+{
     $highest = 0;
     foreach (special_order_used_numbers($exceptLeadId) as $n) {
-        if (preg_match('/^' . $year . '-(\d+)$/', $n, $m)) $highest = max($highest, (int) $m[1]);
+        if (preg_match('/^' . preg_quote($year, '/') . '-(\d+)$/', $n, $m)) $highest = max($highest, (int) $m[1]);
     }
-    return $year . '-' . str_pad((string) ($highest + 1), 4, '0', STR_PAD_LEFT);
+    return $highest;
+}
+
+/* HR or the Secretary sets the first SO number the system gives in a year, to continue after SOs already
+   issued outside the system (e.g. 15 when 2027-0001 to 2027-0014 were made on paper). It can't go below a
+   number the system already gave, so numbers never repeat. Blank (or 1) goes back to starting at 0001. */
+function act_special_order_numbering(array $in, array $user): array
+{
+    $year = (string) int_in($in, 'year');
+    $thisYear = (int) date('Y');
+    if ((int) $year < $thisYear || (int) $year > $thisYear + 1) fail('Choose this year or next year.', 422, 'year');
+    $raw = trim((string) ($in['start'] ?? ''));
+    $start = $raw === '' ? 1 : (ctype_digit($raw) ? (int) $raw : 0);
+    if ($start < 1 || $start > 9999) fail('Enter a number from 1 to 9999.', 422, 'start');
+    $highest = special_order_highest_used($year);
+    if ($start > 1 && $start <= $highest) { // blank / 1 only clears the setting: the system then continues after its own numbers
+        fail('The system already gave ' . $year . '-' . str_pad((string) $highest, 4, '0', STR_PAD_LEFT) . ', so the next SO can’t be numbered lower. The next number is ' . special_order_next_number(0, $year) . '.', 422, 'start');
+    }
+    $all = settings()['soNumberStart'] ?? [];
+    $was = (int) ($all[$year] ?? 1);
+    if ($start === 1) unset($all[$year]); else $all[$year] = $start;
+    foreach (array_keys($all) as $y) if ((int) $y < $thisYear) unset($all[$y]); // past years no longer matter
+    set_setting('soNumberStart', (object) $all);
+    return ['year' => $year, 'start' => $start, 'was' => $was, 'next' => special_order_next_number(0, $year)];
 }
 
 /* Reference No. that goes with an SO number: 2027-0001 → 27PSO43-TO-0001. */
