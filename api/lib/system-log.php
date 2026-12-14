@@ -174,6 +174,7 @@ function system_log_describe(string $action, array $in, array $user, array $resu
         return $empId && $empId === $self ? 'their own' : system_log_name(system_log_employee($empId)) . '’s';
     };
     $emp = $before['employee'] ?? null;
+    if (!empty($result['held'])) return ['Employees', 'Edited their own details, waiting for HR to confirm: ' . mb_strimwidth(implode(', ', $result['changes']), 0, 400, '…'), (int) $result['empId']];
     switch ($action) {
         // Leave
         case 'leave.create':
@@ -339,6 +340,12 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             if ($action === 'hrrequest.accept') return ['HR requests', 'Accepted ' . $what, $empId];
             if ($action === 'hrrequest.transfer') return ['HR requests', (!empty($result['self']) ? 'Took over ' . $what : 'Passed ' . $what . ' to ' . ($result['to'] ?? '?')) . '. Reason: ' . mb_strimwidth((string) ($in['reason'] ?? ''), 0, 160, '…'), $empId];
             return ['HR requests', ($action === 'hrrequest.reply' ? 'Replied to ' : 'Reopened ') . $what, $empId];
+        case 'record.change.review':
+            $decided = ['confirm' => 'Confirmed with the employee, and saved, the changes ' . ($result['employeeName'] ?? '') . ' made to their own details',
+                'decline' => 'Declined the changes sent from ' . ($result['employeeName'] ?? '') . '’s account to their own details. Reason: ' . mb_strimwidth((string) ($in['note'] ?? ''), 0, 160, '…'),
+                'withdraw' => 'Withdrew the changes to their own details'][$result['decision'] ?? ''] ?? null;
+            if ($decided) return ['Employees', $decided, (int) ($result['empId'] ?? 0) ?: null];
+            return ['Employees', !empty($result['selfEdit']) ? 'Reviewed the changes ' . ($result['employeeName'] ?? '') . ' made to their own details' : 'Confirmed the changes HR made to their details are correct', (int) ($result['empId'] ?? 0) ?: null];
         case 'announcement.save': return ['Settings', 'Posted the update “' . ($in['title'] ?? '') . '”', null];
         case 'announcement.delete': return ['Settings', 'Removed the update “' . ($before['announcement']['title'] ?? '') . '”', null];
     }

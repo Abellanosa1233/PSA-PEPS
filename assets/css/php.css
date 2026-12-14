@@ -4575,7 +4575,7 @@ span.so-paper-value { padding-top: 9px; font-weight: 600; }
 @page pds-sheet { size: A4 portrait; margin: 8mm 7mm; }
 @page pds-form212 { size: A4 portrait; margin: 0; }
 @media print {
-  .pds-page-head, .pds.is-paper .pds-hero, .pds.is-form .pds-hero, .pds-savebar, .toasts { display: none !important; }
+  .record-change-card, .pds-page-head, .pds.is-paper .pds-hero, .pds.is-form .pds-hero, .pds-savebar, .toasts { display: none !important; }
   .pds-sheet { page: pds-sheet; width: auto; margin: 0; padding: 0; overflow: visible; border: 0; box-shadow: none; }
   .pds-sheet, .pds-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .pds-sheet .pds-section-head, .pds-sheet .pds-group-head { break-after: avoid; }
@@ -4599,9 +4599,10 @@ span.so-paper-value { padding-top: 9px; font-weight: 600; }
 .self-pds-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* The breadcrumb trail in the top bar (web_breadcrumbs): earlier steps are links; long names are cut short. */
-.crumbs { overflow: hidden; }
+.crumbs { overflow: hidden; margin: -10px; padding: 10px; } /* room for the glow of a step under the mouse */
 .crumbs a, .crumbs span { overflow: hidden; color: var(--fg-3); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
-.crumbs a:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.crumbs a { margin: 0 -7px; padding: 3px 7px; border-radius: 6px; transition: color .15s, background-color .15s, box-shadow .15s; }
+.crumbs a:hover { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary); box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 45%, transparent); }
 .crumbs a:focus-visible { border-radius: 4px; outline: 2px solid var(--primary); outline-offset: 2px; }
 .crumbs .ic { flex: none; }
 .crumbs a, .crumbs span { flex: 0 1 auto; min-width: 2.5em; }
@@ -4766,3 +4767,28 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .notification-popover-head .pill { margin-left: auto; }
 .notification-mark-all { padding: 2px 4px; border: 0; background: none; color: var(--primary); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; }
 .notification-mark-all:hover { text-decoration: underline; }
+
+/* Changes to details (views/pages/record-change.php): before and after, to proofread */
+.record-change-callout { border-left: 4px solid var(--warn); }
+.record-change-callout p { margin: 4px 0 0; }
+.record-change-table th[scope="row"] { font-weight: 600; white-space: nowrap; }
+.record-change-table td { vertical-align: top; }
+.record-change-old { color: var(--fg-3); text-decoration: line-through; }
+.record-change-new { font-weight: 600; background: var(--ok-bg); color: var(--ok); padding: 1px 6px; border-radius: 4px; }
+.record-change-empty { color: var(--fg-3); font-style: italic; }
+.record-change-table tbody tr:last-child th { border-bottom: 0; }
+.record-change-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; border-top: 1px solid var(--line); }
+.record-change-actions form { margin: 0; }
+.record-change-card.is-below-list { margin-top: 16px; }
+.record-change-card table.data th:last-child { text-align: right; }
+.record-change-asked { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
+/* Lists of changes: the whole row opens the change (its first link covers the row) and glows under the mouse. */
+.record-change-rows tbody tr:has(td a) { position: relative; cursor: pointer; transition: background-color .15s, box-shadow .15s; }
+.record-change-rows tbody td:first-child > a::after { content: ""; position: absolute; inset: 0; }
+.record-change-rows tbody td:first-child > a:focus-visible { outline: none; }
+.record-change-rows tbody td.actions .btn { position: relative; z-index: 1; }
+.record-change-rows tbody tr:has(td a):hover,
+.record-change-rows tbody tr:has(td:first-child > a:focus-visible) {
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--primary), 0 0 14px color-mix(in srgb, var(--primary) 45%, transparent);
+}

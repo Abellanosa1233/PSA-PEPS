@@ -3,7 +3,7 @@
    The sections and fields follow HR's CS Form 212 (Revised 2026) template; see api/lib/pds.php.
    Every field comes from pds_schema() (api/lib/pds.php): this page shows it, and HR edits all of it here
    (?pdsEdit=1). HR first sees the list of employees and opens one's PDS from it; an employee sees and edits their own
-   (from here or My profile), all of it but their legal name, which HR keeps. */
+   (from here or My profile); HR confirms their edits before they are saved (api/lib/record-changes.php). */
 $people = array_column($state['employees'], null, 'id');
 $isAdmin = is_admin($state['user']);
 $pdsId = $isAdmin ? (int) ($_GET['id'] ?? 0) : (int) $state['user']['employeeId'];
@@ -12,6 +12,7 @@ $person = $people[$pdsId] ?? null;
 if ($isAdmin && !$person) {
     // The same list as Employees (search, filters, Export, Import, Add employee); a name opens that employee's PDS.
     employee_directory($state, 'pds');
+    record_change_hr_card((int) $state['user']['id']);
     return;
 }
 
@@ -54,7 +55,6 @@ $display = function (array $field, $raw): string {
 };
 /* One field: its label and value, or (editing) its input. $name is the posted name. */
 $fieldCell = function (array $field, $raw, string $name, string $id) use ($editing, $display, $itemLabel, $isAdmin): void {
-    if (!$isAdmin && in_array($field['source'] ?? '', PDS_HR_ONLY_SOURCES, true)) $field['readonly'] = 'Your legal name comes from HR. Ask HR to change it.';
     if (!$isAdmin && ($field['source'] ?? '') === 'email') $field['readonly'] = 'Your sign-in email: change it in My profile, under Account.';
     if (!$editing && isset($field['detailOf']) && trim((string) $raw) === '') return; // a blank "If yes…" only while editing
     $wide = !empty($field['wide']) || ($field['type'] ?? '') === 'textarea';
@@ -189,6 +189,7 @@ $personName = employee_name($person);
 $position = $person['title'] === 'Employee' ? '' : $person['title'];
 $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
 ?>
+<?php if (!$printing) record_change_pending_note($pdsId, $isAdmin); ?>
 <?php if ($editing): ?><form method="post" action="<?= h(page_url('pds', ['id' => $pdsId, 'pdsEdit' => 1] + $listFilters)) ?>" class="pds is-editing<?= $paper ? ' is-paper' : '' ?>" id="pds-form" data-pds-form><?php hidden_inputs(['_action' => 'pds.save', '_token' => $_SESSION['web_csrf'] ?? '', 'empId' => $pdsId]); ?>
 <?php else: ?><div class="pds<?= $paper ? ' is-paper' : '' ?><?= $form ? ' is-form' : '' ?>"><?php endif; ?>
     <section class="card pds-hero">
@@ -204,7 +205,7 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
             <span class="badge <?= $person['status'] === 'Active' ? 'ok' : 'bad' ?>"><?= h($person['status']) ?></span>
             <?php if ($editing): ?>
                 <a class="btn" href="<?= h($viewUrl) ?>" data-pds-cancel>Cancel</a>
-                <button class="btn primary" type="submit"><?= icon('check', 15) ?> Save PDS</button>
+                <button class="btn primary" type="submit"><?= icon('check', 15) ?> <?= $isAdmin ? 'Save PDS' : 'Send to HR' ?></button>
             <?php elseif ($isAdmin): ?>
                 <?php // Employment details (type, position, office, start date, sign-in): the Edit employee window, as on Employees. ?>
                 <a class="btn" href="<?= h(page_url('pds', ['id' => $pdsId, 'edit' => $pdsId] + $listFilters)) ?>" data-edit-employee="<?= html_json($person + ['loginUsername' => ((array) ($state['accounts'] ?? []))[$pdsId]['username'] ?? '']) ?>">Employment details</a>
@@ -263,9 +264,9 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
 
 <?php if ($editing): ?>
     <div class="pds-savebar">
-        <span class="muted">Changes are saved for the whole Personal Data Sheet at once.</span>
+        <span class="muted"><?= $isAdmin ? 'Changes are saved for the whole Personal Data Sheet at once.' : 'HR checks your changes with you before they are saved.' ?></span>
         <a class="btn" href="<?= h($viewUrl) ?>" data-pds-cancel>Cancel</a>
-        <button class="btn primary" type="submit"><?= icon('check', 15) ?> Save PDS</button>
+        <button class="btn primary" type="submit"><?= icon('check', 15) ?> <?= $isAdmin ? 'Save PDS' : 'Send to HR' ?></button>
     </div>
 </form>
 <script>
@@ -309,6 +310,7 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
     }());
 </script>
 <?php else: ?>
+    <?php if (!$printing) record_change_card($pdsId, $isAdmin); ?>
 </div>
 <?php if ($printing): ?>
 <script>

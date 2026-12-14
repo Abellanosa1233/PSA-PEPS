@@ -54,7 +54,7 @@ if (!isset(HR_REQUEST_TOPICS[$topic])) $topic = '';
             <h2>New request</h2>
             <?php post_form('hrrequest.send', ['_shared_form' => 'hrrequest.send'], false, 'multipart/form-data'); ?>
                 <?php choice('topic', 'What is it about?', ['' => 'Choose a topic'] + HR_REQUEST_TOPICS, $topic); ?>
-                <?php field('subject', 'Subject', $draft['subject'] ?? '', 'text', true, '', ['maxlength' => '160', 'placeholder' => 'e.g. Change of my job title']); ?>
+                <?php field('subject', 'Subject', $draft['subject'] ?? mb_substr(is_string($_GET['subject'] ?? null) ? $_GET['subject'] : '', 0, 160), 'text', true, '', ['maxlength' => '160', 'placeholder' => 'e.g. Change of my job title']); ?>
                 <label class="field full"><span>Message</span><textarea class="input" name="body" rows="6" maxlength="5000" required placeholder="Tell HR what you need. Include dates or details that help them answer."><?= h($draft['body'] ?? '') ?></textarea></label>
                 <label class="field full"><span>Attachment (optional)</span>
                     <input class="input" type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.xlsx,.xls">

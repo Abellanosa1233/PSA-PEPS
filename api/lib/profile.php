@@ -11,12 +11,16 @@ function act_profile_personal_save(array $in): array
 {
     ensure_profile_details();
     $emp = employee_exists(int_in($in, 'empId'));
-    foreach (['preferredName', 'personalEmail', 'phone', 'homeAddress'] as $field) {
+    foreach (['firstName', 'lastName', 'preferredName', 'personalEmail', 'phone', 'homeAddress'] as $field) {
         if (!is_string($in[$field] ?? '')) fail('Enter a text value for this field.', 422, $field);
     }
     $email = strtolower(str_in($in, 'personalEmail', 160, false, 'Personal email'));
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid personal email, like name@gmail.com, or leave it blank.', 422, 'personalEmail');
-    q('UPDATE employees SET preferred_name = ?, personal_email = ?, phone = ?, home_address = ? WHERE id = ?', [
+    // Their name, when the form sends it (My profile).
+    $first = array_key_exists('firstName', $in) ? str_in($in, 'firstName', 80, true, 'First name') : $emp['first_name'];
+    $last = array_key_exists('lastName', $in) ? str_in($in, 'lastName', 80, true, 'Last name') : $emp['last_name'];
+    q('UPDATE employees SET first_name = ?, last_name = ?, preferred_name = ?, personal_email = ?, phone = ?, home_address = ? WHERE id = ?', [
+        $first, $last,
         str_in($in, 'preferredName', 80, false, 'Preferred name') ?: null,
         $email ?: null,
         ph_phone(str_in($in, 'phone', 40, false, 'Phone number'), 'phone'),

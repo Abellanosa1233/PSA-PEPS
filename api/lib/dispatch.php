@@ -31,6 +31,7 @@ function action_handler(string $action): string
         'document.delete' => 'act_document_delete', 'document.acknowledge' => 'act_document_acknowledge',
         'dtr.edit' => 'act_dtr_edit', // authorized HR edit a day on an employee's DTR (api/lib/dtr.php)
         'pds.save' => 'act_pds_save', // HR edits an employee's Personal Data Sheet, an employee their own (api/lib/pds.php)
+        'record.change.review' => 'act_record_change_review', // an employee confirms HR's changes to their details; HR reviews an employee's own (api/lib/record-changes.php)
         // Contact HR (api/lib/hr-requests.php); the web form passes its attachment in index.php
         'hrrequest.send' => 'act_hr_request_send', 'hrrequest.reply' => 'act_hr_request_reply',
         'hrrequest.close' => 'act_hr_request_close', 'hrrequest.reopen' => 'act_hr_request_reopen',
@@ -63,6 +64,7 @@ function authorize_action(string $action, array &$in, array $user): void
         case 'profile.email.save':
         case 'profile.photo':
         case 'profile.photo.remove':
+        case 'record.change.review':    // act_record_change_review allows only the employee's own record
             return;
 
         case 'attendance.clock':
@@ -73,7 +75,7 @@ function authorize_action(string $action, array &$in, array $user): void
         case 'correction.cancel':
         case 'profile.personal.save':   // employees edit only their own personal and emergency details
         case 'profile.emergency.save':
-        case 'pds.save':                // their own Personal Data Sheet (the legal name stays HR's: act_pds_save)
+        case 'pds.save':                // their own Personal Data Sheet. Edits to their details wait for HR to confirm (record_change_hold)
         case 'document.acknowledge':    // document.upload and document.delete are HR-only
             $in['empId'] = $me;
             return;

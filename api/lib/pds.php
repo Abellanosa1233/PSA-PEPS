@@ -14,7 +14,8 @@ declare(strict_types=1);
    record and are read from and saved to `employees` instead ('source'): surname, first name, mobile no.
    and email, so the PDS and the rest of the system never disagree. The email is the sign-in address and
    is changed in Edit employee only. The residential address parts are kept in the PDS and also make up
-   the employee's one-line home address ('composes'). HR edits the PDS; employees view their own.
+   the employee's one-line home address ('composes'). HR edits the PDS; employees edit
+   their own, which HR confirms before it is saved (api/lib/record-changes.php).
 
    Field entries: ['key', 'item' => the form's item number (1–42), 'label', 'type' => text|date|select|textarea, 'options', 'max', 'required',
    'wide', 'placeholder', 'source', 'composes', 'readonly' => hint]. ['heading' => …] starts a group of
@@ -212,9 +213,6 @@ function pds_schema(): array
 }
 
 /* The employee's own record, by the column a 'source' field names. */
-/* The employee record's legal name: an employee sees it on their own PDS but only HR changes it. */
-const PDS_HR_ONLY_SOURCES = ['last_name', 'first_name'];
-
 const PDS_SOURCE_KEYS = ['last_name' => 'lastName', 'first_name' => 'firstName', 'phone' => 'phone', 'email' => 'email'];
 
 function ensure_employee_pds(): void
@@ -313,7 +311,6 @@ function act_pds_save(array $in, array $user = []): array
     if (!$employee) fail('That employee no longer exists.', 404);
     $posted = is_array($in['pds'] ?? null) ? $in['pds'] : [];
     $old = pds_stored($empId)['data'];
-    $own = !is_admin($user); // an employee editing their own PDS
 
     $data = [];
     $record = [];
@@ -324,7 +321,6 @@ function act_pds_save(array $in, array $user = []): array
             $value = pds_clean($field, $posted[$field['key']] ?? '');
             $label = $field['group'] ?? $field['label']; // the system log names a group once (Residential address, Spouse)
             if (isset($field['source'])) {
-                if ($own && in_array($field['source'], PDS_HR_ONLY_SOURCES, true)) continue; // the legal name comes from HR
                 if ($value === '' && !empty($field['required'])) fail($field['label'] . ' is required.', 422);
                 if ($value !== (string) $employee[$field['source']]) { $record[$field['source']] = $value; $changes[] = $label; }
                 continue;

@@ -14,6 +14,75 @@ function self_value(?string $v, string $empty = 'Not added yet'): string
     return $v !== null && trim($v) !== '' ? h($v) : '<span class="muted">' . h($empty) . '</span>';
 }
 
+/* On My profile and the PDS: the employee's edit HR hasn't confirmed yet, so what's shown is still the old details. */
+function record_change_pending_note(int $empId, bool $forHr): void
+{
+    $c = record_change_pending($empId);
+    if (!$c) return;
+    echo '<section class="card record-change-callout"><div class="card-body"><strong>'
+        . ($forHr ? 'This employee sent changes that need your confirmation.' : 'Your changes are waiting for HR to confirm.') . '</strong><p>'
+        . h(record_change_fields_text($c, 4)) . '. The details below stay as they were until then. <a href="' . h(page_url('record-change', ['id' => $c['id'], 'via' => $forHr ? 'person' : 'pds'])) . '">'
+        . ($forHr ? 'Check the changes' : 'See what you sent') . '</a></p></div></section>';
+}
+
+function record_change_badge(array $c, bool $forHr = false): void
+{
+    [$class, $label] = RECORD_CHANGE_STATUS[$c['status']] ?? ($c['reviewedAt'] ? ['ok', 'Reviewed'] : ['warn', $forHr && !$c['selfEdit'] ? 'Waiting for employee' : 'Needs review']);
+    echo '<span class="badge ' . h($class) . '">' . h($label) . '</span>';
+}
+
+/* Opens the change. It stands out when this person still has to check it: HR an employee's edit, the employee HR's. */
+function record_change_open_button(array $c, bool $forHr, string $via): void
+{
+    $todo = $c['status'] === 'pending' ? $forHr : $c['status'] === 'applied' && !$c['reviewedAt'] && $c['selfEdit'] === $forHr;
+    echo '<a class="btn sm' . ($todo ? ' primary' : '') . '" href="' . h(page_url('record-change', ['id' => $c['id'], 'via' => $via])) . '">' . ($todo ? 'Check and confirm' : 'View') . '</a>';
+}
+
+/* Below the PDS: the latest changes to this employee's details, by them or by HR, and where each one stands. */
+function record_change_card(int $empId, bool $forHr): void
+{
+    $list = record_changes_of($empId, 10);
+    echo '<section class="card record-change-rows record-change-card" id="changes"><div class="card-head"><h3>Changes to details</h3><a class="link-btn" href="' . h(page_url('record-change')) . '">'
+        . ($forHr ? 'All employees’ changes' : 'See all') . ' ' . icon('arrowRight', 14) . '</a></div>';
+    if (!$list) {
+        echo '<div class="empty"><strong>No changes yet</strong><span>Edits by ' . ($forHr ? 'the employee' : 'you') . ' or by HR appear here, with every detail before and after.</span></div></section>';
+        return;
+    }
+    web_table(['When', 'Changed by', 'What changed', 'Status', 'Actions'], array_map(function ($c) use ($forHr) {
+        return [
+            function () use ($c, $forHr) { echo '<a href="' . h(page_url('record-change', ['id' => $c['id'], 'via' => $forHr ? 'person' : 'pds'])) . '"><strong>' . h(date('M j, Y', strtotime($c['createdAt']))) . '</strong></a><span class="sub">' . h(date('g:i A', strtotime($c['createdAt']))) . '</span>'; },
+            function () use ($c, $forHr) { echo h($c['selfEdit'] ? ($forHr ? 'The employee' : 'You') : $c['actorName'] . ' (HR)') . '<span class="sub">' . h($c['source']) . '</span>'; },
+            record_change_fields_text($c, 4),
+            function () use ($c, $forHr) { record_change_badge($c, $forHr); },
+            function () use ($c, $forHr) { record_change_open_button($c, $forHr, $forHr ? 'person' : 'pds'); },
+        ];
+    }, $list));
+    echo '</section>';
+}
+
+/* Below HR's employee list on the PDS page: the edits employees made to their own details, the ones HR still has to confirm first. */
+function record_change_hr_card(int $userId): void
+{
+    $list = record_changes_self_edits($userId, '-60 days', 10);
+    $waiting = count(array_filter($list, function ($c) { return $c['status'] === 'pending'; }));
+    echo '<section class="card record-change-rows record-change-card is-below-list" id="changes"><div class="card-head"><h3>Changes to details'
+        . ($waiting ? ' <span class="badge warn">' . $waiting . ' waiting for you</span>' : '') . '</h3><a class="link-btn" href="' . h(page_url('record-change')) . '">See all ' . icon('arrowRight', 14) . '</a></div>';
+    if (!$list) {
+        echo '<div class="empty"><strong>No changes yet</strong><span>When an employee edits their own details, the edit appears here for you to check with them and confirm.</span></div></section>';
+        return;
+    }
+    web_table(['Employee', 'What changed', 'When', 'Status', 'Actions'], array_map(function ($c) {
+        return [
+            function () use ($c) { echo '<a href="' . h(page_url('record-change', ['id' => $c['id'], 'via' => 'pds'])) . '"><strong>' . h($c['employeeName']) . '</strong></a><span class="sub">' . h($c['source']) . '</span>'; },
+            record_change_fields_text($c, 4),
+            date('M j, Y · g:i A', strtotime($c['createdAt'])),
+            function () use ($c) { record_change_badge($c, true); },
+            function () use ($c) { record_change_open_button($c, true, 'pds'); },
+        ];
+    }, $list));
+    echo '</section>';
+}
+
 function self_profile_header_card(array $me, ?string $photo): void
 {
     $active = $me['status'] === 'Active';
@@ -85,12 +154,14 @@ function self_personal_card(array $me, bool $editable, bool $openForm = false): 
     if ($editable) {
         echo '<details class="form-disclosure" id="edit-personal" data-form-dialog="form"' . ($openForm ? ' open data-auto-open' : '') . '><summary class="btn">Edit personal details</summary>';
         post_form('profile.personal.save', ['empId' => $me['id']]);
+        field('firstName', 'First name', $me['firstName'], 'text', true, '', ['maxlength' => '80', 'autocomplete' => 'given-name']);
+        field('lastName', 'Last name', $me['lastName'], 'text', true, '', ['maxlength' => '80', 'autocomplete' => 'family-name']);
         field('preferredName', 'Preferred name', $me['preferredName'] ?? '', 'text', false, '', ['maxlength' => '80']);
         field('personalEmail', 'Personal email', $me['personalEmail'] ?? '', 'email', false, '', ['maxlength' => '160', 'autocomplete' => 'email']);
         field('phone', 'Phone number', $me['phone'] ?? '', 'tel', false, '', ['maxlength' => '40', 'autocomplete' => 'tel']);
         field('homeAddress', 'Home address', $me['homeAddress'] ?? '', 'text', false, '', ['maxlength' => '255', 'autocomplete' => 'street-address']);
-        echo '<p class="hint">Your legal name and job title come from HR. Philippine phone numbers are saved as +63 917 123 4567.</p>';
-        end_form('Save personal details');
+        echo '<p class="hint">HR checks your changes with you before they are saved. Your middle name, birthday and other details are in your Personal Data Sheet. Philippine phone numbers are saved as +63 917 123 4567.</p>';
+        end_form('Send to HR');
         echo '</details>';
     }
     echo '</div></section>';
@@ -108,8 +179,8 @@ function self_emergency_card(array $me, bool $editable): void
         field('emergencyName', 'Contact name', $me['emergencyName'] ?? '', 'text', false, '', ['maxlength' => '120']);
         field('emergencyRelationship', 'Relationship', $me['emergencyRelationship'] ?? '', 'text', false, '', ['maxlength' => '60']);
         field('emergencyPhone', 'Phone number', $me['emergencyPhone'] ?? '', 'tel', false, '', ['maxlength' => '40']);
-        echo '<p class="hint full">Fill in all three fields to save a contact, or clear all three to remove it.</p>';
-        end_form('Save emergency contact');
+        echo '<p class="hint full">Fill in all three fields to save a contact, or clear all three to remove it. HR checks your changes with you before they are saved.</p>';
+        end_form('Send to HR');
         echo '</details>';
     }
     echo '</div></section>';
@@ -162,7 +233,7 @@ function self_account_card(array $me, array $user, bool $openPassword): void
                     <?php post_form('profile.email.save'); ?>
                     <?php field('workEmail', 'Work email', $me['email'], 'email', true, '', ['maxlength' => '160', 'autocomplete' => 'email']); ?>
                     <?php field('currentPassword', 'Current password', '', 'password', true, '', ['autocomplete' => 'current-password']); ?>
-                    <?php end_form('Save work email'); ?>
+                    <?php end_form('Send to HR'); ?>
                 </details>
                 <?php account_password_dialog($openPassword); ?>
             </div>

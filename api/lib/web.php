@@ -90,6 +90,8 @@ function action_success_message(string $action, array $input): string
         'settings.save' => 'Organization settings saved.',
         'workspace.view' => 'Workspace selection updated.',
         'profile.save' => 'Profile saved.',
+        'record.change.review' => ['confirm' => 'Confirmed. The employee’s details are updated.', 'decline' => 'Declined. Nothing was changed, and the employee can see why.',
+            'withdraw' => 'Withdrawn. Your details stay as they were.'][$input['decision'] ?? ''] ?? 'Marked as reviewed. Thank you.',
         'password.change' => 'Password changed.',
         'admin.create' => 'Administrator account added.',
         'employee.position.add' => 'Employee position added.',
@@ -775,6 +777,19 @@ function web_breadcrumbs(string $page, array $pages, ?array $state, bool $isAdmi
             } else {
                 $up('my-profile');
                 if ($editing) { $up('pds'); $here = 'Edit my PDS'; }
+            }
+            break;
+        case 'record-change': // listed below the PDS
+            if (!$isAdmin) $up('my-profile');
+            $up('pds');
+            if ($id) {
+                // Back to where it was opened (?via=): the PDS page's card, one employee's PDS, or else the full list.
+                $via = $_GET['via'] ?? '';
+                $change = $isAdmin ? record_change_find($id) : null;
+                if ($change && !record_change_viewable($change, $state['user'] ?? [])) $change = null;
+                $here = $change ? $change['employeeName'] : 'Change';
+                if ($via === 'person' && $change) { $trail[] = [$here, page_url('pds', ['id' => $change['empId']])]; $here = 'Change'; }
+                elseif ($via !== 'pds') $up('record-change');
             }
             break;
         case 'dtr': case 'attendance-calendar':

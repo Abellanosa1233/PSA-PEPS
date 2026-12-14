@@ -36,6 +36,7 @@ $pages = [
     'dtr' => 'Daily Time Record',
     'attendance-calendar' => 'Attendance calendar', // a month of attendance (HR: everyone or one person; employee: their own)
     'pds' => 'Personal Data Sheet', // the employee's PDS (HR: any employee; employee: their own). Draft layout for now
+    'record-change' => 'Changes to details', // before/after of a change to someone's details, to proofread (api/lib/record-changes.php)
     'work-calendar' => 'Work calendar',
     // Employee-account pages
     'my-time-off' => 'My time off', 'my-attendance' => 'My attendance', 'my-profile' => 'My profile',
@@ -77,7 +78,7 @@ $errorLevel = 'failure';
 $errorField = null;
 $formError = [];
 $isPost = $method === 'POST';
-$query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'emp', 'half', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage', 'topic']));
+$query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'emp', 'half', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage', 'topic', 'via']));
 $screen = 'Sign in';
 $theme = 'light';
 // Bring in email replies to system messages, at most every 2 minutes and on any page (even the sign-in
@@ -245,7 +246,7 @@ try {
             }
             $page = 'my-profile';
         }
-        $allowedPages = array_merge(['overview', 'help', 'dtr', 'attendance-calendar', 'pds', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'hr-request-file'], $employeeOnlyPages);
+        $allowedPages = array_merge(['overview', 'help', 'dtr', 'attendance-calendar', 'pds', 'record-change', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'hr-request-file'], $employeeOnlyPages);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
             if (!$isPost) {
@@ -336,6 +337,7 @@ try {
             }
             authorize_action($action, $input, $user);
             $logBefore = system_log_snapshot($action, $input);
+            $changeBefore = record_change_snapshot($action, $input, $user); // for the other side to proofread (api/lib/record-changes.php)
             if ($action === 'profile.photo') $result = act_profile_photo($_FILES['profileImage'] ?? [], $user);
             elseif ($action === 'profile.photo.remove') $result = act_profile_photo_remove($user);
             elseif ($action === 'employee.import') $result = act_employee_import($_FILES['employeeCsv'] ?? []);
@@ -354,10 +356,11 @@ try {
                 if ($page === 'request-leave') unset($_SESSION['leave_draft']);
             } else {
                 $handler = action_handler($action);
-                $result = $handler($input, $user);
+                $result = record_change_held($action, $user) ? record_change_hold($action, $handler, $input, $user) : $handler($input, $user); // an employee's own edit waits for HR
                 if (in_array($action, ['employee.request.create', 'specialorder.update'], true) && $page === 'special-order-request') unset($_SESSION['so_draft']);
             }
             system_log_record($action, $input, $user, $result, $logBefore);
+            record_change_record($action, $user, $changeBefore);
         }
         if ($action !== 'theme' && ($result['changed'] ?? true) !== false) {
             if ($action === 'logout') unset($_SESSION['web_notice']);
@@ -388,6 +391,7 @@ try {
             elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = is_admin($user) ? 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.' : 'Special Order changes saved.';
             elseif ($action === 'employee.save' && !empty($result['onboarded'])) $_SESSION['web_notice'] = 'Employee added and sign-in details sent by email.';
             elseif ($action === 'dtr.edit') $_SESSION['web_notice'] = ($result['removed'] ? 'HR edit removed. ' : 'DTR updated. ') . 'The record for ' . date('M j, Y', strtotime($result['date'])) . ($result['removed'] ? ' is back to the recorded times.' : ' now shows the times you entered.');
+            elseif (!empty($result['held'])) { $_SESSION['web_notice'] = 'Sent to HR. Your details change once HR confirms them with you.'; unset($_SESSION['pds_draft']); }
             elseif ($action === 'pds.save') { $_SESSION['web_notice'] = 'Personal Data Sheet saved.'; unset($_SESSION['pds_draft']); }
             else $_SESSION['web_notice'] = action_success_message($action, $_POST);
         }
@@ -464,7 +468,7 @@ if ($isPost) {
         'position.save' => ['id', 'title', 'department', 'type', 'location'],
         'candidate.save' => ['positionId', 'name', 'email', 'source'],
         'profile.save' => ['name', 'role'],
-        'profile.personal.save' => ['preferredName', 'personalEmail', 'phone', 'homeAddress'],
+        'profile.personal.save' => ['firstName', 'lastName', 'preferredName', 'personalEmail', 'phone', 'homeAddress'],
         'profile.email.save' => ['workEmail'],
         'profile.photo' => [],
         'profile.emergency.save' => ['emergencyName', 'emergencyRelationship', 'emergencyPhone'],

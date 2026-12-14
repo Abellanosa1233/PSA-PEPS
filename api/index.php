@@ -92,8 +92,10 @@ try {
     $user = require_user();
     authorize_action($action, $in, $user);
     $logBefore = system_log_snapshot($action, $in);
-    $result = $handler($in, $user);
+    $changeBefore = record_change_snapshot($action, $in, $user);
+    $result = record_change_held($action, $user) ? record_change_hold($action, $handler, $in, $user) : $handler($in, $user); // an employee's own edit waits for HR
     system_log_record($action, $in, $user, $result, $logBefore);
+    record_change_record($action, $user, $changeBefore);
     respond(['result' => $result, 'state' => build_state($user)]);
 } catch (ApiError $e) {
     if (db_in_tx()) db()->rollBack();

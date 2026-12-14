@@ -93,6 +93,13 @@ function notification_data(array $state, array $user, bool $withOther = true): a
             $mine = hr_request_assignee($r) === (int) $user['id'];
             $myUpdates[] = ['ok' => true, 'class' => 'is-warn', 'title' => hr_request_name($r) . ' · ' . ($mine ? 'replied to your request' : 'new HR request'), 'detail' => $r['subject'], 'href' => page_url('hr-requests', ['id' => $r['id']]), 'icon' => 'inbox', 'key' => 'hr-waiting:' . $r['id'] . ':' . $r['updated_at']];
         }
+        // Employees who changed their own details (api/lib/record-changes.php), with what they changed.
+        foreach (record_changes_self_edits((int) $user['id'], '-14 days', 8) as $c) {
+            $pending = $c['status'] === 'pending'; // waits for HR to ask the employee and confirm
+            $myUpdates[] = ['ok' => true, 'class' => $c['reviewedAt'] ? 'is-ok' : 'is-warn', 'title' => $c['employeeName'] . ($pending ? ' edited their details · confirm with them' : ' updated their details'),
+                'detail' => record_change_fields_text($c) . ' · ' . date('M j', strtotime($c['createdAt'])), 'href' => page_url('record-change', ['id' => $c['id']]),
+                'icon' => 'user', 'key' => 'record-self:' . $c['id']];
+        }
     }
     $reviewPage = $isAdmin ? 'time-off' : 'supervisor';
     $reviewQuery = $isAdmin ? ['status' => 'pending'] : [];

@@ -9,6 +9,7 @@ $me = $people[$meId];
 <div class="page-head">
     <div><h1>My profile</h1></div>
 </div>
+<?php record_change_pending_note($meId, false); ?>
 <?php self_profile_header_card($me, $state['user']['avatarUrl'] ?? null); ?>
 <div class="grid employee-dashboard-split">
     <?php self_personal_card($me, true, isset($_GET['edit'])); ?>

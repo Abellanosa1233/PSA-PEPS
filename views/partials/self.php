@@ -445,6 +445,22 @@ function employee_updates(array $state, int $me, bool $withCalendar = true): arr
                 'href' => page_url('dtr', ['emp' => $me, 'month' => $d->format('Y-m'), 'half' => (int) $d->format('j') <= 15 ? 'first' : 'second'])];
         }
     }
+    // HR changed their details (api/lib/record-changes.php): a preview of every changed field to proofread.
+    foreach (record_changes_by_hr($me, '-30 days', 5) as $c) {
+        $updates[] = ['title' => $c['reviewedAt'] ? 'HR updated your details' : 'HR updated your details · please review',
+            'detail' => record_change_fields_text($c) . ' · ' . date('M j', strtotime($c['createdAt'])),
+            'ok' => true, 'class' => $c['reviewedAt'] ? 'is-ok' : 'is-warn', 'icon' => 'user', 'when' => $c['createdAt'], 'key' => 'record-change:' . $c['id'],
+            'href' => page_url('record-change', ['id' => $c['id']])];
+    }
+    // Their own edits: waiting for HR, then HR's answer. Also how they notice that someone else used their account.
+    foreach (record_changes_own($me, '-30 days', 5) as $c) {
+        if ($c['status'] === 'withdrawn') continue;
+        $when = $c['reviewedAt'] ?: $c['createdAt'];
+        $updates[] = ['title' => ['pending' => 'Your details were edited · waiting for HR', 'confirmed' => 'HR confirmed your changes', 'declined' => 'HR declined your changes'][$c['status']],
+            'detail' => record_change_fields_text($c) . ' · ' . date('M j', strtotime($when)),
+            'ok' => $c['status'] !== 'declined', 'class' => ['pending' => 'is-warn', 'confirmed' => 'is-ok', 'declined' => 'is-bad'][$c['status']], 'icon' => 'user',
+            'when' => $when, 'key' => 'record-own:' . $c['id'] . ':' . $c['status'], 'href' => page_url('record-change', ['id' => $c['id']])];
+    }
     if ($withCalendar) $updates = array_merge($updates, calendar_event_updates(false, (int) ($state['user']['id'] ?? 0)));
     usort($updates, function ($a, $b) { return strcmp($b['when'], $a['when']); });
     return array_slice($updates, 0, 20); // the last 14 days already limits it; a lower cap hid items the other workspace shows
