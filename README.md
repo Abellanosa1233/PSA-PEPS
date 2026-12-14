@@ -97,7 +97,7 @@ Undertime (CS Form 48) counts only time inside office hours (from **Settings**, 
 * **Attendance corrections.** From **My attendance**, an employee asks to correct any of the four times (morning in/out, afternoon in/out) and explains what happened, with an optional supporting file. It opens a request in **Contact HR**, where HR can ask questions and approves or declines it. Approving changes only the times asked for, so the morning and the afternoon can be corrected separately.
 * **Calendar view.** **Attendance → Calendar view** shows a month at a glance for everyone or one employee (present, late, left early, incomplete, absent, on leave, on an order, holidays, no-work days), in the work calendar's colours. Employees have the same for themselves.
 * Employees print their own DTR from **My attendance**. HR prints one from an employee's profile, or everyone's with **Attendance → Print DTRs**. Two DTRs fit on one A4 page, with a cut line between them.
-* Web clock-ins also count as punches. **Attendance** shows each day's status (office, remote, away, on SO/TO, on leave) with CSV import and export.
+* Web clock-ins also count as punches. During approved leave they're blocked, except for the half that is worked on half-day leave. **Attendance** shows each day's status (office, remote, away, on SO/TO, on leave) with CSV import and export.
 
 ## More in the system
 

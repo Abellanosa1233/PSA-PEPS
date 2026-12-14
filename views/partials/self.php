@@ -71,8 +71,8 @@ function self_today_attendance_card(array $state, int $id, bool $withClock = tru
 {
     $today = $state['today'];
     $record = ((array) ($state['attendance']->{$today} ?? []))[$id] ?? [];
-    $onLeave = false;
-    foreach ($state['leaves'] as $l) if ($l['empId'] === $id && $l['status'] === 'approved' && $l['start'] <= $today && $l['end'] >= $today) $onLeave = true;
+    $leave = attendance_leave_part($id, $today);
+    $onLeave = $leave === 'full'; // on half-day leave, they clock the half they work
     $in = $record['in'] ?? '';
     $out = $record['out'] ?? '';
     $slots = $withClock && !$onLeave ? attendance_day_slots($id, $today, $record, false) : null; // the clock buttons: as they clocked it
@@ -89,6 +89,9 @@ function self_today_attendance_card(array $state, int $id, bool $withClock = tru
     echo '<section class="card self-today"><div class="card-head"><h3>Today’s attendance</h3><span class="badge ' . $style . '">' . $state1 . '</span></div><div class="card-body">';
     echo '<div class="self-today-primary"><div class="self-today-time">' . h($in ? $fmt($in) : '—') . '</div><p class="muted">' . h((new DateTimeImmutable($today))->format('l, M j, Y')) . ($in ? ' · time in' : '') . ($out ? ' · out at ' . h($fmt($out)) : '') . '</p></div>';
     echo '<dl class="self-today-facts"><dt>Schedule</dt><dd>' . h($fmt($start) . ' – ' . $fmt($end)) . '</dd><dt>Work location</dt><dd>' . h($onLeave ? 'On leave' : $where) . '</dd></dl>';
+    if ($leave === 'am' || $leave === 'pm') echo '<p class="muted">' . ($leave === 'am'
+        ? 'You’re on approved leave this morning. Clock in when you start in the afternoon, from 1:00 PM.'
+        : 'You’re on approved leave this afternoon. Clock out when your morning ends.') . '</p>';
     if ($slots !== null) {
         $automatic = attendance_day_is_automatic($id, $today);
         if ($automatic) echo '<p class="muted">Regular attendance is recorded automatically for your assignment today.</p>';
@@ -134,12 +137,15 @@ function self_company_updates_card(array $state): void
 
 function self_clock_actions(int $id, array $slots, bool $automatic): void
 {
+    $leave = attendance_leave_part($id, today());
+    if ($leave === 'full') return; // act_attendance_clock refuses it
     $settings = settings();
     $windows = attendance_clock_windows(
         $slots,
         $automatic,
         $settings['workStart'] ?? '08:00',
-        $settings['workEnd'] ?? '17:00'
+        $settings['workEnd'] ?? '17:00',
+        $leave
     );
     if (!$windows) return;
     $clock = new DateTimeImmutable();

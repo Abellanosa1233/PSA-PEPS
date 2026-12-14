@@ -626,6 +626,7 @@ function act_attendance_clock(array $in): array
     $action = one_of((string) ($in['slot'] ?? ''), ['amIn', 'amOut', 'pmIn', 'pmOut', 'amUndertime', 'pmUndertime', 'otIn', 'otOut'], 'Clock action');
     $slot = ['amUndertime' => 'amOut', 'pmUndertime' => 'pmOut'][$action] ?? $action;
     ensure_biometrics();
+    ensure_leave_extras(); // leave_requests.day_length; before the transaction: DDL commits
     sync_assignment_attendance();
     db()->beginTransaction();
     try {
@@ -634,9 +635,8 @@ function act_attendance_clock(array $in): array
         $clock = new DateTimeImmutable();
         $day = $clock->format('Y-m-d');
         $now = $clock->format('H:i');
-        if (q("SELECT 1 FROM leave_requests WHERE emp_id = ? AND status = 'approved' AND ? BETWEEN start_date AND end_date", [$id, $day])->fetchColumn()) {
-            fail('Clocking in or out is unavailable during approved leave.');
-        }
+        $leave = attendance_leave_part($id, $day); // half-day leave: they clock the half they work
+        if ($leave === 'full') fail('Clocking in or out is unavailable during approved leave.');
         $record = q('SELECT TIME_FORMAT(time_in, "%H:%i") AS `in`, TIME_FORMAT(time_out, "%H:%i") AS `out`
                      FROM attendance WHERE work_date = ? AND emp_id = ? FOR UPDATE', [$day, $id])->fetch() ?: [];
         $slots = attendance_day_slots($id, $day, $record, false); // which button comes next: as they clocked it
@@ -645,7 +645,8 @@ function act_attendance_clock(array $in): array
             $slots,
             attendance_day_is_automatic($id, $day),
             $settings['workStart'] ?? '08:00',
-            $settings['workEnd'] ?? '17:00'
+            $settings['workEnd'] ?? '17:00',
+            $leave
         )[$action] ?? null;
         if ($window === null || $now < $window[0] || $now >= $window[1]) {
             fail('This clock action is unavailable right now. Refresh the page to see your available action.', 409);

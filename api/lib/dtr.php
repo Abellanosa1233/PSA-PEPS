@@ -299,7 +299,17 @@ function sync_assignment_attendance(): void
     }
 }
 
-function attendance_clock_windows(array $slots, bool $automatic = false, string $workStart = '08:00', string $workEnd = '17:00'): array
+/* The part of a day an employee is on approved leave: 'full', 'am', 'pm', or '' when they aren't. */
+function attendance_leave_part(int $empId, string $day): string
+{
+    $parts = q("SELECT day_length FROM leave_requests WHERE emp_id = ? AND status = 'approved' AND ? BETWEEN start_date AND end_date", [$empId, $day])->fetchAll(PDO::FETCH_COLUMN);
+    if (!$parts) return '';
+    return count(array_unique($parts)) === 1 && in_array($parts[0], ['am', 'pm'], true) ? $parts[0] : 'full';
+}
+
+/* The website clock buttons available that day: [action => [from, until, late from, label]]. $leave: the half on approved
+   leave (am or pm), whose buttons are left out; with the afternoon off, the morning's clock-out is the last of the day. */
+function attendance_clock_windows(array $slots, bool $automatic = false, string $workStart = '08:00', string $workEnd = '17:00', string $leave = ''): array
 {
     $windows = [];
     $nextMinute = static function (string $time): string {
@@ -331,6 +341,12 @@ function attendance_clock_windows(array $slots, bool $automatic = false, string 
     }
     if ($slots['otIn'] && !$slots['otOut']) {
         $windows['otOut'] = [$nextMinute($slots['otIn']), '24:00', null, 'Overtime clock out'];
+    }
+    if ($leave === 'am') $windows = array_diff_key($windows, ['amIn' => true, 'amUndertime' => true, 'amOut' => true]);
+    if ($leave === 'pm') {
+        $windows = array_diff_key($windows, ['pmIn' => true, 'pmUndertime' => true, 'pmOut' => true, 'otIn' => true, 'otOut' => true]);
+        if (isset($windows['amUndertime'])) $windows['amUndertime'][1] = DTR_NOON;
+        if (isset($windows['amOut'])) $windows['amOut'] = [max(DTR_NOON, $windows['amUndertime'][0] ?? DTR_NOON), '24:00', null, 'Clock out'];
     }
     return $automatic ? array_intersect_key($windows, ['otIn' => true, 'otOut' => true]) : $windows;
 }
