@@ -44,6 +44,13 @@ if (is_file($configPath)) {
 date_default_timezone_set(APP_TIMEZONE);
 
 const LEAVE_TYPES = ['Annual leave', 'Personal leave', 'Sick leave', 'Parental leave', 'Unpaid leave'];
+// "Details of leave" on the leave form (CS Form No. 6, 6.B): the choices, and the leave types each is for.
+const LEAVE_DETAILS = [
+    'within' => ['Within the Philippines', ['Annual leave', 'Personal leave']],
+    'abroad' => ['Abroad', ['Annual leave', 'Personal leave']],
+    'hospital' => ['In hospital', ['Sick leave']],
+    'outpatient' => ['Out patient', ['Sick leave']],
+];
 const DEPARTMENTS = ['Design', 'Engineering', 'People', 'Product', 'Marketing', 'Sales', 'Finance', 'Operations'];
 const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired'];
 // How important a work calendar event is; each has its own color on the calendar (php.css .is-important / .is-urgent).
@@ -489,6 +496,7 @@ function ensure_leave_extras(): void
     if (($cols['days'] ?? 'decimal') !== 'decimal') q('ALTER TABLE leave_requests MODIFY days DECIMAL(5,1) NOT NULL');
     if (!isset($cols['day_length'])) q("ALTER TABLE leave_requests ADD COLUMN day_length VARCHAR(10) NOT NULL DEFAULT 'full'");
     if (!isset($cols['attachment'])) q('ALTER TABLE leave_requests ADD COLUMN attachment MEDIUMBLOB NULL, ADD COLUMN attachment_name VARCHAR(160) NULL, ADD COLUMN attachment_type VARCHAR(60) NULL');
+    if (!isset($cols['detail'])) q("ALTER TABLE leave_requests ADD COLUMN detail VARCHAR(12) NOT NULL DEFAULT '', ADD COLUMN detail_text VARCHAR(100) NOT NULL DEFAULT ''");
     // Once: requests filed before holidays and no-work days were left out of the count (leave_days_count) get those days back.
     if (!q("SELECT 1 FROM settings WHERE k = 'leaveDaysRecounted'")->fetchColumn()) {
         foreach (q("SELECT id, start_date, end_date, day_length, days FROM leave_requests WHERE status IN ('pending', 'approved')")->fetchAll() as $l) {

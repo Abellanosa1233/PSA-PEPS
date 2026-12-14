@@ -410,6 +410,7 @@ function system_log_export(array $user, string $page): void
     switch ($page) {
         case 'employees': case 'pds': system_log_access($user, 'export', 'Employees', 'Exported the employee list' . $xlsx); return;
         case 'attendance': system_log_access($user, 'export', 'Attendance', 'Exported the attendance for ' . system_log_dates(selected_date(date('Y-m-d'))) . $xlsx); return;
+        case 'time-off': system_log_access($user, 'export', 'Leave', 'Exported the leave balances' . $xlsx); return;
         case 'reports': system_log_access($user, 'export', 'Reports', 'Exported a report' . $xlsx); return;
         case 'system-log': if (can_view_system_log($user)) system_log_access($user, 'export', 'Settings', 'Exported the system log' . $xlsx); return;
     }
@@ -424,6 +425,10 @@ function system_log_open(array $user, string $page, int $id, array $row = []): v
                 $l = q('SELECT emp_id, leave_type, start_date, end_date FROM leave_requests WHERE id = ?', [$id])->fetch();
                 if (!$l) return;
                 system_log_access($user, 'open.file', 'Leave', 'Opened ' . system_log_name(system_log_employee((int) $l['emp_id'])) . '’s supporting document for ' . $l['leave_type'] . ' (' . system_log_dates($l['start_date'], $l['end_date']) . ')', (int) $l['emp_id']);
+                return;
+            case 'leave-form':
+                $l = q('SELECT emp_id, leave_type, start_date, end_date FROM leave_requests WHERE id = ?', [$id])->fetch();
+                if ($l) system_log_access($user, 'open.print', 'Leave', 'Opened ' . system_log_name(system_log_employee((int) $l['emp_id'])) . '’s leave form for ' . $l['leave_type'] . ' (' . system_log_dates($l['start_date'], $l['end_date']) . ') for printing', (int) $l['emp_id']);
                 return;
             case 'document':
                 $d = q('SELECT emp_id, title FROM employee_documents WHERE id = ?', [$id])->fetch();

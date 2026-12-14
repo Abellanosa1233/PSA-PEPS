@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS leave_requests (
   attachment MEDIUMBLOB NULL, -- optional supporting document (PDF, JPG or PNG)
   attachment_name VARCHAR(160) NULL,
   attachment_type VARCHAR(60) NULL,
+  detail VARCHAR(12) NOT NULL DEFAULT '', -- for the printed leave form: within, abroad, hospital or outpatient
+  detail_text VARCHAR(100) NOT NULL DEFAULT '', -- the place, or the illness
   INDEX idx_leave_status (status),
   INDEX idx_leave_dates (start_date, end_date),
   CONSTRAINT fk_leave_emp FOREIGN KEY (emp_id) REFERENCES employees(id) ON DELETE CASCADE

@@ -25,7 +25,8 @@ Where the system stands against the client's requirements (the five modules and 
 | Leave | Filing (by the employee) and approval; credits and balance; calendar of filed and approved leave | Done | |
 | Leave | Credits by employment type: Wellness Leave by type, contract-based credits for COSW and JO, 5 credits for Regular | Not yet | Allowances are set per leave type in **Settings**, the same for everyone. Still to clarify: whether Regular's 5 credits are per month, per year or per leave type. |
 | Leave | CTO (compensatory time-off) earned through overtime | Not yet | The DTR already records overtime. |
-| Leave | Printing leave forms | Not yet | |
+| Leave | Printing leave forms | Done | CS Form No. 6 (Revised 2020), filled in from the request. |
+| Leave | Monitoring of leave balances | Done | **Time off → Leave balances**, with CSV export. |
 | PDS | PDS profiles (CS Form 212), including COSW and JO employees | Done | Printable, laid out like the form. |
 | PDS | Authorized users view and update; the admin adds employees; all records centralized | Done | Employees edit their own PDS too; HR confirms each edit before it's saved. CSV import and Excel export. |
 | Attendance | Biometric records brought in and converted to the DTR | Done | Import the device's attendance log. |
@@ -66,6 +67,8 @@ Every change is recorded in the **System log**.
 * Employees file their own leave (**Request leave**): full or half day, a reason, and an optional supporting document (PDF/JPG/PNG, up to 5 MB). **Check days & balance** recounts working days and the remaining balance.
 * Weekends, national holidays and no-work days aren't charged to leave. If HR adds, changes or removes a no-work day, requests covering it are counted again.
 * HR approves or declines in **Time off**, which checks the balance and overlapping requests. Approved leave updates the balance and shows on the work calendar. Pending requests aren't deducted until approved.
+* **Printable leave form.** Open a request and choose **Leave form** (HR) or **Print leave form** (the employee) for the Application for Leave, CS Form No. 6 (Revised 2020), on one A4 page. The request's details, the credits, the HR Head's and the CSS's names, and HR's decision are filled in. Annual leave is ticked as Vacation Leave and Personal leave as Special Privilege Leave. Boxes and lines can be changed before printing, for that printout only. When filing, the place (within the Philippines or abroad) or the illness (in hospital or out patient) can be added for the form.
+* **Leave balances.** **Time off → Leave balances** lists every active employee's days left per leave type for a year, and marks who is running low (a fifth of the allowance or less) or has used everything up. Filter by name, employment type and year; click a row for that person's balances and requests; **Export CSV** downloads the list.
 * **Leave is HR-only.** Supervisors don't see their team's leave, so nobody learns of a colleague's time off before HR does.
 
 ### 4. Employee database (PDS)

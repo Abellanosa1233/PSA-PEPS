@@ -4822,3 +4822,14 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .attendance-day-off .card-body { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .attendance-day-off .card-body > div { flex: 1 1 260px; }
 .attendance-day-off p { margin: 2px 0 0; color: var(--fg-2); font-size: 12.5px; }
+
+/* Time off → Leave balances: days left per employee and leave type; a row opens that person's year. */
+.leave-left { white-space: nowrap; color: var(--fg-2); }
+.leave-left strong { color: var(--fg); font-size: 14px; }
+.leave-left.is-low strong { color: var(--warn); }
+.leave-left.is-out strong { color: var(--bad); }
+.leave-balance-dialog .modal-body { display: grid; gap: 12px; }
+.leave-balance-dialog .modal-body h3 { font-size: 13px; }
+/* Request leave: the optional details printed on the leave form. */
+.leave-detail-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.timeoff-year.input { flex: 0 0 auto; width: auto; }

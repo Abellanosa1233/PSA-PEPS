@@ -14,6 +14,7 @@ $start = $validDate($draft['start'] ?? null) ? $draft['start'] : $nextWorkday->f
 $end = $validDate($draft['end'] ?? null) ? $draft['end'] : $start;
 $dayLength = in_array($draft['dayLength'] ?? '', ['full', 'am', 'pm'], true) ? $draft['dayLength'] : 'full';
 $reason = (string) ($draft['reason'] ?? '');
+$detail = isset(LEAVE_DETAILS[$draft['detail'] ?? '']) ? $draft['detail'] : '';
 
 // Working days for the chosen dates
 $daysNote = '';
@@ -67,6 +68,7 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
                 <label for="leave-reason">Reason *</label>
                 <textarea class="input" id="leave-reason" name="reason" rows="4" maxlength="255" required><?= h($reason) ?></textarea>
             </div>
+            <?php leave_detail_fields($detail, (string) ($draft['detailText'] ?? '')); ?>
             <div class="field">
                 <label for="leave-attachment">Attachment (optional)</label>
                 <input class="input" id="leave-attachment" name="attachment" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">
@@ -114,6 +116,7 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
         </section>
     </div>
 </div>
+<script src="<?= h(versioned_asset('assets/js/leave-request-dialog.js')) ?>" defer></script>
 <?php if ($showPreview): ?>
     <?php
     $startLabel = (new DateTimeImmutable($start))->format('M j, Y');

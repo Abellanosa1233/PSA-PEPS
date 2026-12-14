@@ -299,6 +299,10 @@ function act_leave_create(array $in, array $user = [], ?array $attachment = null
     $dayLength = one_of((string) ($in['dayLength'] ?? 'full'), ['full', 'am', 'pm'], 'Day length');
     $days = leave_request_days($start, $end, $dayLength);
     if ($days == 0) fail('No leave is needed on those dates: they’re weekends, holidays or no-work days. Pick at least one working day.');
+    // For the printed leave form (optional): where the leave is spent, or in hospital / out patient.
+    $detail = (string) ($in['detail'] ?? '');
+    if ($detail !== '' && !in_array($type, LEAVE_DETAILS[$detail][1] ?? [], true)) fail('That detail doesn’t go with ' . strtolower($type) . '. Choose another, or leave it as not specified.', 422, 'detail');
+    $detailText = $detail === '' ? '' : str_in($in, 'detailText', 100, false, 'Place or illness');
     $overlap = q("SELECT COUNT(*) FROM leave_requests WHERE emp_id = ? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ?", [$emp['id'], $end, $start])->fetchColumn();
     if ($overlap) fail('These dates overlap another request for ' . $emp['first_name'] . '.');
     $s = settings();
@@ -307,9 +311,9 @@ function act_leave_create(array $in, array $user = [], ?array $attachment = null
     $taken = (float) q("SELECT COALESCE(SUM(days),0) FROM leave_requests WHERE emp_id = ? AND leave_type = ? AND status IN ('pending','approved') AND YEAR(start_date) = ?", [$emp['id'], $type, $year])->fetchColumn();
     if ($taken + $days > $allow) fail($emp['first_name'] . ' has ' . days_label(max(0, $allow - $taken)) . " of $type left this year (counting pending requests); this request needs " . days_label($days) . '.');
     $status = !empty($in['approveNow']) ? 'approved' : 'pending';
-    q('INSERT INTO leave_requests (emp_id,leave_type,start_date,end_date,days,status,reason,created_at,decided_at,day_length,attachment,attachment_name,attachment_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    q('INSERT INTO leave_requests (emp_id,leave_type,start_date,end_date,days,status,reason,created_at,decided_at,day_length,attachment,attachment_name,attachment_type,detail,detail_text) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [$emp['id'], $type, $start, $end, $days, $status, str_in($in, 'reason', 255, false), today(), $status === 'approved' ? date('Y-m-d H:i:s') : null,
-         $dayLength, $attachment['bytes'] ?? null, $attachment['name'] ?? null, $attachment['type'] ?? null]);
+         $dayLength, $attachment['bytes'] ?? null, $attachment['name'] ?? null, $attachment['type'] ?? null, $detail, $detailText]);
     return ['id' => (int) db()->lastInsertId()];
 }
 

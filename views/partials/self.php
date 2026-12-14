@@ -382,7 +382,7 @@ function self_leave_details_dialog(array $l, string $label, string $style): stri
     return '<dialog class="modal sign-out-dialog wide leave-details" id="leave-details-' . $id . '" aria-labelledby="leave-details-title-' . $id . '">'
         . '<div class="modal-head"><h2 id="leave-details-title-' . $id . '">Leave request</h2></div>'
         . '<div class="modal-body"><div class="leave-request-facts">' . $facts . '</div></div>'
-        . '<div class="modal-foot"><form method="dialog"><button class="btn" autofocus>Close</button></form></div>'
+        . '<div class="modal-foot"><a class="btn" href="' . h(page_url('leave-form', ['id' => $id])) . '" target="_blank" rel="noopener">Print leave form</a><form method="dialog"><button class="btn" autofocus>Close</button></form></div>'
         . '</dialog>';
 }
 

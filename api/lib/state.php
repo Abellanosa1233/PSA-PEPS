@@ -27,8 +27,9 @@ function build_state(array $user): array
             'id' => (int) $l['id'], 'empId' => (int) $l['emp_id'], 'type' => $l['leave_type'], 'start' => $l['start_date'],
             'end' => $l['end_date'], 'days' => $days == floor($days) ? (int) $days : $days, 'status' => $l['status'], 'reason' => $l['reason'], 'createdAt' => $l['created_at'],
             'dayLength' => $l['day_length'], 'hasAttachment' => (bool) $l['has_attachment'], 'decidedAt' => $l['decided_at'],
+            'detail' => $l['detail'], 'detailText' => $l['detail_text'], // for the printed leave form
         ];
-    }, q('SELECT id, emp_id, leave_type, start_date, end_date, days, status, reason, created_at, decided_at, day_length, attachment IS NOT NULL AS has_attachment
+    }, q('SELECT id, emp_id, leave_type, start_date, end_date, days, status, reason, created_at, decided_at, day_length, detail, detail_text, attachment IS NOT NULL AS has_attachment
           FROM leave_requests ORDER BY start_date DESC, id DESC')->fetchAll()); // the document itself is never loaded here
 
     ensure_special_orders();

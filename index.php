@@ -41,6 +41,7 @@ $pages = [
     // Employee-account pages
     'my-time-off' => 'My time off', 'my-attendance' => 'My attendance', 'my-profile' => 'My profile',
     'request-leave' => 'Request leave',
+    'leave-form' => 'Application for Leave', // printable CS Form No. 6 for one leave request (HR, or the employee who sent it)
     'coe-requests' => 'Certificate of Employment', // HR's COE list; same sidebar name as the employee's COE page
     'my-coe' => 'Certificate of Employment', // employee: request a COE and see your requests
     'messages' => 'Mail', // internal mail between HR and employees: subjects, attachments, email alerts and replies
@@ -246,7 +247,7 @@ try {
             }
             $page = 'my-profile';
         }
-        $allowedPages = array_merge(['overview', 'help', 'dtr', 'attendance-calendar', 'pds', 'record-change', 'leave-file', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'hr-request-file'], $employeeOnlyPages);
+        $allowedPages = array_merge(['overview', 'help', 'dtr', 'attendance-calendar', 'pds', 'record-change', 'leave-file', 'leave-form', 'document', 'work-calendar', 'special-orders', 'special-order-file', 'special-order-print', 'special-order-edit', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'hr-request-file'], $employeeOnlyPages);
         if ($user['hasTeam']) $allowedPages[] = 'supervisor';
         if (!in_array($page, $allowedPages, true)) {
             if (!$isPost) {
@@ -309,7 +310,7 @@ try {
             // "Check days & balance": keep what was typed (in the session, not the address bar,
             // since the reason is personal) and show the page again with the numbers worked out.
             require_user();
-            $_SESSION['leave_draft'] = array_map('strval', array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['type', 'start', 'end', 'dayLength', 'reason'])));
+            $_SESSION['leave_draft'] = array_map('strval', array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['type', 'start', 'end', 'dayLength', 'reason', 'detail', 'detailText'])));
             $_SESSION['leave_previewed'] = true;
             header('Location: ' . page_url('request-leave'), true, 303);
             exit;
@@ -325,7 +326,7 @@ try {
             $input = $_POST;
             if ($action === 'leave.create' && $page === 'request-leave') {
                 // Keep what was typed so a failed submission (e.g. a missing reason) doesn't clear the form.
-                $_SESSION['leave_draft'] = array_map('strval', array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['type', 'start', 'end', 'dayLength', 'reason'])));
+                $_SESSION['leave_draft'] = array_map('strval', array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['type', 'start', 'end', 'dayLength', 'reason', 'detail', 'detailText'])));
             }
             if (in_array($action, ['employee.request.create', 'specialorder.update'], true) && $page === 'special-order-request') {
                 // Keep what was typed on the Special Order so a missing field doesn't clear it.
@@ -460,7 +461,7 @@ if ($isPost) {
     $fields = array_flip(['id', 'firstName', 'lastName', 'email', 'phone', 'title', 'department', 'type', 'location', 'startDate', 'salary', 'managerId', 'biometricId', 'loginUsername']); // never the password
     $sharedForm = $_POST['_shared_form'] ?? '';
     $sharedFormFields = [
-        'leave.create' => ['empId', 'type', 'start', 'end', 'reason', 'approveNow'],
+        'leave.create' => ['empId', 'type', 'start', 'end', 'reason', 'detail', 'detailText', 'approveNow'],
         'coe.request' => ['honorific', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
         'coe.update' => ['requestId', 'honorific', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
         'coe.send' => ['requestId', 'draftRevision'],
@@ -569,6 +570,11 @@ if ($user && $state && $page === 'coe-certificate' && is_admin($user)) {
 if ($user && $state && $page === 'dtr') {
     // The DTR is a standalone printable page, without the app's sidebar and header.
     require __DIR__ . '/views/pages/dtr.php';
+    exit;
+}
+if ($user && $state && $page === 'leave-form') {
+    // The leave form (CS Form No. 6) is a standalone printable page. An employee's $state has only their own requests.
+    require __DIR__ . '/views/pages/leave-form.php';
     exit;
 }
 if ($user && $state && $page === 'special-order-print') {

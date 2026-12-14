@@ -1,7 +1,7 @@
 <?php
 $status = (string) ($_GET['status'] ?? 'pending');
 $section = (string) ($_GET['section'] ?? 'leave');
-$activeSection = in_array($section, ['leave', 'employee', 'team'], true) ? $section : 'leave';
+$activeSection = in_array($section, ['leave', 'balances', 'employee', 'team'], true) ? $section : 'leave';
 $type = (string) ($_GET['type'] ?? '');
 $search = trim((string) ($_GET['q'] ?? ''));
 $tabs = ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Declined', '' => 'All'];
@@ -28,6 +28,9 @@ $upcoming = array_slice(array_filter($approved, function ($l) use ($friday) { re
     <nav class="timeoff-section-tabs" role="tablist" aria-label="Time off sections">
         <button class="timeoff-section-tab" id="timeoff-tab-leave" type="button" role="tab" aria-selected="<?= $activeSection === 'leave' ? 'true' : 'false' ?>" aria-controls="timeoff-panel-leave" tabindex="<?= $activeSection === 'leave' ? '0' : '-1' ?>" data-timeoff-tab>
             Leave requests <span class="timeoff-tab-count"><?= count($state['leaves']) ?></span>
+        </button>
+        <button class="timeoff-section-tab" id="timeoff-tab-balances" type="button" role="tab" aria-selected="<?= $activeSection === 'balances' ? 'true' : 'false' ?>" aria-controls="timeoff-panel-balances" tabindex="<?= $activeSection === 'balances' ? '0' : '-1' ?>" data-timeoff-tab>
+            Leave balances
         </button>
         <button class="timeoff-section-tab" id="timeoff-tab-employee" type="button" role="tab" aria-selected="<?= $activeSection === 'employee' ? 'true' : 'false' ?>" aria-controls="timeoff-panel-employee" tabindex="<?= $activeSection === 'employee' ? '0' : '-1' ?>" data-timeoff-tab>
             Employee requests <span class="timeoff-tab-count"><?= count($state['employeeRequests']) ?></span>
@@ -65,6 +68,9 @@ $upcoming = array_slice(array_filter($approved, function ($l) use ($friday) { re
         <?php else: ?>
             <div class="empty"><strong>No matching requests</strong><?php link_to('time-off', 'Clear filters', ['status' => ''], 'btn sm'); ?></div>
         <?php endif; ?>
+        </section>
+        <section class="timeoff-tab-panel" id="timeoff-panel-balances" role="tabpanel" aria-labelledby="timeoff-tab-balances" tabindex="0" data-timeoff-panel<?= $activeSection !== 'balances' ? ' hidden' : '' ?>>
+            <?php leave_monitor_tab($state); ?>
         </section>
         <section class="timeoff-tab-panel" id="timeoff-panel-employee" role="tabpanel" aria-labelledby="timeoff-tab-employee" tabindex="0" data-timeoff-panel<?= $activeSection !== 'employee' ? ' hidden' : '' ?>>
             <?php

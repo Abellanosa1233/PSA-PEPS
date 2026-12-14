@@ -1,6 +1,17 @@
 <?php
 declare(strict_types=1);
 
+/* For the printed leave form (CS Form No. 6, 6.B): where the leave is spent, or in hospital / out patient.
+   Optional. assets/js/leave-request-dialog.js shows only the choices that go with the leave type. */
+function leave_detail_fields(string $detail = '', string $text = ''): void
+{
+    echo '<div class="leave-detail-fields" data-leave-detail><label class="field"><span>Details for the leave form (optional)</span><select class="input" name="detail"><option value="">Not specified</option>';
+    foreach (LEAVE_DETAILS as $key => [$label, $types]) echo '<option value="' . h($key) . '" data-for="' . h(implode('|', $types)) . '"' . ($key === $detail ? ' selected' : '') . '>' . h($label) . '</option>';
+    echo '</select></label>';
+    field('detailText', 'Place or illness', $text, 'text', false, '', ['maxlength' => '100']);
+    echo '</div>';
+}
+
 function leave_form(array $employees, bool $allowApproval = false, bool $openNow = false, string $buttonLabel = 'Request time off'): void
 {
     if (!$employees) return;
@@ -23,6 +34,7 @@ function leave_form(array $employees, bool $allowApproval = false, bool $openNow
                     field('end', 'Last day', today(), 'date');
                     echo '<div class="full">';
                     field('reason', 'Reason', '', 'text', false);
+                    leave_detail_fields();
                     echo '</div>';
                     if ($allowApproval) echo '<label class="full leave-approval"><input type="checkbox" name="approveNow" value="1"> Approve immediately</label>';
                     ?>
@@ -158,6 +170,7 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
                 <?php if ($canCancelLeave($l)): ?>
                     <?php post_form('leave.cancel', ['id' => $l['id']], true); ?><button type="submit" class="btn" data-leave-cancel>Cancel request</button></form>
                 <?php endif; ?>
+                <a class="btn" href="<?= h(page_url('leave-form', ['id' => $l['id']])) ?>" target="_blank" rel="noopener">Leave form</a>
                 <span class="leave-review-spacer"></span>
                 <?php if ($decide): ?>
                     <?php post_form('leave.decide', ['id' => $l['id'], 'status' => 'rejected'], true); ?><button type="submit" class="btn">Decline</button></form>
@@ -195,22 +208,168 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
     <?php
 }
 
+/* One person's leave for a year, per leave type: the allowance, the approved days (used), the days still waiting
+   for a decision (pending, not deducted) and what is left. 'level' is 'out' (nothing left), 'low' (a fifth of the
+   allowance or less) or ''. A request counts in the year it starts, as when it is filed (act_leave_create). */
+function leave_year_balances(array $state, int $employeeId, string $year): array
+{
+    $balances = [];
+    foreach (LEAVE_TYPES as $type) $balances[$type] = ['allowance' => (float) ($state['settings']['allowances'][$type] ?? 0), 'used' => 0.0, 'pending' => 0.0];
+    foreach ($state['leaves'] as $l) {
+        if ($l['empId'] !== $employeeId || substr($l['start'], 0, 4) !== $year || !isset($balances[$l['type']])) continue;
+        if ($l['status'] === 'approved') $balances[$l['type']]['used'] += $l['days'];
+        elseif ($l['status'] === 'pending') $balances[$l['type']]['pending'] += $l['days'];
+    }
+    foreach ($balances as $type => $b) {
+        $left = $b['allowance'] - $b['used'];
+        $level = $b['allowance'] <= 0 && $b['used'] <= 0 ? '' : ($left <= 0 ? 'out' : ($left <= $b['allowance'] / 5 ? 'low' : ''));
+        $balances[$type] += ['left' => max(0, $left), 'over' => max(0, -$left), 'level' => $level];
+    }
+    return $balances;
+}
+
+/* 4, 4.5 or ½: a number of days without the word. */
+function leave_number($days): string
+{
+    return trim(str_replace(['days', 'day'], '', days_label($days)));
+}
+
 function leave_balances(array $state, int $employeeId): void
 {
-    $year = substr($state['today'], 0, 4);
-    $balances = [];
-    foreach ($state['leaves'] as $leave) {
-        if ($leave['empId'] !== $employeeId || strpos($leave['start'], $year) !== 0) continue;
-        $type = $leave['type'];
-        $status = $leave['status'];
-        $balances[$type][$status] = ($balances[$type][$status] ?? 0) + $leave['days'];
-    }
     $rows = [];
-    foreach ($state['settings']['allowances'] as $type => $allowance) {
-        $used = $balances[$type]['approved'] ?? 0;
-        $pending = $balances[$type]['pending'] ?? 0;
-        $rows[] = [$type, $allowance, $used, $pending, $allowance - $used - $pending];
+    foreach (leave_year_balances($state, $employeeId, substr($state['today'], 0, 4)) as $type => $b) {
+        $rows[] = [$type, leave_number($b['allowance']), leave_number($b['used']), leave_number($b['pending']), leave_number($b['left'])];
     }
     web_table(['Type', 'Allowance', 'Used', 'Pending', 'Remaining'], $rows);
 }
 
+/* Time off → Leave balances: what the address bar asks for, and the active employees that match, each with their
+   balances for the year. Used by the tab and by its CSV export. */
+function leave_monitor(array $state): array
+{
+    $years = [substr($state['today'], 0, 4) => true];
+    foreach ($state['leaves'] as $l) $years[substr($l['start'], 0, 4)] = true;
+    $years = array_map('strval', array_keys($years));
+    rsort($years);
+    $text = function (string $key): string { return is_string($_GET[$key] ?? null) ? trim($_GET[$key]) : ''; };
+    $filters = ['balYear' => in_array($text('balYear'), $years, true) ? $text('balYear') : substr($state['today'], 0, 4), 'balName' => $text('balName'),
+        'balType' => in_array($text('balType'), EMPLOYEE_TYPES, true) ? $text('balType') : '', 'balShow' => in_array($text('balShow'), ['low', 'out', 'pending'], true) ? $text('balShow') : ''];
+    $counts = ['' => 0, 'low' => 0, 'out' => 0, 'pending' => 0];
+    $rows = [];
+    foreach ($state['employees'] as $e) {
+        if ($e['status'] !== 'Active' || ($filters['balType'] !== '' && $e['type'] !== $filters['balType'])
+            || ($filters['balName'] !== '' && mb_stripos(employee_name($e), $filters['balName']) === false)) continue;
+        $balances = leave_year_balances($state, $e['id'], $filters['balYear']);
+        $levels = array_column($balances, 'level');
+        $is = ['' => true, 'low' => in_array('low', $levels, true), 'out' => in_array('out', $levels, true), 'pending' => array_sum(array_column($balances, 'pending')) > 0];
+        foreach ($is as $key => $yes) if ($yes) $counts[$key]++;
+        if ($is[$filters['balShow']]) $rows[] = ['employee' => $e, 'balances' => $balances];
+    }
+    return ['filters' => $filters, 'years' => $years, 'counts' => $counts, 'rows' => $rows];
+}
+
+/* The Leave balances tab: every active employee's days left per leave type. Click a row for the full picture. */
+function leave_monitor_tab(array $state): void
+{
+    $monitor = leave_monitor($state);
+    $filters = $monitor['filters'];
+    $query = ['section' => 'balances'] + $filters;
+    $page = paginate($monitor['rows'], 'balPage', 15);
+    ?>
+    <div class="card-head">
+        <div><h3>Leave balances</h3><p>Days left in <?= h($filters['balYear']) ?>: the yearly allowance less approved leave. Pending requests aren’t deducted.</p></div>
+        <a class="btn sm" href="<?= h(page_url('time-off', $query + ['export' => '1'])) ?>"><?= icon('download') ?> Export CSV</a>
+    </div>
+    <div class="card-body timeoff-filter-toolbar">
+        <div class="timeoff-status-tabs" role="navigation" aria-label="Which balances to show">
+            <?php foreach (['' => 'Everyone', 'low' => 'Running low', 'out' => 'Used up', 'pending' => 'With pending requests'] as $value => $label): ?>
+                <a class="chip-btn<?= $value === $filters['balShow'] ? ' on' : '' ?>" href="<?= h(page_url('time-off', ['balShow' => $value] + $query)) ?>"<?= $value === $filters['balShow'] ? ' aria-current="page"' : '' ?>><?= h($label) ?> <span class="n"><?= $monitor['counts'][$value] ?></span></a>
+            <?php endforeach; ?>
+        </div>
+        <div class="timeoff-filter-row">
+            <?php get_form('time-off'); ?>
+            <input type="hidden" name="section" value="balances">
+            <input type="hidden" name="balShow" value="<?= h($filters['balShow']) ?>">
+            <input class="input sm timeoff-search" type="search" name="balName" value="<?= h($filters['balName']) ?>" placeholder="Find an employee" aria-label="Find an employee">
+            <select class="input sm timeoff-type" name="balType" aria-label="Employment type">
+                <?php foreach (['' => 'All employment types'] + options(EMPLOYEE_TYPES) as $value => $label): ?><option value="<?= h($value) ?>"<?= $filters['balType'] === (string) $value ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?>
+            </select>
+            <select class="input sm timeoff-year" name="balYear" aria-label="Year">
+                <?php foreach ($monitor['years'] as $year): ?><option<?= $filters['balYear'] === $year ? ' selected' : '' ?>><?= h($year) ?></option><?php endforeach; ?>
+            </select>
+            <button class="btn sm">Filter</button></form>
+            <?php link_to('time-off', 'Clear filters', ['section' => 'balances'], 'btn ghost sm timeoff-clear'); ?>
+        </div>
+    </div>
+    <?php if (!$page['rows']): ?>
+        <div class="empty"><strong>No employees match</strong><?php link_to('time-off', 'Clear filters', ['section' => 'balances'], 'btn sm'); ?></div>
+        <?php return; endif; ?>
+    <div class="table-wrap"><table class="data leave-monitor">
+        <thead><tr><th scope="col">Employee</th><?php foreach (LEAVE_TYPES as $type): ?><th scope="col" class="num"><?= h($type) ?></th><?php endforeach; ?></tr></thead>
+        <tbody>
+        <?php foreach ($page['rows'] as $row): $e = $row['employee']; $dialog = 'leave-balance-' . $e['id']; ?>
+            <tr class="is-clickable">
+                <td data-label="Employee"><button type="button" class="leave-row-open" data-leave-balance="<?= h($dialog) ?>" aria-haspopup="dialog"><?= h(employee_name($e)) ?></button><span class="sub"><?= h($e['type']) ?></span></td>
+                <?php foreach ($row['balances'] as $type => $b): ?>
+                    <td class="num" data-label="<?= h($type) ?>">
+                        <span class="leave-left<?= $b['level'] !== '' ? ' is-' . $b['level'] : '' ?>"><strong><?= h(leave_number($b['left'])) ?></strong> of <?= h(leave_number($b['allowance'])) ?></span>
+                        <?php
+                        $notes = [];
+                        if ($b['over'] > 0) $notes[] = leave_number($b['over']) . ' over';
+                        elseif ($b['level'] !== '') $notes[] = $b['level'] === 'out' ? 'Used up' : 'Low';
+                        if ($b['pending'] > 0) $notes[] = leave_number($b['pending']) . ' pending';
+                        if ($notes) echo '<span class="sub">' . h(implode(' · ', $notes)) . '</span>';
+                        ?>
+                    </td>
+                <?php endforeach; ?>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table></div>
+    <?php
+    pagination($page, 'time-off', $query, 'employees', 'balPage');
+    foreach ($page['rows'] as $row) leave_balance_dialog($state, $row, $filters['balYear']);
+    ?>
+    <script>
+        (function () {
+            document.querySelectorAll('[data-leave-balance]').forEach(function (button) {
+                var dialog = document.getElementById(button.dataset.leaveBalance);
+                button.closest('tr').addEventListener('click', function () { dialog.showModal(); });
+                dialog.addEventListener('close', function () { button.focus(); });
+                dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
+            });
+        }());
+    </script>
+    <?php
+}
+
+/* One employee's leave for the year: the balances, and every request behind them with its printable form. */
+function leave_balance_dialog(array $state, array $row, string $year): void
+{
+    $e = $row['employee'];
+    $id = 'leave-balance-' . $e['id'];
+    $requests = array_values(array_filter($state['leaves'], function ($l) use ($e, $year) { return $l['empId'] === $e['id'] && substr($l['start'], 0, 4) === $year; }));
+    ?>
+    <dialog class="modal sign-out-dialog wide leave-balance-dialog" id="<?= h($id) ?>" aria-labelledby="<?= h($id) ?>-title">
+        <div class="modal-head">
+            <div><h2 id="<?= h($id) ?>-title"><?= h(employee_name($e)) ?></h2><p>Leave in <?= h($year) ?> · <?= h($e['type']) ?></p></div>
+            <form method="dialog"><button class="icon-btn" type="submit" aria-label="Close"><?= icon('x', 16) ?></button></form>
+        </div>
+        <div class="modal-body">
+            <?php web_table(['Leave type', 'Allowance', 'Used', 'Pending', 'Left'], array_map(function ($type, $b) {
+                return [$type, leave_number($b['allowance']), leave_number($b['used']), leave_number($b['pending']), leave_number($b['left']) . ($b['over'] > 0 ? ' (' . leave_number($b['over']) . ' over)' : '')];
+            }, array_keys($row['balances']), $row['balances'])); ?>
+            <h3>Requests in <?= h($year) ?></h3>
+            <?php if (!$requests): ?><p class="muted">No leave requests this year.</p>
+            <?php else: web_table(['Type', 'Dates', 'Days', 'Status', 'Form'], array_map(function ($l) {
+                return [$l['type'], self_date_range($l['start'], $l['end']), leave_number($l['days']), function () use ($l) { status_badge($l['status']); },
+                    function () use ($l) { echo '<a href="' . h(page_url('leave-form', ['id' => $l['id']])) . '" target="_blank" rel="noopener">Leave form</a>'; }];
+            }, $requests)); endif; ?>
+        </div>
+        <div class="modal-foot">
+            <?php link_to('employees', 'Employee profile', ['id' => $e['id']], 'btn'); ?>
+            <form method="dialog"><button type="submit" class="btn primary" autofocus>Close</button></form>
+        </div>
+    </dialog>
+    <?php
+}

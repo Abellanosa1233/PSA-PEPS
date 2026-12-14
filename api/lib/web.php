@@ -678,6 +678,13 @@ function export_page(string $page, array $state): void
                 download_attendance_workbook($date, $rows);
             }
             break;
+        case 'time-off': // the Leave balances tab, with its filters
+            $monitor = leave_monitor($state);
+            $rows = [['Year', 'Employee', 'Employment type', 'Leave type', 'Allowance', 'Used', 'Pending', 'Left']];
+            foreach ($monitor['rows'] as $row) {
+                foreach ($row['balances'] as $leaveType => $b) $rows[] = [$monitor['filters']['balYear'], employee_name($row['employee']), $row['employee']['type'], $leaveType, $b['allowance'], $b['used'], $b['pending'], $b['allowance'] - $b['used']];
+            }
+            break;
         case 'reports':
             [$from, $to] = report_range($state);
             $report = descriptive_report_data($state, selected_report_type(), $from, $to);
@@ -687,7 +694,7 @@ function export_page(string $page, array $state): void
             return;
     }
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="' . ($page === 'pds' ? 'employees' : $page) . '.csv"');
+    header('Content-Disposition: attachment; filename="' . (['pds' => 'employees', 'time-off' => 'leave-balances'][$page] ?? $page) . '.csv"');
     $output = fopen('php://output', 'w');
     foreach ($rows as $row) {
         $safe = array_map(function ($v) { return is_string($v) && preg_match('/^(?:\s*[=+@-]|[\t\r\n])/', $v) ? "'" . $v : $v; }, $row);
