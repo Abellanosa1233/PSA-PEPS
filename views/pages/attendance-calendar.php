@@ -28,7 +28,7 @@ foreach ($holidayYears[$first->format('Y')] ?? [] as $md => [$name, $type]) {
 }
 
 /* One day of one employee's DTR, as the calendar shows it: [status, label, times]. */
-$dayStatus = function (array $row, array $p) use ($today, $holidays): array {
+$dayStatus = function (array $row, array $p) use ($today): array {
     $s = $row['slots'];
     $arrive = $s['amIn'] ?? $s['pmIn'];
     $leave = $s['otOut'] ?? $s['pmOut'] ?? $s['amOut'];
@@ -36,13 +36,14 @@ $dayStatus = function (array $row, array $p) use ($today, $holidays): array {
     $outside = $row['date'] < $p['startDate'] || ($p['endDate'] && $row['date'] > $p['endDate']);
     if ($outside) return ['outside', '', ''];
     if ($arrive !== null || $leave !== null) {
-        $late = ($s['amIn'] !== null && $s['amIn'] >= ATTENDANCE_AM_LATE) || ($s['amIn'] === null && $s['pmIn'] !== null && $s['pmIn'] >= ATTENDANCE_PM_LATE);
+        $late = $row['dayOff'] === null && (($s['amIn'] !== null && $s['amIn'] >= ATTENDANCE_AM_LATE) || ($s['amIn'] === null && $s['pmIn'] !== null && $s['pmIn'] >= ATTENDANCE_PM_LATE));
         if ($row['date'] < $today && ($leave === null || $leave === $arrive)) return ['incomplete', 'No time-out', $times];
         return [$late ? 'late' : 'present', $late ? 'Late' : 'On time', $times];
     }
     if ($row['kind'] === 'leave') return ['leave', $row['note'], ''];
+    if ($row['kind'] === 'no_work') return ['nowork', $row['note'], ''];
+    if ($row['kind'] === 'holiday') return ['holiday', $row['note'], ''];
     if ($row['kind'] !== '') return ['order', $row['note'], ''];
-    if (isset($holidays[$row['date']])) return ['holiday', $holidays[$row['date']], ''];
     if ($row['weekend']) return ['weekend', '', ''];
     if ($row['note'] === 'Remote work') return ['remote', 'Remote work', ''];
     if ($row['date'] > $today) return ['future', '', ''];
@@ -117,7 +118,7 @@ $dtrLink = function (string $date) use ($single): string {
         <?php if ($single): ?><div><dt>Hours worked</dt><dd><?= h(sprintf('%d:%02d', intdiv($worked, 60), $worked % 60)) ?></dd></div><?php endif; ?>
     </dl>
     <div class="att-cal-legend" aria-label="What the colours mean">
-        <?php foreach (['present' => 'On time', 'late' => 'Late or no time-out', 'absent' => 'Absent', 'leave' => 'On leave', 'order' => 'Work assignment (Special or Travel Order)', 'holiday' => 'Philippine holiday'] as $key => $name): ?>
+        <?php foreach (['present' => 'On time', 'late' => 'Late or no time-out', 'absent' => 'Absent', 'leave' => 'On leave', 'order' => 'Work assignment (Special or Travel Order)', 'holiday' => 'Philippine holiday', 'nowork' => 'No-work day'] as $key => $name): ?>
             <span class="is-<?= $key ?>"><i aria-hidden="true"></i> <?= h($name) ?></span>
         <?php endforeach; ?>
     </div>
@@ -133,6 +134,8 @@ $dtrLink = function (string $date) use ($single): string {
             $date = $d->format('Y-m-d');
             $info = $days[$date] ?? [];
             $holiday = $holidays[$date] ?? '';
+            $off = dtr_day_off($date);
+            $noWork = ($off['kind'] ?? '') === 'no_work' ? $off['name'] : '';
             $classes = ['att-cal-day'];
             if ((int) $d->format('N') >= 6) $classes[] = 'is-weekend';
             if ($date === $today) $classes[] = 'is-today';
@@ -145,13 +148,14 @@ $dtrLink = function (string $date) use ($single): string {
         ?>
             <<?= $tag ?> class="<?= h(implode(' ', $classes)) ?>" role="cell"<?= $href !== '' ? ' href="' . h($href) . '"' : '' ?> aria-label="<?= h($d->format('l, F j')) ?>">
                 <span class="att-cal-date"><span class="att-cal-dow"><?= $d->format('D') ?></span><span class="att-cal-num"><?= $d->format('j') ?></span><?php if ($date === $today): ?><em>Today</em><?php endif; ?></span>
+                <?php if ($noWork !== '' && (!$single || $info['status'] !== 'nowork')): ?><span class="att-cal-holiday is-nowork" title="<?= h($noWork) ?>"><?= h($noWork) ?></span><?php endif; ?>
                 <?php if ($holiday !== '' && (!$single || $info['status'] !== 'holiday')): ?><span class="att-cal-holiday" title="<?= h($holiday) ?>"><?= h($holiday) ?></span><?php endif; ?>
                 <?php if ($single): ?>
                     <?php if ($info['label'] !== ''): ?><span class="att-cal-status" title="<?= h($info['label']) ?>"><?= h($info['label']) ?></span><?php endif; ?>
                     <?php if ($info['times'] !== ''): ?><span class="att-cal-times"><?= h($info['times']) ?></span><?php if ($info['hours'] !== ''): [$hh, $mm] = explode(':', $info['hours']); ?><span class="att-cal-times"><?= (int) $hh ?>h <?= $mm ?>m worked</span><?php endif; ?><?php endif; ?>
                     <?php if ($info['edited']): ?><span class="att-cal-edited">Edited by HR</span><?php endif; ?>
                 <?php else: ?>
-                    <?php if (array_diff_key($info, ['weekend' => 1, 'future' => 1, 'outside' => 1, 'holiday' => 1, 'remote' => 1])): ?>
+                    <?php if (array_diff_key($info, ['weekend' => 1, 'future' => 1, 'outside' => 1, 'holiday' => 1, 'nowork' => 1, 'remote' => 1])): ?>
                         <ul class="att-cal-counts">
                             <?php foreach ($names + ['pending' => 'Not in yet'] as $key => $name): if (empty($info[$key])) continue; ?>
                                 <li class="is-<?= h($key) ?>"><b><?= (int) $info[$key] ?></b> <?= h($name) ?></li>

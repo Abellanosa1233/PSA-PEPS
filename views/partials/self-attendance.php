@@ -28,9 +28,9 @@ function self_day_summary(array $row, string $workStart): array
         $break = DTR_LUNCH_MINUTES; // in/out only: the lunch hour is deducted
     }
     if ($in === null) {
-        $status = self_order_status($row) ?? (in_array($row['note'], LEAVE_TYPES, true) ? 'On leave' : ($row['note'] === 'Absent' ? 'Absent' : ''));
+        $status = self_order_status($row) ?? self_day_off_status($row) ?? (in_array($row['note'], LEAVE_TYPES, true) ? 'On leave' : ($row['note'] === 'Absent' ? 'Absent' : ''));
     } else {
-        $status = $in > $workStart ? 'Late' : 'On time';
+        $status = $in > $workStart && empty($row['dayOff']) ? 'Late' : 'On time';
     }
     return ['in' => $in, 'out' => $out, 'break' => $break, 'total' => $row['total'], 'status' => $status];
 }
@@ -39,6 +39,12 @@ function self_day_summary(array $row, string $workStart): array
 function self_order_status(array $row): ?string
 {
     return ['special_order' => 'On Special Order', 'travel_order' => 'On Travel Order'][$row['kind'] ?? ''] ?? null;
+}
+
+/* "No work" / "Holiday" for a day off on the work calendar (no punches). */
+function self_day_off_status(array $row): ?string
+{
+    return ['no_work' => 'No work', 'holiday' => 'Holiday'][$row['kind'] ?? ''] ?? null;
 }
 
 function self_week_label(DateTimeImmutable $mon): string
@@ -88,8 +94,8 @@ function self_attendance_log(array $state, int $id): void
         $status = '';
         if ($slots['amIn'] !== null || $slots['pmIn'] !== null) {
             $status = 'On time';
-        } elseif (self_order_status($row) !== null) {
-            $status = self_order_status($row);
+        } elseif ((self_order_status($row) ?? self_day_off_status($row)) !== null) {
+            $status = self_order_status($row) ?? self_day_off_status($row);
         } elseif (in_array($row['note'], LEAVE_TYPES, true)) {
             $status = 'On leave';
         } elseif ($row['note'] === 'Absent') {
@@ -100,7 +106,7 @@ function self_attendance_log(array $state, int $id): void
         foreach ([['amIn', 'amOut', 'Morning'], ['pmIn', 'pmOut', 'Afternoon'], ['otIn', 'otOut', 'Overtime']] as [$inSlot, $outSlot, $label]) {
             $in = $slots[$inSlot];
             $out = $slots[$outSlot];
-            $late = isset($lateFrom[$inSlot]) && $in !== null && $in >= $lateFrom[$inSlot];
+            $late = empty($row['dayOff']) && isset($lateFrom[$inSlot]) && $in !== null && $in >= $lateFrom[$inSlot];
             if ($late) $status = 'Late';
             echo '<div class="self-punch-group"><strong>' . h($label) . '</strong><div class="self-time-pair"><span><small>In</small>';
             echo $in !== null
@@ -118,7 +124,7 @@ function self_attendance_log(array $state, int $id): void
         if (!empty($row['early']) && $status === 'On time') $status = 'Left early';
         if (!empty($row['automatic'])) $status = 'Automatic';
         $style = ['On time' => 'ok', 'Late' => 'warn', 'Absent' => 'bad', 'Left early' => 'bad', 'On leave' => 'plain', 'Automatic' => 'ok'][$status] ?? 'plain';
-        $orderNote = self_order_status($row) !== null ? '<span class="sub">' . h($row['note']) . '</span>' : '';
+        $orderNote = (self_order_status($row) ?? self_day_off_status($row)) !== null ? '<span class="sub">' . h($row['note']) . '</span>' : '';
         echo '<td class="tabular self-total-hours">' . h($total) . '</td>'
             . '<td>' . ($status !== '' ? '<span class="badge ' . $style . '">' . h($status) . '</span>' . $orderNote : '<span class="muted">—</span>') . '</td></tr>';
     }
@@ -140,7 +146,7 @@ function self_week_tiles(array $state, int $id): void
         $day = $row['date'];
         $d = self_day_summary($row, $state['settings']['workStart'] ?? '08:00');
         $isLeave = in_array($row['note'], LEAVE_TYPES, true);
-        $onOrder = self_order_status($row);
+        $onOrder = self_order_status($row) ?? self_day_off_status($row);
         $isPending = (bool) array_filter($pending, function ($l) use ($day) { return $l['start'] <= $day && $l['end'] >= $day; });
         if ($day === $state['today']) {
             $status = $isLeave ? 'On leave' : (!$d['in'] && $onOrder ? $onOrder : ($d['in'] ? (['office' => 'In office', 'remote' => 'Remote'][$rec['status'] ?? ''] ?? 'Checked in') : 'Not checked in'));

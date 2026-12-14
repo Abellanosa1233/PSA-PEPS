@@ -669,15 +669,17 @@ function act_attendance_clock(array $in): array
 function act_event_save(array $in, array $user = []): array
 {
     $id = int_in($in, 'id', false);
-    $start = time_in($in, 'start') ?? fail('Start time is required.', 422, 'start');
-    $end = time_in($in, 'end') ?? fail('End time is required.', 422, 'end');
+    $noWork = !empty($in['noWork']);
+    $hours = $noWork ? settings() : []; // a no-work day covers the office hours unless HR says otherwise
+    $start = time_in($in, 'start') ?? $hours['workStart'] ?? fail('Start time is required.', 422, 'start');
+    $end = time_in($in, 'end') ?? $hours['workEnd'] ?? fail('End time is required.', 422, 'end');
     if ($end <= $start) fail('The event must end after it starts.', 422, 'end');
     ensure_announcements(); // adds events.for_employees on older databases
     if ($id) event_editable($id);
     $importance = one_of(str_in($in, 'importance', 10, false) ?: 'normal', array_keys(EVENT_IMPORTANCE), 'Importance');
-    $vals = [date_in($in, 'date'), $start, $end, str_in($in, 'title', 160, true, 'Title'), str_in($in, 'detail', 255, false), 1, $importance]; // every event is for everyone
-    if ($id) q('UPDATE events SET event_date=?, start_time=?, end_time=?, title=?, detail=?, for_employees=?, importance=? WHERE id = ?', array_merge($vals, [$id]));
-    else q('INSERT INTO events (event_date,start_time,end_time,title,detail,for_employees,importance,created_at,created_by) VALUES (?,?,?,?,?,?,?,NOW(),?)', array_merge($vals, [($user['id'] ?? 0) ?: null])); // everyone else is notified of it (calendar_event_updates)
+    $vals = [date_in($in, 'date'), $start, $end, str_in($in, 'title', 160, true, 'Title'), str_in($in, 'detail', 255, false), 1, $importance, $noWork ? 1 : 0]; // every event is for everyone
+    if ($id) q('UPDATE events SET event_date=?, start_time=?, end_time=?, title=?, detail=?, for_employees=?, importance=?, no_work=? WHERE id = ?', array_merge($vals, [$id]));
+    else q('INSERT INTO events (event_date,start_time,end_time,title,detail,for_employees,importance,no_work,created_at,created_by) VALUES (?,?,?,?,?,?,?,?,NOW(),?)', array_merge($vals, [($user['id'] ?? 0) ?: null])); // everyone else is notified of it (calendar_event_updates)
     return [];
 }
 

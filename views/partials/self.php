@@ -288,9 +288,10 @@ function self_recent_attendance(array $state, int $id, int $days = 14): void
         $weekend = (int) $d->format('N') >= 6;
         if (!$r && !$leave && $weekend) continue;
         $status = $leave ? 'leave' : ($r['status'] ?? '');
+        $off = !$r && !$leave ? dtr_day_off($day) : null;
         $hours = '';
         if ($r && $r['in'] && $r['out']) { $m = intdiv(strtotime($r['out']) - strtotime($r['in']), 60); $hours = intdiv($m, 60) . 'h ' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT) . 'm'; }
-        $rows[] = [$d->format('D, M j'), function () use ($status) { status_badge($status); }, $r['in'] ?? '', $r['out'] ?? '', $hours];
+        $rows[] = [$d->format('D, M j'), function () use ($status, $off) { if ($off) echo '<span class="badge plain">' . h(dtr_day_off_text($off['kind'], $off['name'])) . '</span>'; else status_badge($status); }, $r['in'] ?? '', $r['out'] ?? '', $hours];
     }
     web_table(['Day', 'Status', 'Time in', 'Time out', 'Hours'], $rows);
     echo '</section>';
@@ -472,13 +473,13 @@ function calendar_event_updates(bool $allEvents, int $userId): array
 {
     ensure_announcements(); // events.created_at / created_by on older databases
     $updates = [];
-    $rows = q('SELECT id, event_date, start_time, title, importance, created_at FROM events
-                WHERE created_at >= ? AND event_date >= CURDATE() AND source IS NULL
+    $rows = q('SELECT id, event_date, start_time, title, importance, no_work, created_at FROM events
+                WHERE created_at >= ? AND (event_date >= CURDATE() OR no_work = 1) AND source IS NULL
                   AND (created_by IS NULL OR created_by <> ?) ORDER BY created_at DESC LIMIT 5', [date('Y-m-d H:i:s', strtotime('-7 days')), $userId])->fetchAll();
     foreach ($rows as $e) {
         $updates[] = [
-            'title' => ($e['importance'] === 'urgent' ? 'Urgent event: ' : ($e['importance'] === 'important' ? 'Important event: ' : 'New event: ')) . $e['title'],
-            'detail' => date('D, M j', strtotime($e['event_date'])) . ' · ' . date('g:i A', strtotime($e['start_time'])),
+            'title' => ($e['no_work'] ? 'No-work day: ' : '') . ($e['no_work'] ? '' : ($e['importance'] === 'urgent' ? 'Urgent event: ' : ($e['importance'] === 'important' ? 'Important event: ' : 'New event: '))) . $e['title'],
+            'detail' => date('D, M j', strtotime($e['event_date'])) . ' · ' . ($e['no_work'] ? 'Nobody is counted absent' : date('g:i A', strtotime($e['start_time']))),
             'ok' => true, 'class' => $e['importance'] === 'urgent' ? 'is-bad' : ($e['importance'] === 'important' ? 'is-warn' : 'is-ok'), 'icon' => 'calendar', 'when' => $e['created_at'], 'calendar' => true, 'key' => 'event:' . $e['id'],
             'href' => page_url('work-calendar', ['date' => $e['event_date']]),
         ];

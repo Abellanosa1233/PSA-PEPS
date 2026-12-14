@@ -464,7 +464,7 @@ if ($isPost) {
         'coe.request' => ['honorific', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
         'coe.update' => ['requestId', 'honorific', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
         'coe.send' => ['requestId', 'draftRevision'],
-        'event.save' => ['id', 'date', 'title', 'detail', 'start', 'end', 'importance'],
+        'event.save' => ['id', 'date', 'title', 'detail', 'start', 'end', 'importance', 'noWork'],
         'position.save' => ['id', 'title', 'department', 'type', 'location'],
         'candidate.save' => ['positionId', 'name', 'email', 'source'],
         'profile.save' => ['name', 'role'],

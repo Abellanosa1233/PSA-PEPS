@@ -374,10 +374,10 @@ function dtr_in_schedule(array $s, string $start, string $end): int
 
 /* Time-outs made while still on duty: [slot => minutes before the half day's end]. Leaving before 12:00 noon in the
    morning, or before the end of office hours in the afternoon. A lunch-out after noon counts only once it turns out
-   to be the last time-out after 1:00. Weekends, holidays and approved leave ($leave: full, am, pm) are not duty. */
+   to be the last time-out after 1:00. Weekends, holidays, no-work days and approved leave ($leave: full, am, pm) are not duty. */
 function dtr_early_outs(array $s, string $day, string $start, string $end, string $leave = ''): array
 {
-    if ($leave === 'full' || (int) date('N', strtotime($day)) >= 6 || dtr_is_holiday($day)) return [];
+    if ($leave === 'full' || (int) date('N', strtotime($day)) >= 6 || dtr_day_off($day) !== null) return [];
     $lunchEnd = '13:00';
     $early = [];
     $noon = min(DTR_NOON, $end);
@@ -390,13 +390,26 @@ function dtr_early_outs(array $s, string $day, string $start, string $end, strin
     return $early;
 }
 
-/* A national holiday without work (philippine-holidays.php). */
-function dtr_is_holiday(string $day): bool
+/* A day nobody has to work, from the work calendar: an event HR marked as a no-work day, or a national holiday.
+   ['kind' => 'no_work'|'holiday', 'name' => …], or null on an ordinary day. */
+function dtr_day_off(string $day): ?array
 {
-    static $years = null;
+    static $years = null, $events = null;
     if ($years === null) $years = require __DIR__ . '/philippine-holidays.php';
+    if ($events === null) {
+        // Only reads: adding the column here could commit an open transaction (ensure_announcements adds it).
+        $has = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'no_work'", [DB_NAME])->fetchColumn();
+        $events = $has ? array_column(q('SELECT event_date, title FROM events WHERE no_work = 1 ORDER BY id DESC')->fetchAll(), 'title', 'event_date') : [];
+    }
+    if (isset($events[$day])) return ['kind' => 'no_work', 'name' => $events[$day]];
     $holiday = $years[substr($day, 0, 4)][substr($day, 5)] ?? null;
-    return $holiday !== null && $holiday[1] !== 'working';
+    return $holiday !== null && $holiday[1] !== 'working' ? ['kind' => 'holiday', 'name' => $holiday[0]] : null;
+}
+
+/* "No work: Christmas party" / "Holiday: Rizal Day" */
+function dtr_day_off_text(string $kind, string $name): string
+{
+    return ($kind === 'no_work' ? 'No work: ' : 'Holiday: ') . $name;
 }
 
 /* "1h 06m before 5:00 PM": how early a time-out was. */
@@ -505,10 +518,12 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
         [$regular, $overtime] = dtr_worked($slots);
         $undertime = 0;
         $kind = '';
+        $dayOff = dtr_day_off($day);
         if (!$times) {
             foreach ($leaves as $l) if ($l['start_date'] <= $day && $l['end_date'] >= $day) $note = $l['leave_type'];
             if ($note !== '') { $kind = 'leave'; $totals['daysOnLeave']++; }
             if ($note === '' && $order !== null) { $note = $order['label']; $kind = $order['type']; $totals['daysOnOrder']++; }
+            if ($note === '' && $dayOff !== null) { $note = $dayOff['name']; $kind = $dayOff['kind']; }
             if ($note === '' && $weekend) $note = $d->format('l');
             if ($note === '' && isset($records[$day]) && $records[$day]['status'] === 'remote') $note = 'Remote work';
             $outside = $day < $employee['startDate'] || ($employee['endDate'] && $day > $employee['endDate']);
@@ -519,7 +534,7 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
             // has an arrival and a departure.
             $arrived = $slots['amIn'] ?? $slots['pmIn'];
             $left = $slots['otOut'] ?? $slots['pmOut'] ?? $slots['amOut'];
-            if (!$weekend && $arrived !== null && $left !== null && $left > $arrived) $undertime = max(0, $requiredMinutes - dtr_in_schedule($slots, $settings['workStart'] ?? '08:00', $settings['workEnd'] ?? '17:00'));
+            if (!$weekend && $dayOff === null && $arrived !== null && $left !== null && $left > $arrived) $undertime = max(0, $requiredMinutes - dtr_in_schedule($slots, $settings['workStart'] ?? '08:00', $settings['workEnd'] ?? '17:00'));
         }
         $leavePart = '';
         foreach ($leaves as $l) if ($l['start_date'] <= $day && $l['end_date'] >= $day) $leavePart = $l['day_length'] ?: 'full';
@@ -530,7 +545,7 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
         $totals['undertime'] += $undertime;
         $rows[] = ['day' => (int) $d->format('j'), 'date' => $day, 'weekend' => $weekend, 'slots' => $slots,
             'total' => dtr_hm($regular + $overtime), 'note' => $note, 'kind' => $kind, 'undertime' => $undertime, 'early' => $early,
-            'edited' => $edit, 'recorded' => $recorded,
+            'edited' => $edit, 'recorded' => $recorded, 'dayOff' => $dayOff,
             'automatic' => $edit === null && !isset($corrections[$day]) && (bool) array_filter($punches, function ($punch) {
                 return strpos($punch['source'], 'auto:') === 0;
             })];

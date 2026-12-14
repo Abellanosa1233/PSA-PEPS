@@ -75,6 +75,7 @@ function build_state(array $user): array
             'importance' => isset(EVENT_IMPORTANCE[$e['importance'] ?? '']) ? $e['importance'] : 'normal',
             'source' => $e['source'] ?? null, // null: added by HR, so editable
             'createdAt' => $e['created_at'] ?? null,
+            'noWork' => !empty($e['no_work']),
         ];
     }, q('SELECT * FROM events ORDER BY event_date, start_time')->fetchAll());
 

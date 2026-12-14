@@ -80,7 +80,7 @@ function action_success_message(string $action, array $input): string
         'attendance.set' => 'Attendance updated.',
         'attendance.fill' => 'Attendance fill completed.',
         'attendance.clock' => $attendanceClockMessage,
-        'event.save' => 'Schedule event saved.',
+        'event.save' => !empty($input['noWork']) ? 'No-work day saved. Nobody is counted absent that day.' : 'Schedule event saved.',
         'event.delete' => 'Schedule event removed.',
         'position.save' => 'Recruitment role saved.',
         'position.status' => ($input['status'] ?? '') === 'open' ? 'Recruitment role reopened.' : 'Recruitment role closed.',
@@ -393,6 +393,15 @@ function attendance_assignments(array $state, string $date): array
         if ($r['start'] <= $date && ($r['end'] ?: $r['start']) >= $date) $out[$r['empId']] = $r['type'];
     }
     return $out;
+}
+
+/* The event forms' "No work on this day" box (act_event_save). Ticking it fills empty times with the office hours. */
+function event_no_work_field(array $state, bool $checked): void
+{
+    $start = $state['settings']['workStart'] ?? '08:00';
+    $end = $state['settings']['workEnd'] ?? '17:00';
+    echo '<label class="full event-no-work"><input type="checkbox" name="noWork" value="1"' . ($checked ? ' checked' : '') . ' onchange="if (this.checked) { var f = this.form.elements; f.start.value = f.start.value || \'' . h($start) . '\'; f.end.value = f.end.value || \'' . h($end) . '\'; }">'
+        . '<span><strong>No work on this day</strong><small>For a sudden break or an office event without duty, such as a Christmas party. The whole day is off: nobody is counted absent, late or undertime, and the DTR shows the event. You can also add it for a past date.</small></span></label>';
 }
 
 function attendance_records(array $state, string $date): array

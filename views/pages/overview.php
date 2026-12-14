@@ -91,8 +91,9 @@ $eventGeneralError = $eventFormError && !in_array($eventErrorField, ['date', 'ti
                     $workday = $dateObject->format('Y-m-d');
                     $daily = attendance_records($state, $workday);
                     $counts = ['office' => 0, 'remote' => 0, 'away' => 0];
+                    $dayOff = dtr_day_off($workday); // nobody is away on a day without work
                     foreach ($daily as [, $record, $onLeave]) {
-                        if ($onLeave || ($record['status'] === '' && $workday < $today)) $counts['away']++;
+                        if ($onLeave || ($record['status'] === '' && $workday < $today && !$dayOff)) $counts['away']++;
                         elseif (isset($counts[$record['status']])) $counts[$record['status']]++;
                     }
                     $x = 58 + $i * 138.8 + 45.4;
@@ -101,8 +102,8 @@ $eventGeneralError = $eventFormError && !in_array($eventErrorField, ['date', 'ti
                 ?>
                     <a href="<?= h(page_url('attendance', ['date' => $workday])) ?>">
                         <text x="<?= $x + 24 ?>" y="168" text-anchor="middle"><?= h($dateObject->format('D')) ?></text>
-                        <?php if (!$daily || $workday > $today): ?>
-                            <rect x="<?= $x ?>" y="<?= $chartTop ?>" width="48" height="<?= $chartHeight ?>" rx="4" fill="none" stroke="var(--line-strong)" stroke-dasharray="3 3"><title>No data yet</title></rect>
+                        <?php if (!$daily || $workday > $today || ($dayOff && !$counts['office'] && !$counts['remote'])): ?>
+                            <rect x="<?= $x ?>" y="<?= $chartTop ?>" width="48" height="<?= $chartHeight ?>" rx="4" fill="none" stroke="var(--line-strong)" stroke-dasharray="3 3"><title><?= h($dayOff ? dtr_day_off_text($dayOff['kind'], $dayOff['name']) : 'No data yet') ?></title></rect>
                         <?php else: ?>
                             <defs><clipPath id="<?= h($clipId) ?>"><rect x="<?= $x ?>" y="<?= $chartTop ?>" width="48" height="<?= $chartHeight ?>" rx="4"/></clipPath></defs>
                             <g clip-path="url(#<?= h($clipId) ?>)">
@@ -190,6 +191,7 @@ $eventGeneralError = $eventFormError && !in_array($eventErrorField, ['date', 'ti
                 <?php
                 field('start', 'Start time', $eventFormValues['start'] ?? '', 'time', true, $eventErrorField === 'start' ? $eventErrorMessage : '');
                 field('end', 'End time', $eventFormValues['end'] ?? '', 'time', true, $eventErrorField === 'end' ? $eventErrorMessage : '');
+                event_no_work_field($state, !empty($eventFormValues['noWork']));
                 ?>
             </div>
         </div>

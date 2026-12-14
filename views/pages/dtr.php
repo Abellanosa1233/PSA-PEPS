@@ -249,10 +249,11 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
                     $r = $byDay[$day] ?? null;
                     $s = $r['slots'] ?? [];
                     $any = $r !== null && array_filter($s);
-                    // Leave and official business replace the times; weekends and absences stay blank, as on the paper form.
+                    // Leave, official business, holidays and no-work days replace the times; weekends and absences stay blank, as on the paper form.
                     $label = '';
                     if ($r !== null && !$any) {
                         if ($r['kind'] === 'leave') $label = mb_strtoupper($r['note']);
+                        elseif (in_array($r['kind'], ['no_work', 'holiday'], true)) $label = mb_strtoupper(dtr_day_off_text($r['kind'], $r['note']));
                         elseif ($r['kind'] !== '') $label = $r['note'];
                         elseif ($r['note'] === 'Remote work') $label = 'WORK FROM HOME';
                     }

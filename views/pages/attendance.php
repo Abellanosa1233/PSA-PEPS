@@ -6,6 +6,8 @@ $future = $date > $state['today'];
 $past = $date < $state['today'];
 $counts = ['office' => 0, 'remote' => 0, 'special_order' => 0, 'travel_order' => 0, 'away' => 0, 'leave' => 0, '' => 0];
 $labels = ['office' => 'In office', 'remote' => 'Remote', 'special_order' => 'On Special Order', 'travel_order' => 'On Travel Order', 'away' => 'Away', 'leave' => 'On leave', '' => 'Not recorded'];
+$dayOff = dtr_day_off($date); // a holiday, or an event HR marked as a no-work day on the work calendar
+if ($dayOff) $labels[''] = $dayOff['kind'] === 'no_work' ? 'No work' : 'Holiday';
 $search = trim((string) ($_GET['q'] ?? ''));
 // People on an approved SO/TO are out on official business, even though their attendance is filled in automatically.
 $assigned = attendance_assignments($state, $date);
@@ -90,7 +92,7 @@ $orderLabel = function (int $empId) use ($date): string {
             <a class="btn" href="<?= h(page_url('attendance-calendar', ['month' => substr($date, 0, 7)])) ?>"><?= icon('calendar') ?> Calendar view</a>
             <a class="btn" href="<?= h(page_url('dtr', ['emp' => 'all', 'month' => substr($date, 0, 7), 'half' => (int) substr($date, 8, 2) <= 15 ? 'first' : 'second'])) ?>"><?= icon('file') ?> Print DTRs</a>
         </div>
-        <?php if (!$future && !$past): ?>
+        <?php if (!$future && !$past && !$dayOff): ?>
             <div class="attendance-toolbar-primary" role="group" aria-label="Attendance actions"><?php action_button('attendance.fill', 'Mark unrecorded as in office', ['date' => $date]); ?></div>
         <?php endif; ?>
     </div>
@@ -130,6 +132,13 @@ $orderLabel = function (int $empId) use ($date): string {
         <?php endforeach; ?>
     </div>
 </section>
+<?php if ($dayOff): ?>
+<section class="card attendance-day-off"><div class="card-body">
+    <?= icon('calendar', 18) ?>
+    <div><strong><?= h(dtr_day_off_text($dayOff['kind'], $dayOff['name'])) ?></strong><p>Nobody is counted absent, late or undertime on this day. Times that people did record are kept.</p></div>
+    <a class="btn sm" href="<?= h(page_url('work-calendar', ['date' => $date])) ?>">Open in Work calendar</a>
+</div></section>
+<?php endif; ?>
 <?php hr_corrections_card($state); ?>
 <section class="card web-directory attendance-register" id="attendance-directory">
     <div class="card-head attendance-register-head">
@@ -217,7 +226,7 @@ $orderLabel = function (int $empId) use ($date): string {
                                     <?php if (isset($early[$key])): // timed out while still on duty ?>
                                         <div class="attendance-punctuality"><span class="badge bad" title="<?= h('Timed out during duty hours, ' . dtr_early_text($slots[$key], $early[$key])) ?>">Left early</span><small class="attendance-early-note"><?= h(dtr_early_text($slots[$key], $early[$key])) ?></small></div>
                                     <?php endif; ?>
-                                    <?php if ($lateFrom !== null && !$onLeave): ?>
+                                    <?php if ($lateFrom !== null && !$onLeave && !$dayOff): ?>
                                         <?php $late = $slots[$key] >= $lateFrom; ?>
                                         <div class="attendance-punctuality"><span class="badge <?= $late ? 'bad' : 'ok' ?>"><?= $late ? 'Late' : 'On time' ?></span></div>
                                     <?php endif; ?>
