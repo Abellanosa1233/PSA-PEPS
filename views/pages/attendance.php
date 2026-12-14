@@ -23,7 +23,9 @@ $now = new DateTimeImmutable();
 // Full-day leave that date: empId => leave type. Like the DTR, these people (and those on an SO/TO)
 // show the leave type or order number instead of clock times, and aren't counted as working.
 $leaveTypes = [];
+$leaveParts = []; // empId => full, am or pm: no duty then (dtr_early_outs)
 foreach ($state['leaves'] as $l) {
+    if ($l['status'] === 'approved' && $l['start'] <= $date && $l['end'] >= $date) $leaveParts[$l['empId']] = $l['dayLength'] ?? 'full';
     if ($l['status'] === 'approved' && $l['start'] <= $date && $l['end'] >= $date && ($l['dayLength'] ?? 'full') !== 'half') $leaveTypes[$l['empId']] = $l['type'];
 }
 // HR edits a day here as on the DTR (act_dtr_edit): not their own, and not the COE / SO-only roles.
@@ -188,6 +190,7 @@ $orderLabel = function (int $empId) use ($date): string {
                     $slots = attendance_day_slots((int) $person['id'], $date, $record);
                     [$regular, $overtime] = dtr_worked($slots);
                     $minutes = $regular + $overtime;
+                    $early = dtr_early_outs($slots, $date, $state['settings']['workStart'] ?? '08:00', $state['settings']['workEnd'] ?? '17:00', $leaveParts[$person['id']] ?? '');
                     $away = '';
                     if (isset($leaveTypes[$person['id']])) $away = $leaveTypes[$person['id']];
                     elseif (isset($assigned[$person['id']])) $away = $orderLabel((int) $person['id']) ?: $labels[$assigned[$person['id']]];
@@ -210,7 +213,10 @@ $orderLabel = function (int $empId) use ($date): string {
                         <?php foreach (['amIn' => ATTENDANCE_AM_LATE, 'amOut' => null, 'pmIn' => ATTENDANCE_PM_LATE, 'pmOut' => null] as $key => $lateFrom): ?>
                             <td>
                                 <?php if ($slots[$key]): ?>
-                                    <time datetime="<?= h($slots[$key]) ?>"><?= h(date('g:i A', strtotime($slots[$key]))) ?></time>
+                                    <time<?= isset($early[$key]) ? ' class="attendance-early-out"' : '' ?> datetime="<?= h($slots[$key]) ?>"><?= h(date('g:i A', strtotime($slots[$key]))) ?></time>
+                                    <?php if (isset($early[$key])): // timed out while still on duty ?>
+                                        <div class="attendance-punctuality"><span class="badge bad" title="<?= h('Timed out during duty hours, ' . dtr_early_text($slots[$key], $early[$key])) ?>">Left early</span><small class="attendance-early-note"><?= h(dtr_early_text($slots[$key], $early[$key])) ?></small></div>
+                                    <?php endif; ?>
                                     <?php if ($lateFrom !== null && !$onLeave): ?>
                                         <?php $late = $slots[$key] >= $lateFrom; ?>
                                         <div class="attendance-punctuality"><span class="badge <?= $late ? 'bad' : 'ok' ?>"><?= $late ? 'Late' : 'On time' ?></span></div>
@@ -247,6 +253,7 @@ $orderLabel = function (int $empId) use ($date): string {
         <?php pagination($pageRows, 'attendance', ['date' => $date] + $filters, 'employees'); ?>
     <?php endif; ?>
 </section>
+<?php hr_time_changes_card(); ?>
 <?php if ($canEdit && !$future): ?>
 <dialog class="modal attendance-edit-dialog" id="attendance-edit" aria-labelledby="attendance-edit-title">
     <form method="post" action="<?= h(page_url('attendance', ['date' => $date] + array_filter($filters))) ?>">

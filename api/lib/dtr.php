@@ -372,6 +372,40 @@ function dtr_in_schedule(array $s, string $start, string $end): int
     return $within($s['amIn'], $s['amOut']) + $within($s['pmIn'], $s['pmOut']);
 }
 
+/* Time-outs made while still on duty: [slot => minutes before the half day's end]. Leaving before 12:00 noon in the
+   morning, or before the end of office hours in the afternoon. A lunch-out after noon counts only once it turns out
+   to be the last time-out after 1:00. Weekends, holidays and approved leave ($leave: full, am, pm) are not duty. */
+function dtr_early_outs(array $s, string $day, string $start, string $end, string $leave = ''): array
+{
+    if ($leave === 'full' || (int) date('N', strtotime($day)) >= 6 || dtr_is_holiday($day)) return [];
+    $lunchEnd = '13:00';
+    $early = [];
+    $noon = min(DTR_NOON, $end);
+    $out = $s['amOut'] ?? null;
+    if ($out !== null && $leave !== 'am' && $start < DTR_NOON && $out < $noon) $early['amOut'] = dtr_minutes($noon) - dtr_minutes($out);
+    if ($leave === 'pm' || $end <= $lunchEnd) return $early;
+    if ($out !== null && $out > $lunchEnd && $out < $end && ($s['pmIn'] ?? null) === null && ($s['pmOut'] ?? null) === null) $early['amOut'] = dtr_minutes($end) - dtr_minutes($out);
+    $out = $s['pmOut'] ?? null;
+    if ($out !== null && $out < $end) $early['pmOut'] = dtr_minutes($end) - max(dtr_minutes($lunchEnd), dtr_minutes($out));
+    return $early;
+}
+
+/* A national holiday without work (philippine-holidays.php). */
+function dtr_is_holiday(string $day): bool
+{
+    static $years = null;
+    if ($years === null) $years = require __DIR__ . '/philippine-holidays.php';
+    $holiday = $years[substr($day, 0, 4)][substr($day, 5)] ?? null;
+    return $holiday !== null && $holiday[1] !== 'working';
+}
+
+/* "1h 06m before 5:00 PM": how early a time-out was. */
+function dtr_early_text(string $out, int $minutes): string
+{
+    $until = date('g:i A', strtotime('2000-01-01 ' . max($out, $out < DTR_NOON ? $out : '13:00')) + $minutes * 60);
+    return ($minutes >= 60 ? intdiv($minutes, 60) . 'h ' . sprintf('%02dm', $minutes % 60) : $minutes . ' min') . ' before ' . $until;
+}
+
 function dtr_hm(int $minutes): string
 {
     return $minutes > 0 ? intdiv($minutes, 60) . ':' . str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT) : '';
@@ -429,7 +463,7 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
         [$id, $from->format('Y-m-d'), $to->format('Y-m-d')])->fetchAll() as $r) {
         $records[$r['work_date']] = $r;
     }
-    $leaves = q("SELECT leave_type, start_date, end_date FROM leave_requests WHERE emp_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ?",
+    $leaves = q("SELECT leave_type, start_date, end_date, day_length FROM leave_requests WHERE emp_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ?",
         [$id, $to->format('Y-m-d'), $from->format('Y-m-d')])->fetchAll();
     $orders = dtr_official_orders($id, $from->format('Y-m-d'), $to->format('Y-m-d'));
 
@@ -487,11 +521,15 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
             $left = $slots['otOut'] ?? $slots['pmOut'] ?? $slots['amOut'];
             if (!$weekend && $arrived !== null && $left !== null && $left > $arrived) $undertime = max(0, $requiredMinutes - dtr_in_schedule($slots, $settings['workStart'] ?? '08:00', $settings['workEnd'] ?? '17:00'));
         }
+        $leavePart = '';
+        foreach ($leaves as $l) if ($l['start_date'] <= $day && $l['end_date'] >= $day) $leavePart = $l['day_length'] ?: 'full';
+        // Out on an official order: leaving the office isn't leaving work.
+        $early = $order === null ? dtr_early_outs($slots, $day, $settings['workStart'] ?? '08:00', $settings['workEnd'] ?? '17:00', $leavePart) : [];
         $totals['regular'] += $regular;
         $totals['overtime'] += $overtime;
         $totals['undertime'] += $undertime;
         $rows[] = ['day' => (int) $d->format('j'), 'date' => $day, 'weekend' => $weekend, 'slots' => $slots,
-            'total' => dtr_hm($regular + $overtime), 'note' => $note, 'kind' => $kind, 'undertime' => $undertime,
+            'total' => dtr_hm($regular + $overtime), 'note' => $note, 'kind' => $kind, 'undertime' => $undertime, 'early' => $early,
             'edited' => $edit, 'recorded' => $recorded,
             'automatic' => $edit === null && !isset($corrections[$day]) && (bool) array_filter($punches, function ($punch) {
                 return strpos($punch['source'], 'auto:') === 0;
@@ -741,9 +779,69 @@ function dtr_edit_slots(array $edit): array
     return ['amIn' => $edit['amIn'], 'amOut' => $edit['amOut'], 'pmIn' => $edit['pmIn'], 'pmOut' => $edit['pmOut'], 'otIn' => null, 'otOut' => null];
 }
 
+/* Every version of an edited day (dtr_edits keeps only the latest): the times before and after, who and why.
+   kind: edit | correction (an approved attendance correction) | remove. earlier_lost: carried over from dtr_edits
+   when this table was added, so the versions before it aren't known. */
+function ensure_dtr_edit_log(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    ensure_dtr_edits();
+    if (!q("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = 'dtr_edit_log'", [DB_NAME])->fetchColumn()) {
+        db()->exec("CREATE TABLE IF NOT EXISTS dtr_edit_log (
+            id INT AUTO_INCREMENT PRIMARY KEY, emp_id INT NOT NULL, work_date DATE NOT NULL, kind VARCHAR(12) NOT NULL DEFAULT 'edit',
+            was_times VARCHAR(120) NOT NULL, now_times VARCHAR(120) NOT NULL, reason VARCHAR(255) NOT NULL DEFAULT '',
+            earlier_lost TINYINT(1) NOT NULL DEFAULT 0,
+            edited_by INT NULL, edited_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_dtr_log_day (emp_id, work_date), INDEX idx_dtr_log_at (edited_at),
+            CONSTRAINT fk_dtr_log_emp FOREIGN KEY (emp_id) REFERENCES employees(id) ON DELETE CASCADE,
+            CONSTRAINT fk_dtr_log_user FOREIGN KEY (edited_by) REFERENCES users(id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        foreach (q('SELECT * FROM dtr_edits ORDER BY edited_at')->fetchAll() as $e) {
+            $hm = function (?string $t): ?string { return $t === null ? null : substr($t, 0, 5); };
+            // Before HR's edit: the day's punches, or its attendance summary as it was.
+            $punches = attendance_day_punches((int) $e['emp_id'], $e['work_date']);
+            $was = $punches ? attendance_punch_slots($punches) : dtr_slots(array_values(array_filter([$hm($e['prev_in']), $hm($e['prev_out'])])));
+            $now = ['amIn' => $hm($e['am_in']), 'amOut' => $hm($e['am_out']), 'pmIn' => $hm($e['pm_in']), 'pmOut' => $hm($e['pm_out'])];
+            q('INSERT INTO dtr_edit_log (emp_id, work_date, kind, was_times, now_times, reason, earlier_lost, edited_by, edited_at)
+               SELECT ?,?,?,?,?,?,1,?,? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM dtr_edit_log WHERE emp_id = ? AND work_date = ?)',
+                [$e['emp_id'], $e['work_date'], $e['from_correction'] ? 'correction' : 'edit', json_encode(array_intersect_key($was, $now)), json_encode($now),
+                 $e['reason'], $e['edited_by'], $e['edited_at'], $e['emp_id'], $e['work_date']]);
+        }
+    }
+    $checked = true;
+}
+
+function dtr_edit_log_add(int $empId, string $day, string $kind, array $was, array $now, string $reason, array $user): void
+{
+    q('INSERT INTO dtr_edit_log (emp_id, work_date, kind, was_times, now_times, reason, edited_by) VALUES (?,?,?,?,?,?,?)',
+        [$empId, $day, $kind, json_encode($was), json_encode($now), $reason, ($user['id'] ?? 0) ?: null]);
+}
+
+/* Days whose times were edited since $since, most recently edited first. Each has all its versions, newest first. */
+function dtr_edited_days(string $since = '-60 days'): array
+{
+    ensure_dtr_edit_log();
+    $days = [];
+    foreach (q('SELECT l.*, TRIM(CONCAT(p.first_name, " ", p.last_name)) AS employee,
+                       COALESCE(NULLIF(TRIM(CONCAT(e.first_name, " ", e.last_name)), ""), u.display_name) AS editor
+                  FROM dtr_edit_log l
+                  JOIN (SELECT emp_id, work_date, MAX(id) AS latest FROM dtr_edit_log WHERE edited_at >= ? GROUP BY emp_id, work_date) r
+                    ON r.emp_id = l.emp_id AND r.work_date = l.work_date
+                  JOIN employees p ON p.id = l.emp_id
+                  LEFT JOIN users u ON u.id = l.edited_by LEFT JOIN employees e ON e.id = u.employee_id
+                 ORDER BY r.latest DESC, l.id DESC', [date('Y-m-d H:i:s', strtotime($since))])->fetchAll() as $r) {
+        $key = $r['emp_id'] . ':' . $r['work_date'];
+        $days[$key] = $days[$key] ?? ['empId' => (int) $r['emp_id'], 'employee' => $r['employee'], 'date' => $r['work_date'], 'versions' => []];
+        $days[$key]['versions'][] = ['kind' => $r['kind'], 'was' => json_decode($r['was_times'], true) ?: [], 'now' => json_decode($r['now_times'], true) ?: [],
+            'reason' => $r['reason'], 'by' => (string) $r['editor'], 'at' => $r['edited_at'], 'earlierLost' => (bool) $r['earlier_lost']];
+    }
+    return array_values($days);
+}
+
 function act_dtr_edit(array $in, array $user, bool $fromCorrection = false): array
 {
-    ensure_dtr_edits(); // before the transaction: DDL commits
+    ensure_dtr_edit_log(); // before the transaction: DDL commits
     $emp = employee_exists(int_in($in, 'empId'));
     $day = date_in($in, 'date', true, 'Date');
     if ($day > today()) fail('You can only edit today or an earlier day.', 422, 'date');
@@ -771,6 +869,7 @@ function act_dtr_edit(array $in, array $user, bool $fromCorrection = false): arr
                 q('DELETE FROM attendance WHERE emp_id = ? AND work_date = ?', [$emp['id'], $day]);
             }
             $now = $slotsNow();
+            dtr_edit_log_add((int) $emp['id'], $day, 'remove', $was, $now, '', $user);
             db()->commit();
             return ['empId' => (int) $emp['id'], 'date' => $day, 'removed' => true, 'was' => $was, 'now' => $now];
         }
@@ -799,6 +898,10 @@ function act_dtr_edit(array $in, array $user, bool $fromCorrection = false): arr
                 [$day, $emp['id'], $set[0], count($set) > 1 ? end($set) : null]);
         } else {
             q('UPDATE attendance SET time_in = NULL, time_out = NULL WHERE emp_id = ? AND work_date = ?', [$emp['id'], $day]);
+        }
+        // Saved again without changing anything: not a new version.
+        if (!$existing || $was !== $times || $existing['reason'] !== $reason) {
+            dtr_edit_log_add((int) $emp['id'], $day, $fromCorrection ? 'correction' : 'edit', $was, $times, $reason, $user);
         }
         db()->commit();
     } catch (Throwable $e) {

@@ -130,6 +130,10 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
   .edits ul { margin: 0; padding-left: 18px; }
   .edits li + li { margin-top: 4px; }
   .edits small { color: var(--soft); }
+  .days td.early-out { color: #c01818; font-weight: 700; }
+  .early-outs { margin-top: 12px; padding: 10px 12px; border: 1px solid #f3c2c2; border-radius: 8px; background: #fdf1f1; color: #8a1c1c; font: 12px/1.4 "Inter", "Segoe UI", Arial, sans-serif; }
+  .early-outs strong { display: block; margin-bottom: 4px; }
+  .early-outs ul { margin: 0; padding-left: 18px; }
   .edit-hint { margin: 10px 0 0; color: #52647a; font: 12px/1.4 "Inter", "Segoe UI", Arial, sans-serif; }
   dialog.dtr-edit { width: min(440px, calc(100% - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 12px; color: var(--ui-text); box-shadow: 0 24px 60px rgba(15, 23, 42, .28); }
   dialog.dtr-edit::backdrop { background: rgba(15, 23, 42, .45); }
@@ -150,6 +154,7 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
   @media print {
     .day-btn { color: inherit; text-decoration: none; }
     .days tr.edited td { background: none; }
+    .days td.early-out { color: inherit; font-weight: inherit; } /* the printed form stays plain black */
   }
   /* Printed: each A4 page is two equal halves (105 mm each), one form centred in each, with a dashed cut line
      down the middle, so the page can be cut in half into two DTRs of the same size. No page margins, so the
@@ -255,6 +260,9 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
                 ?>
                     <?php
                     $edit = $r['edited'] ?? null;
+                    $earlyCell = function (string $slot) use ($r, $s): string { // left during duty hours: red
+                        return isset($r['early'][$slot]) ? ' class="early-out" title="' . h('Left early: ' . dtr_early_text($s[$slot], $r['early'][$slot])) . '"' : '';
+                    };
                     $canDay = $editable && $r !== null && $r['date'] <= $today && $r['date'] >= $e['startDate'] && (!$e['endDate'] || $r['date'] <= $e['endDate']);
                     ?>
                     <tr<?= $edit ? ' class="edited" title="' . h('Edited by HR: ' . $edit['reason']) . '"' : '' ?>>
@@ -268,9 +276,9 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
                             <td class="note" colspan="4" title="<?= h($label) ?>"><?= h($label) ?></td>
                         <?php else: ?>
                             <td><?= h(dtr_clock24($s['amIn'] ?? null)) ?></td>
-                            <td><?= h(dtr_clock24($s['amOut'] ?? null)) ?></td>
+                            <td<?= $earlyCell('amOut') ?>><?= h(dtr_clock24($s['amOut'] ?? null)) ?></td>
                             <td><?= h(dtr_clock24($s['pmIn'] ?? null)) ?></td>
-                            <td><?= h(dtr_clock24($s['otOut'] ?? $s['pmOut'] ?? null)) ?></td>
+                            <td<?= isset($s['otOut']) ? '' : $earlyCell('pmOut') ?>><?= h(dtr_clock24($s['otOut'] ?? $s['pmOut'] ?? null)) ?></td>
                         <?php endif; ?>
                         <td><?= h($h) ?></td><td><?= h($m) ?></td>
                     </tr>
@@ -283,6 +291,17 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
             <div class="verified">VERIFIED as to the prescribed office hours:</div>
             <div class="in-charge"><?= h(mb_strtoupper($inCharge)) ?></div>
             <div class="in-charge-cap">In Charge</div>
+            <?php $earlyRows = array_filter($card['rows'], function ($row) { return !empty($row['early']); });
+            if ($earlyRows): ?>
+                <div class="early-outs no-print">
+                    <strong>Timed out during duty hours (<?= count($earlyRows) ?>)</strong>
+                    <ul>
+                    <?php foreach ($earlyRows as $row): foreach ($row['early'] as $slot => $minutes): ?>
+                        <li><b><?= h(date('M j', strtotime($row['date']))) ?></b>: out at <?= h(date('g:i A', strtotime($row['slots'][$slot])) . ', ' . dtr_early_text($row['slots'][$slot], $minutes)) ?></li>
+                    <?php endforeach; endforeach; ?>
+                    </ul>
+                </div>
+            <?php endif; ?>
             <?php $edited = array_values(array_filter($card['rows'], function ($row) { return !empty($row['edited']); }));
             if ($edited): ?>
                 <div class="edits no-print">

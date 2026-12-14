@@ -700,6 +700,9 @@
 .attendance-clock-actions [hidden] { display: none; }
 .attendance-punctuality { margin-top: 4px; }
 .attendance-log-late { color: var(--bad); }
+/* Timed out while still on duty (dtr_early_outs) */
+.attendance-early-out { color: var(--bad); font-weight: 600; }
+.attendance-early-note { display: block; margin-top: 3px; color: var(--bad); font-size: 10.5px; }
 .work-calendar-page-head { padding-bottom: 0; }
 .work-calendar-kicker { display: block; margin-bottom: 4px; color: var(--primary); font-size: 10px; font-weight: 700; letter-spacing: .09em; }
 .work-calendar-page-head h1 { font-size: 25px; letter-spacing: -.025em; }
@@ -4792,3 +4795,16 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
   background: color-mix(in srgb, var(--primary) 8%, var(--surface));
   box-shadow: inset 0 0 0 1px var(--primary), 0 0 14px color-mix(in srgb, var(--primary) 45%, transparent);
 }
+
+/* Recent time changes (hr_time_changes_card): the times before and after, and every version of a day */
+.dtr-change-times { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.dtr-change-times li { white-space: nowrap; }
+.dtr-change-times small { display: inline-block; min-width: 84px; color: var(--fg-3); }
+.dtr-versions-dialog { width: min(520px, calc(100% - 32px)); padding: 0; }
+.dtr-versions-dialog::backdrop { background: rgba(15, 23, 42, .45); }
+.dtr-versions { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.dtr-versions > li { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.dtr-versions > li:first-child { border-color: var(--primary); }
+.dtr-versions p { margin: 0; font-size: 12.5px; }
+.dtr-version-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dtr-version-head small { margin-left: auto; color: var(--fg-3); }

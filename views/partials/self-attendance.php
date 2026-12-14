@@ -108,15 +108,16 @@ function self_attendance_log(array $state, int $id): void
                 : '<span class="muted">—</span>';
             echo '</span><span><small>Out</small>';
             echo $out !== null
-                ? '<time class="tabular" datetime="' . h($out) . '">' . h(self_clock12($out)) . '</time>'
+                ? '<time class="tabular' . (isset($row['early'][$outSlot]) ? ' attendance-early-out" title="' . h('Left early: ' . dtr_early_text($out, $row['early'][$outSlot])) : '') . '" datetime="' . h($out) . '">' . h(self_clock12($out)) . '</time>'
                 : '<span class="muted">—</span>';
             echo '</span>';
             if ($inSlot === 'otIn' && $overtime !== null) echo '<small class="self-overtime-hours">Duration ' . h($overtimeLabel) . '</small>';
             echo '</div></div>';
         }
         echo '</div></td>';
+        if (!empty($row['early']) && $status === 'On time') $status = 'Left early';
         if (!empty($row['automatic'])) $status = 'Automatic';
-        $style = ['On time' => 'ok', 'Late' => 'warn', 'Absent' => 'bad', 'On leave' => 'plain', 'Automatic' => 'ok'][$status] ?? 'plain';
+        $style = ['On time' => 'ok', 'Late' => 'warn', 'Absent' => 'bad', 'Left early' => 'bad', 'On leave' => 'plain', 'Automatic' => 'ok'][$status] ?? 'plain';
         $orderNote = self_order_status($row) !== null ? '<span class="sub">' . h($row['note']) . '</span>' : '';
         echo '<td class="tabular self-total-hours">' . h($total) . '</td>'
             . '<td>' . ($status !== '' ? '<span class="badge ' . $style . '">' . h($status) . '</span>' . $orderNote : '<span class="muted">—</span>') . '</td></tr>';
@@ -219,4 +220,83 @@ function hr_corrections_card(array $state): void
     }, $correctionPage['rows']));
     pagination($correctionPage, 'attendance', array_diff_key($_GET, ['correctionPage' => true, 'page' => true]), 'corrections', 'correctionPage');
     echo '</section>';
+}
+
+/* The times one edit changed, before and after: "Morning in  7:50 AM → 8:00 AM". */
+function dtr_version_changes(array $version): void
+{
+    $clock = function (?string $hm): string { return $hm ? date('g:i A', strtotime('2000-01-01 ' . $hm)) : 'blank'; };
+    $any = false;
+    echo '<ul class="dtr-change-times">';
+    foreach (CORRECTION_SLOTS as $slot => [, $label]) {
+        $was = $version['was'][$slot] ?? null;
+        $now = $version['now'][$slot] ?? null;
+        if ($was === $now) continue;
+        $any = true;
+        echo '<li><small>' . h($label) . '</small> <span class="' . ($was ? 'record-change-old' : 'muted') . '">' . h($clock($was)) . '</span> <span aria-label="changed to">→</span> <strong>' . h($clock($now)) . '</strong></li>';
+    }
+    echo '</ul>';
+    if (!$any) echo '<span class="muted">No time changed</span>';
+}
+
+/* HR: the days whose times were edited lately, below the Attendance page's register. A row opens all the versions
+   of that day (dtr_edited_days) in a dialog. */
+function hr_time_changes_card(): void
+{
+    $days = dtr_edited_days();
+    $kinds = ['edit' => ['Edited by HR', 'warn'], 'correction' => ['Correction approved', 'ok'], 'remove' => ['Edit removed', 'plain']];
+    echo '<section class="card record-change-rows record-change-card is-below-list" id="time-changes"><div class="card-head"><div><h3>Recent time changes</h3>'
+        . '<p class="muted">Attendance edited in the last 60 days, on any date. Click a row to see every version.</p></div></div>';
+    if (!$days) {
+        echo '<div class="empty"><strong>No changes yet</strong><span>When someone in HR edits a day’s times, the times before and after appear here.</span></div></section>';
+        return;
+    }
+    $list = paginate($days, 'changesPage', 10);
+    $dayLink = function (array $d): string { return page_url('attendance', ['date' => $d['date'], 'q' => $d['employee']]) . '#attendance-directory'; };
+    web_table(['Employee', 'Latest change', 'Changed by', 'Status', 'Actions'], array_map(function ($d) use ($kinds, $dayLink) {
+        $latest = $d['versions'][0];
+        $key = $d['empId'] . '-' . $d['date'];
+        return [
+            function () use ($d, $key, $dayLink) { echo '<a href="' . h($dayLink($d)) . '" data-time-versions="' . h($key) . '"><strong>' . h($d['employee']) . '</strong></a><span class="sub">' . h(date('D, M j, Y', strtotime($d['date']))) . '</span>'; },
+            function () use ($latest) { dtr_version_changes($latest); },
+            function () use ($latest) { echo h($latest['by'] ?: 'HR') . '<span class="sub">' . h(date('M j, Y · g:i A', strtotime($latest['at']))) . '</span>'; },
+            function () use ($d, $latest, $kinds) {
+                [$label, $style] = $kinds[$latest['kind']] ?? $kinds['edit'];
+                echo '<span class="badge ' . $style . '">' . h($label) . '</span>';
+                if (count($d['versions']) > 1) echo '<span class="sub">' . count($d['versions']) . ' versions</span>';
+            },
+            function () use ($d, $key, $dayLink) { echo '<a class="btn sm" href="' . h($dayLink($d)) . '" data-time-versions="' . h($key) . '" aria-label="' . h('View the changes to ' . $d['employee'] . '’s times') . '">View</a>'; },
+        ];
+    }, $list['rows']));
+    pagination($list, 'attendance', array_diff_key($_GET, ['changesPage' => true, 'page' => true]), 'edited days', 'changesPage');
+    echo '</section>';
+
+    foreach ($list['rows'] as $d) {
+        $id = 'time-versions-' . $d['empId'] . '-' . $d['date'];
+        echo '<dialog class="modal dtr-versions-dialog" id="' . h($id) . '" aria-labelledby="' . h($id) . '-title"><div class="modal-head"><div><h2 id="' . h($id) . '-title">' . h($d['employee']) . '</h2><p>'
+            . h(date('l, F j, Y', strtotime($d['date']))) . '</p></div></div><div class="modal-body"><ol class="dtr-versions">';
+        foreach ($d['versions'] as $i => $v) {
+            [$label, $style] = $kinds[$v['kind']] ?? $kinds['edit'];
+            echo '<li><div class="dtr-version-head"><span class="badge ' . $style . '">' . h($label) . '</span>' . ($i === 0 ? '<strong>Latest</strong>' : '')
+                . '<small>' . h(($v['by'] ?: 'HR') . ' · ' . date('M j, Y · g:i A', strtotime($v['at']))) . '</small></div>';
+            dtr_version_changes($v);
+            if ($v['reason'] !== '') echo '<p>Reason: ' . h($v['reason']) . '</p>';
+            if ($v['earlierLost']) echo '<p class="muted">Compared with the times recorded before HR edited this day. Versions in between weren’t kept.</p>';
+            echo '</li>';
+        }
+        echo '</ol></div><div class="modal-foot"><form method="dialog"><button class="btn">Close</button></form><a class="btn primary" href="' . h($dayLink($d)) . '">Go to this day</a></div></dialog>';
+    }
+    ?>
+    <script>
+    document.addEventListener('click', function (event) {
+        var link = event.target.closest('[data-time-versions]');
+        if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            var dialog = document.getElementById('time-versions-' + link.getAttribute('data-time-versions'));
+            if (dialog && dialog.showModal) { event.preventDefault(); dialog.showModal(); }
+        } else if (event.target.matches('dialog.dtr-versions-dialog')) {
+            event.target.close(); // a click outside the box
+        }
+    });
+    </script>
+    <?php
 }
