@@ -570,6 +570,16 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
         $kind = '';
         $dayOff = dtr_day_off($day);
         $halfOff = dtr_half_off($day);
+        $leavePart = '';
+        $leaveHalf = null; // ['part' => am|pm, 'name' => leave type]: the other half is still worked
+        foreach ($dayOff === null ? $leaves : [] as $l) {
+            if ($l['start_date'] > $day || $l['end_date'] < $day) continue;
+            $leavePart = $l['day_length'] ?: 'full';
+            if ($leavePart !== 'full') $leaveHalf = ['part' => $leavePart, 'name' => $l['leave_type']];
+        }
+        // The part of the day without duty: no work, approved leave, or one of each.
+        $off = $halfOff['part'] ?? '';
+        if ($leavePart !== '') $off = $off === '' || $off === $leavePart ? $leavePart : 'full';
         if (!$times) {
             if ($dayOff === null) foreach ($leaves as $l) if ($l['start_date'] <= $day && $l['end_date'] >= $day) $note = $l['leave_type'];
             if ($note !== '') { $kind = 'leave'; $totals['daysOnLeave']++; }
@@ -585,18 +595,16 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
             // has an arrival and a departure.
             $arrived = $slots['amIn'] ?? $slots['pmIn'];
             $left = $slots['otOut'] ?? $slots['pmOut'] ?? $slots['amOut'];
-            if (!$weekend && $dayOff === null && $arrived !== null && $left !== null && $left > $arrived) {
+            if (!$weekend && $dayOff === null && $off !== 'full' && $arrived !== null && $left !== null && $left > $arrived) {
                 $dutyStart = $settings['workStart'] ?? '08:00';
                 $dutyEnd = $settings['workEnd'] ?? '17:00';
                 $required = $requiredMinutes;
                 // Work in one half only: that half is the required day.
-                if (($halfOff['part'] ?? '') === 'am') { $dutyStart = max('13:00', $dutyStart); $required = max(0, dtr_minutes($dutyEnd) - dtr_minutes($dutyStart)); }
-                if (($halfOff['part'] ?? '') === 'pm') { $dutyEnd = min(DTR_NOON, $dutyEnd); $required = max(0, dtr_minutes($dutyEnd) - dtr_minutes($dutyStart)); }
+                if ($off === 'am') { $dutyStart = max('13:00', $dutyStart); $required = max(0, dtr_minutes($dutyEnd) - dtr_minutes($dutyStart)); }
+                if ($off === 'pm') { $dutyEnd = min(DTR_NOON, $dutyEnd); $required = max(0, dtr_minutes($dutyEnd) - dtr_minutes($dutyStart)); }
                 $undertime = max(0, $required - dtr_in_schedule($slots, $dutyStart, $dutyEnd));
             }
         }
-        $leavePart = '';
-        foreach ($leaves as $l) if ($l['start_date'] <= $day && $l['end_date'] >= $day) $leavePart = $l['day_length'] ?: 'full';
         // Out on an official order: leaving the office isn't leaving work.
         $early = $order === null ? dtr_early_outs($slots, $day, $settings['workStart'] ?? '08:00', $settings['workEnd'] ?? '17:00', $leavePart) : [];
         $totals['regular'] += $regular;
@@ -604,7 +612,7 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
         $totals['undertime'] += $undertime;
         $rows[] = ['day' => (int) $d->format('j'), 'date' => $day, 'weekend' => $weekend, 'slots' => $slots,
             'total' => dtr_hm($regular + $overtime), 'note' => $note, 'kind' => $kind, 'undertime' => $undertime, 'early' => $early,
-            'edited' => $edit, 'recorded' => $recorded, 'dayOff' => $dayOff, 'halfOff' => $halfOff,
+            'edited' => $edit, 'recorded' => $recorded, 'dayOff' => $dayOff, 'halfOff' => $halfOff, 'leaveHalf' => $leaveHalf,
             'automatic' => $edit === null && !isset($corrections[$day]) && (bool) array_filter($punches, function ($punch) {
                 return strpos($punch['source'], 'auto:') === 0;
             })];

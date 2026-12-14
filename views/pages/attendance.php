@@ -31,7 +31,7 @@ $leaveTypes = [];
 $leaveParts = []; // empId => full, am or pm: no duty then (dtr_early_outs)
 foreach ($dayOff ? [] : $state['leaves'] as $l) {
     if ($l['status'] === 'approved' && $l['start'] <= $date && $l['end'] >= $date) $leaveParts[$l['empId']] = $l['dayLength'] ?? 'full';
-    if ($l['status'] === 'approved' && $l['start'] <= $date && $l['end'] >= $date && ($l['dayLength'] ?? 'full') !== 'half') $leaveTypes[$l['empId']] = $l['type'];
+    if ($l['status'] === 'approved' && $l['start'] <= $date && $l['end'] >= $date && ($l['dayLength'] ?? 'full') === 'full') $leaveTypes[$l['empId']] = $l['type'];
 }
 // HR edits a day here as on the DTR (act_dtr_edit): not their own, and not the COE / SO-only roles.
 $canEdit = !$future && !is_document_role($user);

@@ -261,10 +261,15 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
                 ?>
                     <?php
                     $edit = $r['edited'] ?? null;
-                    // A morning or an afternoon without work shows the event in that half, unless someone recorded times in it.
-                    $half = $label === '' ? ($r['halfOff'] ?? null) : null;
-                    if ($half && ((int) date('N', strtotime($r['date'])) >= 6 || array_filter(array_intersect_key($s, array_flip($half['part'] === 'am' ? ['amIn', 'amOut'] : ['pmIn', 'pmOut', 'otIn', 'otOut']))))) $half = null;
-                    $halfCell = $half ? '<td class="note" colspan="2" title="' . h('No work: ' . $half['name']) . '">' . 'NO WORK</td>' : '';
+                    // A morning or an afternoon without work, or on leave, says so in that half, unless times were recorded in it.
+                    $halfCells = ['am' => '', 'pm' => ''];
+                    if ($label === '' && $r !== null && (int) date('N', strtotime($r['date'])) < 6) {
+                        foreach ([['leaveHalf', null], ['halfOff', 'NO WORK']] as [$key, $text]) { // no work wins: leave isn't charged for it
+                            $half = $r[$key] ?? null;
+                            if (!$half || array_filter(array_intersect_key($s, array_flip($half['part'] === 'am' ? ['amIn', 'amOut'] : ['pmIn', 'pmOut', 'otIn', 'otOut'])))) continue;
+                            $halfCells[$half['part']] = '<td class="note" colspan="2" title="' . h(($text ? 'No work: ' : 'On leave: ') . $half['name']) . '">' . h($text ?? mb_strtoupper($half['name'])) . '</td>';
+                        }
+                    }
                     $earlyCell = function (string $slot) use ($r, $s): string { // left during duty hours: red
                         return isset($r['early'][$slot]) ? ' class="early-out" title="' . h('Left early: ' . dtr_early_text($s[$slot], $r['early'][$slot])) . '"' : '';
                     };
@@ -280,11 +285,11 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
                         <?php if ($label !== ''): ?>
                             <td class="note" colspan="4" title="<?= h($label) ?>"><?= h($label) ?></td>
                         <?php else: ?>
-                            <?php if (($half['part'] ?? '') === 'am'): ?><?= $halfCell ?><?php else: ?>
+                            <?php if ($halfCells['am'] !== ''): ?><?= $halfCells['am'] ?><?php else: ?>
                             <td><?= h(dtr_clock24($s['amIn'] ?? null)) ?></td>
                             <td<?= $earlyCell('amOut') ?>><?= h(dtr_clock24($s['amOut'] ?? null)) ?></td>
                             <?php endif; ?>
-                            <?php if (($half['part'] ?? '') === 'pm'): ?><?= $halfCell ?><?php else: ?>
+                            <?php if ($halfCells['pm'] !== ''): ?><?= $halfCells['pm'] ?><?php else: ?>
                             <td><?= h(dtr_clock24($s['pmIn'] ?? null)) ?></td>
                             <td<?= isset($s['otOut']) ? '' : $earlyCell('pmOut') ?>><?= h(dtr_clock24($s['otOut'] ?? $s['pmOut'] ?? null)) ?></td>
                             <?php endif; ?>
