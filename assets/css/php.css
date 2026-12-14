@@ -2967,6 +2967,7 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
   display: grid;
   grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
   align-content: start;
+  align-items: start; /* each card keeps its own height: a long list of corrections doesn't stretch the DTR card */
   gap: 12px;
   min-width: 0;
 }

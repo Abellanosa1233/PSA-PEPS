@@ -27,11 +27,12 @@ Where the system stands against the client's requirements (the five modules and 
 | Leave | CTO (compensatory time-off) earned through overtime | Not yet | The DTR already records overtime. |
 | Leave | Printing leave forms | Not yet | |
 | PDS | PDS profiles (CS Form 212), including COSW and JO employees | Done | Printable, laid out like the form. |
-| PDS | Authorized users view and update; the admin adds employees; all records centralized | Done | Employees also update their own PDS from **My profile**. CSV import and Excel export. |
+| PDS | Authorized users view and update; the admin adds employees; all records centralized | Done | Employees edit their own PDS too; HR confirms each edit before it's saved. CSV import and Excel export. |
 | Attendance | Biometric records brought in and converted to the DTR | Done | Import the device's attendance log. |
 | Attendance | DTR generated and monitored per employee | Done | CS Form No. 48, printed two to a page with a cut line. |
-| Attendance | DTR editable by authorized users | Done | From the DTR or the **Attendance** daily register; the employee is notified. |
+| Attendance | DTR editable by authorized users | Done | From the DTR or the **Attendance** daily register; the employee is notified, and every version of an edited day is kept. |
 | Attendance | Attendance monitoring with a calendar view | Done | **Calendar view**, for HR (everyone or one employee) and for each employee. |
+| Attendance | Office breaks and holidays aren't counted as absences | Done | HR marks a **no-work day** on the Work calendar; national holidays are built in. Whole days only. |
 | Attendance | Details to agree with the client | Partial | Undertime follows the fixed office hours in **Settings** (8:00–5:00). To confirm: whether the office uses flexible time. |
 | Users | Employee, HR admin, Secretary, plus Office Head, HR Head and Temporary access | Done | See **Roles and access**. The Focal Person role isn't separate (see COE). |
 
@@ -70,7 +71,10 @@ Every change is recorded in the **System log**.
 
 * **Employees:** search and filter, add, edit, offboard, delete. Import from CSV (with a downloadable template) and export to Excel.
 * Each employee has a profile with their information, employment details, leave balance and history, attendance, documents and their sign-in access.
-* Employees keep some details up to date themselves in **My profile**: preferred name, personal email, phone, home address and emergency contact. Personal and emergency details are visible only to the employee and HR.
+* Employees edit their own details in **My profile** (name, work and personal email, phone, home address and emergency contact) and in their **Personal Data Sheet**. Personal and emergency details are visible only to the employee and HR.
+* **HR confirms employees' edits.** An employee's edit is sent to HR and isn't saved yet. HR sees every field before and after, asks the employee in person whether they made the change and whether it's correct, then confirms it or declines it with a reason. The employee can withdraw it while it waits.
+* **Employees proofread HR's edits.** When HR changes an employee's details, the change is saved and the employee is notified, with a before-and-after preview. They mark it as reviewed or report a mistake.
+* **Changes to details**, the card below the PDS and below HR's PDS list, shows these edits; click a row to open one.
 * HR shares documents with one employee from their profile, or with everyone under **Settings → Company documents**, and sees who has acknowledged them.
 
 ### 5. Attendance and the Daily Time Record (DTR)
@@ -81,13 +85,16 @@ Time in and out comes from the office biometric device:
 2. Export the attendance log from the device or its software (the `attlog` .dat/.txt file, or a CSV/text export). Each line needs the user number and the date and time of the punch. `YYYY-MM-DD HH:MM[:SS]` and `MM/DD/YYYY h:mm AM/PM` are both read.
 3. **Attendance → Import biometrics** and upload the file. Punches already imported are skipped, so overlapping exports are safe. Unknown user numbers are listed so HR can add them to the right employee and import again.
 
-The **DTR** (`/dtr`) uses **CS Form No. 48**: Morning IN/OUT, Afternoon IN/OUT, Overtime IN/OUT and the daily total, for days 1–15, 16–end, or the whole month, with the certification line and signatures. Late clock-ins show in red. Days on a signed SO or a Travel Order show the order number instead of times, and leave days show the leave type. Punches are placed in order: the first morning punch is Morning IN, the lunch punches are Morning OUT and Afternoon IN, the next is Afternoon OUT, and any later ones are Overtime. Scans within 2 minutes count once. An in/out-only day has the lunch hour deducted.
+The **DTR** (`/dtr`) uses **CS Form No. 48**: Morning IN/OUT, Afternoon IN/OUT, Overtime IN/OUT and the daily total, for days 1–15, 16–end, or the whole month, with the certification line and signatures. Days on a signed SO or a Travel Order show the order number instead of times, leave days show the leave type, and holidays and no-work days show their name. Punches are placed in order: the first morning punch is Morning IN, the lunch punches are Morning OUT and Afternoon IN, the next is Afternoon OUT, and any later ones are Overtime. Scans within 2 minutes count once. An in/out-only day has the lunch hour deducted.
 
 Undertime (CS Form 48) counts only time inside office hours (from **Settings**, 8:00–12:00 and 1:00–5:00): arriving early doesn't make up for arriving late, leaving early or a missing half day.
 
+* **Early time-outs show in red.** Timing out during duty hours (before 12:00 noon, or before the end of office hours in the afternoon) is red on the DTR, in the **Attendance** register and in **My attendance**, with how early it was. The printed DTR stays black. Weekends, holidays, no-work days, approved leave and days on an order don't count.
+* **No-work days.** For a sudden break or an office event without duty, such as a Christmas party, HR adds an event on the **Work calendar** and ticks **No work on this day**. Past dates work too. Nobody is counted absent, late or undertime that day, and times people did record are kept. National holidays work the same way.
 * **The DTR stays editable.** Authorized HR users edit a day's four times (with a reason) from the DTR or from the **Attendance** daily register, and can remove the edit to bring back the recorded times. HR can't edit their own attendance. The employee is notified when HR changes their attendance.
+* **Recent time changes**, the card below the register, lists the days HR edited in the last 60 days. Click a row to see every version of that day: the times before and after, who changed them, when and why.
 * **Attendance corrections.** From **My attendance**, an employee asks to correct any of the four times (morning in/out, afternoon in/out) and explains what happened, with an optional supporting file. It opens a request in **Contact HR**, where HR can ask questions and approves or declines it. Approving changes only the times asked for, so the morning and the afternoon can be corrected separately.
-* **Calendar view.** **Attendance → Calendar view** shows a month at a glance for everyone or one employee (present, late, incomplete, absent, on leave, on an order, holidays), in the work calendar's colours. Employees have the same for themselves.
+* **Calendar view.** **Attendance → Calendar view** shows a month at a glance for everyone or one employee (present, late, incomplete, absent, on leave, on an order, holidays, no-work days), in the work calendar's colours. Employees have the same for themselves.
 * Employees print their own DTR from **My attendance**. HR prints one from an employee's profile, or everyone's with **Attendance → Print DTRs**. Two DTRs fit on one A4 page, with a cut line between them.
 * Web clock-ins also count as punches. **Attendance** shows each day's status (office, remote, away, on SO/TO, on leave) with CSV import and export.
 
@@ -96,7 +103,7 @@ Undertime (CS Form 48) counts only time inside office hours (from **Settings**, 
 | Page | What it does |
 | --- | --- |
 | Overview | KPIs, weekly attendance chart, calendar with events, pending requests and who is out on official business today. Employees get their own: leave balances, today's attendance and clock in/out, schedule and company updates. |
-| Work calendar | Signed SOs, approved Travel Orders and leave, released COEs, company events and Philippine holidays, by month. |
+| Work calendar | Signed SOs, approved Travel Orders and leave, released COEs, company events and Philippine holidays, by month. HR can mark an event as a no-work day, which attendance and the DTR follow. |
 | Contact HR / HR requests | Employees send HR a request (topic, subject, message, attachment) and follow the replies. Attendance corrections arrive here too, and HR decides them inside the request. In **HR requests**, one HR member accepts a request; from then on only they can open and work on it, and they can pass it on to another HR member with a reason. The HR Head, Office Head and Super Admin can reassign any request or take it over. The employee always just sees "HR", and internal notes stay hidden from them. |
 | Mail | Internal mail between HR and employees with subjects, attachments, replies and an optional email alert. |
 | Chat | Instant messenger: one-to-one and group chats, pictures and files, emoji, GIFs, reactions, replies, edit/delete, "typing…" and "Seen". Chat stays inside the system; formal messages go through Mail. |
@@ -104,7 +111,7 @@ Undertime (CS Form 48) counts only time inside office hours (from **Settings**, 
 | Reports | Headcount, turnover, attendance rate, leave by type and other summaries by employment type. |
 | Supervisor workspace | For anyone someone reports to: their team's attendance today, and the team's Special/Travel Order requests to approve or decline. Teammates also see who is out (on leave, on an SO or TO) without the details. |
 | System log | Every change: who made it, with which role, to whom and when. Filter by area, employee, result and dates; download as CSV. Entries can't be edited or deleted. Message contents are never logged. |
-| Notifications | The bell lists what needs attention (requests to decide, decisions on your requests, HR replies, attendance changes, new calendar events) and updates by itself. Opening one marks it read; **Mark all as read** clears them; the number counts only unread ones. Someone with a role sees the notifications of both workspaces in either one. The grid menu (Mail, Chat, HR requests / Contact HR) shows live counts, each in its own colour, as does the sidebar. |
+| Notifications | The bell lists what needs attention (requests to decide, decisions on your requests, HR replies, changes to personal details, attendance changes, new calendar events) and updates by itself. Opening one marks it read; **Mark all as read** clears them; the number counts only unread ones. Someone with a role sees the notifications of both workspaces in either one. The grid menu (Mail, Chat, HR requests / Contact HR) shows live counts, each in its own colour, as does the sidebar. |
 | Settings | Company details, office hours, leave allowances, company updates and documents, profile photo, password and theme (light/dark). |
 | Help & resources | How-tos for each workspace. Employees reach HR from **Contact HR**. |
 
@@ -120,7 +127,7 @@ Everyone signs in with their own account. Someone who holds a role switches betw
 | Admin / HR | HR staff | Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Can't change roles. |
 | Secretary | e.g. the office secretary | Prepares COEs and Special Orders: generate, print, upload the signed copy and send. No approvals. |
 | Temporary | e.g. OJT trainees in HR | Same as Secretary, until an end date; switches off by itself. |
-| Employee | Everyone else | Only their own records: overview, time off, COE, Special Orders, attendance and DTR, profile, Contact HR, Mail and Chat. |
+| Employee | Everyone else | Only their own records (edits to their details wait for HR's confirmation): overview, time off, COE, Special Orders, attendance and DTR, profile, Contact HR, Mail and Chat. |
 
 Nobody can approve, decide or issue their own requests, except the **Office Head**: with nobody above them in the office, they decide their own leave, Special and Travel Orders, attendance corrections and COEs (and are notified of them), and edit their own employee record (their CSS position still changes only with **Hand over Office Head**). Nobody can change their own role, attendance or employment status, and nobody else in HR can edit their own employee record. The rules are enforced on the server (`authorize_action()` in `api/lib/dispatch.php`, `api/lib/roles.php` and `scope_state_to_employee()` in `api/lib/state.php`), not only hidden in the menus. Offboarding or deleting an employee stops their sign-in immediately.
 
@@ -181,6 +188,8 @@ PSA-PEPS/
     special-orders.php          Special Orders
     profile.php, coe-scan.php   My profile, COE release and phone scan
     dtr.php                     biometrics, DTR, HR edits, corrections and automatic attendance
+    record-changes.php          changes to employees' details: HR's confirmation, previews to proofread
+    philippine-holidays.php     national holidays by year
     hr-requests.php             Contact HR / HR requests
     messages.php, chat.php      Mail and Chat
     system-log.php              System log
@@ -194,5 +203,5 @@ To change a screen, edit its template in `views/pages/` and refresh the browser.
 ## Database
 
 * Database `horizon_hrms`. Credentials are in `api/config.php`.
-* Main tables: `users`, `employees`, `positions`, `settings`, `leave_requests`, `employee_requests` (COE, Special Order and Travel Order requests), `attendance`, `attendance_punches`, `attendance_corrections`, `dtr_edits`, `events`, `announcements`, `employee_documents`, `document_acknowledgements`, `candidates`, `role_changes`, `role_transfer_requests`, `system_log`, `hr_requests` and `hr_request_messages`, `messages`, the `chat_*` tables, `coe_scans`, `so_branding` and `notification_reads`. Newer tables and columns are added automatically on first use.
+* Main tables: `users`, `employees`, `positions`, `settings`, `leave_requests`, `employee_requests` (COE, Special Order and Travel Order requests), `attendance`, `attendance_punches`, `attendance_corrections`, `dtr_edits` (the current edit of a day), `dtr_edit_log` (every version), `record_changes` (edits to employees' details), `events`, `announcements`, `employee_documents`, `document_acknowledgements`, `candidates`, `role_changes`, `role_transfer_requests`, `system_log`, `hr_requests` and `hr_request_messages`, `messages`, the `chat_*` tables, `coe_scans`, `so_branding` and `notification_reads`. Newer tables and columns are added automatically on first use.
 * Back up with phpMyAdmin (**Export**).
