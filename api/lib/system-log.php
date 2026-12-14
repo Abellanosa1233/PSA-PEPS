@@ -313,7 +313,7 @@ function system_log_describe(string $action, array $in, array $user, array $resu
         case 'candidate.move':
             return ['Recruitment', 'Moved candidate ' . ($before['candidate']['name'] ?? '#' . ($in['id'] ?? '?')) . ' to ' . ($in['stage'] ?? ''), null];
         case 'event.save':
-            return ['Calendar', ($before['event'] ? 'Edited the event “' : 'Added the event “') . ($in['title'] ?? '') . '” on ' . system_log_dates($in['date'] ?? null) . (!empty($in['noWork']) ? ' as a no-work day' : ''), null];
+            return ['Calendar', ($before['event'] ? 'Edited the event “' : 'Added the event “') . ($in['title'] ?? '') . '” on ' . system_log_dates($in['date'] ?? null) . (!empty($in['noWork']) ? ' (' . mb_strtolower(NO_WORK_LABELS[$in['noWork']] ?? '') . ')' : ''), null];
         case 'event.delete':
             return ['Calendar', 'Deleted the event “' . ($before['event']['title'] ?? '') . '”' . (!empty($before['event']['event_date']) ? ' on ' . system_log_dates($before['event']['event_date']) : ''), null];
         case 'document.upload':

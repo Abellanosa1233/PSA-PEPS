@@ -4638,7 +4638,7 @@ span.so-paper-value { padding-top: 9px; font-weight: 600; }
 /* One colour pair per status */
 .att-cal .is-present { --att: var(--primary); --att-bg: color-mix(in srgb, var(--primary) 13%, var(--surface)); }
 .att-cal .is-late, .att-cal .is-incomplete { --att: var(--important); --att-bg: var(--important-bg); }
-.att-cal .is-absent { --att: var(--bad); --att-bg: var(--bad-bg); }
+.att-cal .is-absent, .att-cal .is-early { --att: var(--bad); --att-bg: var(--bad-bg); }
 .att-cal .is-leave { --att: var(--ok); --att-bg: var(--ok-bg); }
 .att-cal .is-order { --att: var(--info); --att-bg: var(--surface-2); }
 .att-cal .is-holiday, .att-cal .is-nowork { --att: var(--holiday); --att-bg: var(--holiday-bg); }
@@ -4678,6 +4678,7 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .att-cal-holiday:not(.is-nowork)::before, .is-holiday .att-cal-status::before { content: "Holiday · "; font-weight: 500; }
 .att-cal .is-order .att-cal-status { color: var(--fg); }
 .att-cal-times { font-size: 11.5px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.att-cal-times.attendance-early-out { color: var(--bad); }
 .att-cal-edited { font-size: 10.5px; font-style: italic; color: var(--fg-2); }
 .att-cal-counts { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .att-cal-counts li { padding: 3px 6px; border-left: 3px solid var(--att); border-radius: 5px; background: var(--att-bg); color: var(--fg); font-size: 11px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -4812,11 +4813,9 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .dtr-version-head small { margin-left: auto; color: var(--fg-3); }
 
 /* No-work days: an event HR marks so that nobody is counted absent (dtr_day_off) */
-.event-no-work { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; cursor: pointer; }
-.event-no-work input { flex: none; width: 17px; height: 17px; margin: 1px 0 0; accent-color: var(--primary); }
-.event-no-work span { display: grid; gap: 3px; }
+.event-no-work { display: grid; gap: 7px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; }
 .event-no-work small { color: var(--fg-2); font-size: 12px; line-height: 1.4; }
-.event-no-work:has(input:checked) { border-color: var(--holiday); background: var(--holiday-bg); }
+.event-no-work:has(option:checked:not([value=""])) { border-color: var(--holiday); background: var(--holiday-bg); }
 .work-calendar .work-calendar-item.is-event.is-no-work, .work-calendar-day li.is-event.is-no-work { border-left-color: var(--holiday); border-left-style: double; border-left-width: 5px; background: var(--holiday-bg); color: var(--fg); }
 .work-calendar-key.is-no-work { --work-calendar-key-color: var(--holiday); box-shadow: 0 0 0 2px var(--holiday-bg); }
 .attendance-day-off { border-left: 4px solid var(--holiday); background: var(--holiday-bg); }

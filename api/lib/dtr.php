@@ -377,6 +377,8 @@ function dtr_in_schedule(array $s, string $start, string $end): int
    to be the last time-out after 1:00. Weekends, holidays, no-work days and approved leave ($leave: full, am, pm) are not duty. */
 function dtr_early_outs(array $s, string $day, string $start, string $end, string $leave = ''): array
 {
+    $halfOff = dtr_half_off($day)['part'] ?? '';
+    if ($halfOff !== '') $leave = $leave === '' || $leave === $halfOff ? $halfOff : 'full'; // no duty in that half either
     if ($leave === 'full' || (int) date('N', strtotime($day)) >= 6 || dtr_day_off($day) !== null) return [];
     $lunchEnd = '13:00';
     $early = [];
@@ -390,20 +392,68 @@ function dtr_early_outs(array $s, string $day, string $start, string $end, strin
     return $early;
 }
 
-/* A day nobody has to work, from the work calendar: an event HR marked as a no-work day, or a national holiday.
+/* How much of the day a no-work event takes off: events.no_work => part (act_event_save). */
+const NO_WORK_PARTS = [1 => 'full', 2 => 'am', 3 => 'pm'];
+const NO_WORK_LABELS = ['full' => 'No work', 'am' => 'No work in the morning', 'pm' => 'No work in the afternoon'];
+
+/* The days HR marked without work on the work calendar: ['Y-m-d' => ['part' => full|am|pm, 'name' => …]]. A morning
+   and an afternoon event on the same day make a whole day. $refresh: read again, after an event changed. */
+function dtr_no_work_days(bool $refresh = false): array
+{
+    static $days = null;
+    if ($days !== null && !$refresh) return $days;
+    $days = [];
+    // Only reads: adding the column here could commit an open transaction (ensure_announcements adds it).
+    if (!q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'no_work'", [DB_NAME])->fetchColumn()) return $days;
+    foreach (q('SELECT event_date, title, no_work FROM events WHERE no_work > 0 ORDER BY (no_work = 1) DESC, start_time, id')->fetchAll() as $e) {
+        $part = NO_WORK_PARTS[(int) $e['no_work']] ?? 'full';
+        $known = $days[$e['event_date']] ?? null;
+        if ($known === null) $days[$e['event_date']] = ['part' => $part, 'name' => $e['title']];
+        elseif ($known['part'] !== 'full' && $known['part'] !== $part) $days[$e['event_date']] = ['part' => 'full', 'name' => $known['name'] . ' / ' . $e['title']];
+    }
+    return $days;
+}
+
+/* A whole day nobody has to work, from the work calendar: an event HR marked as a no-work day, or a national holiday.
    ['kind' => 'no_work'|'holiday', 'name' => …], or null on an ordinary day. */
 function dtr_day_off(string $day): ?array
 {
-    static $years = null, $events = null;
+    static $years = null;
     if ($years === null) $years = require __DIR__ . '/philippine-holidays.php';
-    if ($events === null) {
-        // Only reads: adding the column here could commit an open transaction (ensure_announcements adds it).
-        $has = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'no_work'", [DB_NAME])->fetchColumn();
-        $events = $has ? array_column(q('SELECT event_date, title FROM events WHERE no_work = 1 ORDER BY id DESC')->fetchAll(), 'title', 'event_date') : [];
-    }
-    if (isset($events[$day])) return ['kind' => 'no_work', 'name' => $events[$day]];
+    $noWork = dtr_no_work_days()[$day] ?? null;
+    if ($noWork !== null && $noWork['part'] === 'full') return ['kind' => 'no_work', 'name' => $noWork['name']];
     $holiday = $years[substr($day, 0, 4)][substr($day, 5)] ?? null;
     return $holiday !== null && $holiday[1] !== 'working' ? ['kind' => 'holiday', 'name' => $holiday[0]] : null;
+}
+
+/* A day with work in only one half: ['part' => 'am'|'pm' (the half off), 'name' => …], or null. */
+function dtr_half_off(string $day): ?array
+{
+    $noWork = dtr_no_work_days()[$day] ?? null;
+    return $noWork !== null && $noWork['part'] !== 'full' && dtr_day_off($day) === null ? $noWork : null;
+}
+
+/* Working days a leave uses: weekdays that aren't holidays or no-work days, a half where only a half is worked. */
+function leave_days_count(string $start, string $end, string $dayLength = 'full'): float
+{
+    $days = 0.0;
+    for ($d = new DateTimeImmutable($start), $last = new DateTimeImmutable($end); $d <= $last; $d = $d->modify('+1 day')) {
+        $day = $d->format('Y-m-d');
+        if ((int) $d->format('N') >= 6 || dtr_day_off($day) !== null) continue;
+        $half = dtr_half_off($day);
+        if ($dayLength !== 'full') $days += $half !== null && $half['part'] === $dayLength ? 0 : 0.5;
+        else $days += $half !== null ? 0.5 : 1;
+    }
+    return $days;
+}
+
+/* Counts again the days of the leave requests covering a date, after a no-work day was added, changed or removed. */
+function leave_days_recount(string $date): void
+{
+    foreach (q("SELECT id, start_date, end_date, day_length, days FROM leave_requests WHERE status IN ('pending', 'approved') AND start_date <= ? AND end_date >= ?", [$date, $date])->fetchAll() as $l) {
+        $days = leave_days_count($l['start_date'], $l['end_date'], $l['day_length'] ?: 'full');
+        if ((float) $l['days'] !== $days) q('UPDATE leave_requests SET days = ? WHERE id = ?', [$days, $l['id']]);
+    }
 }
 
 /* "No work: Christmas party" / "Holiday: Rizal Day" */
@@ -519,8 +569,9 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
         $undertime = 0;
         $kind = '';
         $dayOff = dtr_day_off($day);
+        $halfOff = dtr_half_off($day);
         if (!$times) {
-            foreach ($leaves as $l) if ($l['start_date'] <= $day && $l['end_date'] >= $day) $note = $l['leave_type'];
+            if ($dayOff === null) foreach ($leaves as $l) if ($l['start_date'] <= $day && $l['end_date'] >= $day) $note = $l['leave_type'];
             if ($note !== '') { $kind = 'leave'; $totals['daysOnLeave']++; }
             if ($note === '' && $order !== null) { $note = $order['label']; $kind = $order['type']; $totals['daysOnOrder']++; }
             if ($note === '' && $dayOff !== null) { $note = $dayOff['name']; $kind = $dayOff['kind']; }
@@ -534,7 +585,15 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
             // has an arrival and a departure.
             $arrived = $slots['amIn'] ?? $slots['pmIn'];
             $left = $slots['otOut'] ?? $slots['pmOut'] ?? $slots['amOut'];
-            if (!$weekend && $dayOff === null && $arrived !== null && $left !== null && $left > $arrived) $undertime = max(0, $requiredMinutes - dtr_in_schedule($slots, $settings['workStart'] ?? '08:00', $settings['workEnd'] ?? '17:00'));
+            if (!$weekend && $dayOff === null && $arrived !== null && $left !== null && $left > $arrived) {
+                $dutyStart = $settings['workStart'] ?? '08:00';
+                $dutyEnd = $settings['workEnd'] ?? '17:00';
+                $required = $requiredMinutes;
+                // Work in one half only: that half is the required day.
+                if (($halfOff['part'] ?? '') === 'am') { $dutyStart = max('13:00', $dutyStart); $required = max(0, dtr_minutes($dutyEnd) - dtr_minutes($dutyStart)); }
+                if (($halfOff['part'] ?? '') === 'pm') { $dutyEnd = min(DTR_NOON, $dutyEnd); $required = max(0, dtr_minutes($dutyEnd) - dtr_minutes($dutyStart)); }
+                $undertime = max(0, $required - dtr_in_schedule($slots, $dutyStart, $dutyEnd));
+            }
         }
         $leavePart = '';
         foreach ($leaves as $l) if ($l['start_date'] <= $day && $l['end_date'] >= $day) $leavePart = $l['day_length'] ?: 'full';
@@ -545,7 +604,7 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
         $totals['undertime'] += $undertime;
         $rows[] = ['day' => (int) $d->format('j'), 'date' => $day, 'weekend' => $weekend, 'slots' => $slots,
             'total' => dtr_hm($regular + $overtime), 'note' => $note, 'kind' => $kind, 'undertime' => $undertime, 'early' => $early,
-            'edited' => $edit, 'recorded' => $recorded, 'dayOff' => $dayOff,
+            'edited' => $edit, 'recorded' => $recorded, 'dayOff' => $dayOff, 'halfOff' => $halfOff,
             'automatic' => $edit === null && !isset($corrections[$day]) && (bool) array_filter($punches, function ($punch) {
                 return strpos($punch['source'], 'auto:') === 0;
             })];

@@ -30,7 +30,7 @@ function self_day_summary(array $row, string $workStart): array
     if ($in === null) {
         $status = self_order_status($row) ?? self_day_off_status($row) ?? (in_array($row['note'], LEAVE_TYPES, true) ? 'On leave' : ($row['note'] === 'Absent' ? 'Absent' : ''));
     } else {
-        $status = $in > $workStart && empty($row['dayOff']) ? 'Late' : 'On time';
+        $status = $in > $workStart && empty($row['dayOff']) && ($row['halfOff']['part'] ?? '') !== ($s['amIn'] !== null ? 'am' : 'pm') ? 'Late' : 'On time';
     }
     return ['in' => $in, 'out' => $out, 'break' => $break, 'total' => $row['total'], 'status' => $status];
 }
@@ -106,7 +106,7 @@ function self_attendance_log(array $state, int $id): void
         foreach ([['amIn', 'amOut', 'Morning'], ['pmIn', 'pmOut', 'Afternoon'], ['otIn', 'otOut', 'Overtime']] as [$inSlot, $outSlot, $label]) {
             $in = $slots[$inSlot];
             $out = $slots[$outSlot];
-            $late = empty($row['dayOff']) && isset($lateFrom[$inSlot]) && $in !== null && $in >= $lateFrom[$inSlot];
+            $late = empty($row['dayOff']) && ($row['halfOff']['part'] ?? '') !== substr($inSlot, 0, 2) && isset($lateFrom[$inSlot]) && $in !== null && $in >= $lateFrom[$inSlot];
             if ($late) $status = 'Late';
             echo '<div class="self-punch-group"><strong>' . h($label) . '</strong><div class="self-time-pair"><span><small>In</small>';
             echo $in !== null
@@ -125,6 +125,7 @@ function self_attendance_log(array $state, int $id): void
         if (!empty($row['automatic'])) $status = 'Automatic';
         $style = ['On time' => 'ok', 'Late' => 'warn', 'Absent' => 'bad', 'Left early' => 'bad', 'On leave' => 'plain', 'Automatic' => 'ok'][$status] ?? 'plain';
         $orderNote = (self_order_status($row) ?? self_day_off_status($row)) !== null ? '<span class="sub">' . h($row['note']) . '</span>' : '';
+        if (!empty($row['halfOff'])) { $orderNote .= '<span class="sub">' . h(NO_WORK_LABELS[$row['halfOff']['part']] . ': ' . $row['halfOff']['name']) . '</span>'; }
         echo '<td class="tabular self-total-hours">' . h($total) . '</td>'
             . '<td>' . ($status !== '' ? '<span class="badge ' . $style . '">' . h($status) . '</span>' . $orderNote : '<span class="muted">—</span>') . '</td></tr>';
     }

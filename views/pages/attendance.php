@@ -6,8 +6,11 @@ $future = $date > $state['today'];
 $past = $date < $state['today'];
 $counts = ['office' => 0, 'remote' => 0, 'special_order' => 0, 'travel_order' => 0, 'away' => 0, 'leave' => 0, '' => 0];
 $labels = ['office' => 'In office', 'remote' => 'Remote', 'special_order' => 'On Special Order', 'travel_order' => 'On Travel Order', 'away' => 'Away', 'leave' => 'On leave', '' => 'Not recorded'];
+$halfOff = dtr_half_off($date); // or only a morning or an afternoon
 $dayOff = dtr_day_off($date); // a holiday, or an event HR marked as a no-work day on the work calendar
 if ($dayOff) $labels[''] = $dayOff['kind'] === 'no_work' ? 'No work' : 'Holiday';
+// A day off inside someone's leave is the holiday, not leave.
+if ($dayOff) $records = array_map(function ($r) { $r[2] = false; return $r; }, $records);
 $search = trim((string) ($_GET['q'] ?? ''));
 // People on an approved SO/TO are out on official business, even though their attendance is filled in automatically.
 $assigned = attendance_assignments($state, $date);
@@ -26,7 +29,7 @@ $now = new DateTimeImmutable();
 // show the leave type or order number instead of clock times, and aren't counted as working.
 $leaveTypes = [];
 $leaveParts = []; // empId => full, am or pm: no duty then (dtr_early_outs)
-foreach ($state['leaves'] as $l) {
+foreach ($dayOff ? [] : $state['leaves'] as $l) {
     if ($l['status'] === 'approved' && $l['start'] <= $date && $l['end'] >= $date) $leaveParts[$l['empId']] = $l['dayLength'] ?? 'full';
     if ($l['status'] === 'approved' && $l['start'] <= $date && $l['end'] >= $date && ($l['dayLength'] ?? 'full') !== 'half') $leaveTypes[$l['empId']] = $l['type'];
 }
@@ -132,6 +135,13 @@ $orderLabel = function (int $empId) use ($date): string {
         <?php endforeach; ?>
     </div>
 </section>
+<?php if ($halfOff): ?>
+<section class="card attendance-day-off"><div class="card-body">
+    <?= icon('calendar', 18) ?>
+    <div><strong><?= h(NO_WORK_LABELS[$halfOff['part']] . ': ' . $halfOff['name']) ?></strong><p><?= $halfOff['part'] === 'am' ? 'Only the afternoon' : 'Only the morning' ?> is a regular work period on this day.</p></div>
+    <a class="btn sm" href="<?= h(page_url('work-calendar', ['date' => $date])) ?>">Open in Work calendar</a>
+</div></section>
+<?php endif; ?>
 <?php if ($dayOff): ?>
 <section class="card attendance-day-off"><div class="card-body">
     <?= icon('calendar', 18) ?>
@@ -226,7 +236,7 @@ $orderLabel = function (int $empId) use ($date): string {
                                     <?php if (isset($early[$key])): // timed out while still on duty ?>
                                         <div class="attendance-punctuality"><span class="badge bad" title="<?= h('Timed out during duty hours, ' . dtr_early_text($slots[$key], $early[$key])) ?>">Left early</span><small class="attendance-early-note"><?= h(dtr_early_text($slots[$key], $early[$key])) ?></small></div>
                                     <?php endif; ?>
-                                    <?php if ($lateFrom !== null && !$onLeave && !$dayOff): ?>
+                                    <?php if ($lateFrom !== null && !$onLeave && !$dayOff && ($halfOff['part'] ?? '') !== substr($key, 0, 2)): ?>
                                         <?php $late = $slots[$key] >= $lateFrom; ?>
                                         <div class="attendance-punctuality"><span class="badge <?= $late ? 'bad' : 'ok' ?>"><?= $late ? 'Late' : 'On time' ?></span></div>
                                     <?php endif; ?>

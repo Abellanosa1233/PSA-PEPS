@@ -261,6 +261,10 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
                 ?>
                     <?php
                     $edit = $r['edited'] ?? null;
+                    // A morning or an afternoon without work shows the event in that half, unless someone recorded times in it.
+                    $half = $label === '' ? ($r['halfOff'] ?? null) : null;
+                    if ($half && ((int) date('N', strtotime($r['date'])) >= 6 || array_filter(array_intersect_key($s, array_flip($half['part'] === 'am' ? ['amIn', 'amOut'] : ['pmIn', 'pmOut', 'otIn', 'otOut']))))) $half = null;
+                    $halfCell = $half ? '<td class="note" colspan="2" title="' . h('No work: ' . $half['name']) . '">' . 'NO WORK</td>' : '';
                     $earlyCell = function (string $slot) use ($r, $s): string { // left during duty hours: red
                         return isset($r['early'][$slot]) ? ' class="early-out" title="' . h('Left early: ' . dtr_early_text($s[$slot], $r['early'][$slot])) . '"' : '';
                     };
@@ -276,10 +280,14 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', 
                         <?php if ($label !== ''): ?>
                             <td class="note" colspan="4" title="<?= h($label) ?>"><?= h($label) ?></td>
                         <?php else: ?>
+                            <?php if (($half['part'] ?? '') === 'am'): ?><?= $halfCell ?><?php else: ?>
                             <td><?= h(dtr_clock24($s['amIn'] ?? null)) ?></td>
                             <td<?= $earlyCell('amOut') ?>><?= h(dtr_clock24($s['amOut'] ?? null)) ?></td>
+                            <?php endif; ?>
+                            <?php if (($half['part'] ?? '') === 'pm'): ?><?= $halfCell ?><?php else: ?>
                             <td><?= h(dtr_clock24($s['pmIn'] ?? null)) ?></td>
                             <td<?= isset($s['otOut']) ? '' : $earlyCell('pmOut') ?>><?= h(dtr_clock24($s['otOut'] ?? $s['pmOut'] ?? null)) ?></td>
+                            <?php endif; ?>
                         <?php endif; ?>
                         <td><?= h($h) ?></td><td><?= h($m) ?></td>
                     </tr>

@@ -47,7 +47,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
             return [
                 $l['type'],
                 function () use ($l) { echo h($l['start'] . ' - ' . $l['end']); },
-                (int) $l['days'],
+                days_label($l['days']),
                 $l['reason'] !== '' ? $l['reason'] : '—',
                 function () use ($l) { return status_badge($l['status']); },
                 function () use ($l, $state, $canDecide) {

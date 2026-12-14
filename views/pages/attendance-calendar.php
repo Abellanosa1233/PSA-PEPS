@@ -36,8 +36,10 @@ $dayStatus = function (array $row, array $p) use ($today): array {
     $outside = $row['date'] < $p['startDate'] || ($p['endDate'] && $row['date'] > $p['endDate']);
     if ($outside) return ['outside', '', ''];
     if ($arrive !== null || $leave !== null) {
-        $late = $row['dayOff'] === null && (($s['amIn'] !== null && $s['amIn'] >= ATTENDANCE_AM_LATE) || ($s['amIn'] === null && $s['pmIn'] !== null && $s['pmIn'] >= ATTENDANCE_PM_LATE));
+        $half = $row['halfOff']['part'] ?? ''; // no duty in that half, so nobody is late for it
+        $late = $row['dayOff'] === null && (($half !== 'am' && $s['amIn'] !== null && $s['amIn'] >= ATTENDANCE_AM_LATE) || ($half !== 'pm' && $s['amIn'] === null && $s['pmIn'] !== null && $s['pmIn'] >= ATTENDANCE_PM_LATE));
         if ($row['date'] < $today && ($leave === null || $leave === $arrive)) return ['incomplete', 'No time-out', $times];
+        if ($row['early']) return [$late ? 'late' : 'early', $late ? 'Late · left early' : 'Left early', $times]; // timed out during duty hours
         return [$late ? 'late' : 'present', $late ? 'Late' : 'On time', $times];
     }
     if ($row['kind'] === 'leave') return ['leave', $row['note'], ''];
@@ -56,11 +58,11 @@ foreach ($single ? [$single] : array_filter($people, $employed) as $p) $cards[(i
 
 // Per day: the employee's status, or (everyone) how many people had each status.
 $days = [];
-$totals = ['present' => 0, 'late' => 0, 'incomplete' => 0, 'absent' => 0, 'leave' => 0, 'order' => 0];
+$totals = ['present' => 0, 'late' => 0, 'early' => 0, 'incomplete' => 0, 'absent' => 0, 'leave' => 0, 'order' => 0];
 foreach ($cards as $id => $card) {
     foreach ($card['rows'] as $row) {
         [$status, $label, $times] = $dayStatus($row, $people[$id]);
-        if ($single) $days[$row['date']] = ['status' => $status, 'label' => $label, 'times' => $times, 'hours' => $row['total'], 'edited' => $row['edited'] !== null];
+        if ($single) $days[$row['date']] = ['status' => $status, 'label' => $label, 'times' => $times, 'hours' => $row['total'], 'early' => $row['early'], 'edited' => $row['edited'] !== null];
         else $days[$row['date']][$status] = ($days[$row['date']][$status] ?? 0) + 1;
         if (isset($totals[$status])) $totals[$status]++;
     }
@@ -68,7 +70,7 @@ foreach ($cards as $id => $card) {
 $worked = $single ? $cards[(int) $single['id']]['totals']['regular'] + $cards[(int) $single['id']]['totals']['overtime'] : 0;
 
 $query = $isAdmin ? ['emp' => $choice] : [];
-$names = ['present' => 'On time', 'late' => 'Late', 'incomplete' => 'No time-out', 'absent' => 'Absent', 'leave' => 'On leave', 'order' => 'Official business'];
+$names = ['present' => 'On time', 'late' => 'Late', 'early' => 'Left early', 'incomplete' => 'No time-out', 'absent' => 'Absent', 'leave' => 'On leave', 'order' => 'Official business'];
 $weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; // weeks start on Sunday, like the work calendar
 $lead = (int) $first->format('w');
 $dtrLink = function (string $date) use ($single): string {
@@ -118,7 +120,7 @@ $dtrLink = function (string $date) use ($single): string {
         <?php if ($single): ?><div><dt>Hours worked</dt><dd><?= h(sprintf('%d:%02d', intdiv($worked, 60), $worked % 60)) ?></dd></div><?php endif; ?>
     </dl>
     <div class="att-cal-legend" aria-label="What the colours mean">
-        <?php foreach (['present' => 'On time', 'late' => 'Late or no time-out', 'absent' => 'Absent', 'leave' => 'On leave', 'order' => 'Work assignment (Special or Travel Order)', 'holiday' => 'Philippine holiday', 'nowork' => 'No-work day'] as $key => $name): ?>
+        <?php foreach (['present' => 'On time', 'late' => 'Late or no time-out', 'absent' => 'Absent or left early', 'leave' => 'On leave', 'order' => 'Work assignment (Special or Travel Order)', 'holiday' => 'Philippine holiday', 'nowork' => 'No-work day'] as $key => $name): ?>
             <span class="is-<?= $key ?>"><i aria-hidden="true"></i> <?= h($name) ?></span>
         <?php endforeach; ?>
     </div>
@@ -136,6 +138,8 @@ $dtrLink = function (string $date) use ($single): string {
             $holiday = $holidays[$date] ?? '';
             $off = dtr_day_off($date);
             $noWork = ($off['kind'] ?? '') === 'no_work' ? $off['name'] : '';
+            $half = dtr_half_off($date);
+            if ($half) $noWork = ($half['part'] === 'am' ? 'Morning: ' : 'Afternoon: ') . $half['name'];
             $classes = ['att-cal-day'];
             if ((int) $d->format('N') >= 6) $classes[] = 'is-weekend';
             if ($date === $today) $classes[] = 'is-today';
@@ -152,7 +156,7 @@ $dtrLink = function (string $date) use ($single): string {
                 <?php if ($holiday !== '' && (!$single || $info['status'] !== 'holiday')): ?><span class="att-cal-holiday" title="<?= h($holiday) ?>"><?= h($holiday) ?></span><?php endif; ?>
                 <?php if ($single): ?>
                     <?php if ($info['label'] !== ''): ?><span class="att-cal-status" title="<?= h($info['label']) ?>"><?= h($info['label']) ?></span><?php endif; ?>
-                    <?php if ($info['times'] !== ''): ?><span class="att-cal-times"><?= h($info['times']) ?></span><?php if ($info['hours'] !== ''): [$hh, $mm] = explode(':', $info['hours']); ?><span class="att-cal-times"><?= (int) $hh ?>h <?= $mm ?>m worked</span><?php endif; ?><?php endif; ?>
+                    <?php if ($info['times'] !== ''): ?><span class="att-cal-times<?= $info['early'] ? ' attendance-early-out' : '' ?>"><?= h($info['times']) ?></span><?php if ($info['hours'] !== ''): [$hh, $mm] = explode(':', $info['hours']); ?><span class="att-cal-times"><?= (int) $hh ?>h <?= $mm ?>m worked</span><?php endif; ?><?php endif; ?>
                     <?php if ($info['edited']): ?><span class="att-cal-edited">Edited by HR</span><?php endif; ?>
                 <?php else: ?>
                     <?php if (array_diff_key($info, ['weekend' => 1, 'future' => 1, 'outside' => 1, 'holiday' => 1, 'nowork' => 1, 'remote' => 1])): ?>

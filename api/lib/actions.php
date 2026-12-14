@@ -271,14 +271,19 @@ function act_employee_delete(array $in): array
 }
 
 /* ---------- Time off ---------- */
-/* Working days a request will use: weekdays in the range, or ½ for a half day. */
+/* Working days a request will use (leave_days_count): weekends, holidays and no-work days are free; ½ for a half day. */
 function leave_request_days(string $start, string $end, string $dayLength): float
 {
-    $days = workdays($start, $end);
-    if ($dayLength === 'full') return (float) $days;
+    if ($dayLength === 'full') return leave_days_count($start, $end);
     if ($start !== $end) fail('A half day must start and end on the same date.', 422, 'dayLength');
-    if ($days === 0) fail('That date is a weekend. Pick a weekday.', 422, 'start');
-    return 0.5;
+    $days = leave_days_count($start, $end, $dayLength);
+    if ($days == 0) {
+        $off = dtr_day_off($start);
+        $half = dtr_half_off($start);
+        if ((int) date('N', strtotime($start)) >= 6) fail('That date is a weekend. Pick a weekday.', 422, 'start');
+        fail('No leave is needed then. ' . ($off ? dtr_day_off_text($off['kind'], $off['name']) : NO_WORK_LABELS[$half['part']] . ': ' . $half['name']) . '.', 422, 'start');
+    }
+    return $days;
 }
 
 /* $attachment comes only from leave_attachment_upload() (a real uploaded file), never from form fields. */
@@ -293,7 +298,7 @@ function act_leave_create(array $in, array $user = [], ?array $attachment = null
     if ($end < $start) fail('The last day must be on or after the first day.', 422, 'end');
     $dayLength = one_of((string) ($in['dayLength'] ?? 'full'), ['full', 'am', 'pm'], 'Day length');
     $days = leave_request_days($start, $end, $dayLength);
-    if ($days == 0) fail('Those dates fall on a weekend. Pick at least one weekday.');
+    if ($days == 0) fail('No leave is needed on those dates: they’re weekends, holidays or no-work days. Pick at least one working day.');
     $overlap = q("SELECT COUNT(*) FROM leave_requests WHERE emp_id = ? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ?", [$emp['id'], $end, $start])->fetchColumn();
     if ($overlap) fail('These dates overlap another request for ' . $emp['first_name'] . '.');
     $s = settings();
@@ -669,18 +674,32 @@ function act_attendance_clock(array $in): array
 function act_event_save(array $in, array $user = []): array
 {
     $id = int_in($in, 'id', false);
-    $noWork = !empty($in['noWork']);
-    $hours = $noWork ? settings() : []; // a no-work day covers the office hours unless HR says otherwise
+    $part = one_of((string) ($in['noWork'] ?? ''), array_merge([''], NO_WORK_PARTS), 'No work');
+    $noWork = (int) array_search($part, NO_WORK_PARTS, true); // 0: an ordinary work day
+    // A no-work day covers the office hours (or that half of them) unless HR says otherwise.
+    $hours = $noWork ? settings() : [];
+    if ($part === 'am') $hours['workEnd'] = '12:00';
+    if ($part === 'pm') $hours['workStart'] = '13:00';
     $start = time_in($in, 'start') ?? $hours['workStart'] ?? fail('Start time is required.', 422, 'start');
     $end = time_in($in, 'end') ?? $hours['workEnd'] ?? fail('End time is required.', 422, 'end');
     if ($end <= $start) fail('The event must end after it starts.', 422, 'end');
     ensure_announcements(); // adds events.for_employees on older databases
     if ($id) event_editable($id);
+    $was = $id ? q('SELECT event_date, no_work FROM events WHERE id = ?', [$id])->fetch() : null;
     $importance = one_of(str_in($in, 'importance', 10, false) ?: 'normal', array_keys(EVENT_IMPORTANCE), 'Importance');
-    $vals = [date_in($in, 'date'), $start, $end, str_in($in, 'title', 160, true, 'Title'), str_in($in, 'detail', 255, false), 1, $importance, $noWork ? 1 : 0]; // every event is for everyone
+    $vals = [date_in($in, 'date'), $start, $end, str_in($in, 'title', 160, true, 'Title'), str_in($in, 'detail', 255, false), 1, $importance, $noWork]; // every event is for everyone
     if ($id) q('UPDATE events SET event_date=?, start_time=?, end_time=?, title=?, detail=?, for_employees=?, importance=?, no_work=? WHERE id = ?', array_merge($vals, [$id]));
     else q('INSERT INTO events (event_date,start_time,end_time,title,detail,for_employees,importance,no_work,created_at,created_by) VALUES (?,?,?,?,?,?,?,?,NOW(),?)', array_merge($vals, [($user['id'] ?? 0) ?: null])); // everyone else is notified of it (calendar_event_updates)
+    event_no_work_changed(array_filter([$noWork ? $vals[0] : null, !empty($was['no_work']) ? $was['event_date'] : null]));
     return [];
+}
+
+/* Leave isn't charged for days without work, so requests covering these dates are counted again. */
+function event_no_work_changed(array $dates): void
+{
+    if (!$dates) return;
+    dtr_no_work_days(true);
+    foreach (array_unique($dates) as $date) leave_days_recount($date);
 }
 
 /* Only events HR added can be changed here; the ones a Special Order put on the calendar follow the SO. */
@@ -696,7 +715,9 @@ function act_event_delete(array $in): array
     ensure_announcements();
     $id = int_in($in, 'id');
     event_editable($id);
+    $was = q('SELECT event_date, no_work FROM events WHERE id = ?', [$id])->fetch();
     q('DELETE FROM events WHERE id = ?', [$id]);
+    if (!empty($was['no_work'])) event_no_work_changed([$was['event_date']]);
     return [];
 }
 

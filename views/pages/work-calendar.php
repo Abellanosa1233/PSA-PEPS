@@ -63,15 +63,15 @@ foreach ($calendarEvents as $event) {
             ['label' => 'Time', 'value' => $timeRange],
         ];
         $importance = $event['importance'] ?? 'normal';
-        $level = (!empty($event['noWork']) ? 'No work · ' : '') . ($importance !== 'normal' ? EVENT_IMPORTANCE[$importance] . ' · ' : ''); // said in words too, not by color alone
+        $level = (!empty($event['noWork']) ? NO_WORK_LABELS[$event['noWork']] . ' · ' : '') . ($importance !== 'normal' ? EVENT_IMPORTANCE[$importance] . ' · ' : ''); // said in words too, not by color alone
         $facts[] = ['label' => 'Importance', 'value' => EVENT_IMPORTANCE[$importance]];
-        if (!empty($event['noWork'])) $facts[] = ['label' => 'Attendance', 'value' => 'No work on this day. Nobody is counted absent.'];
+        if (!empty($event['noWork'])) $facts[] = ['label' => 'Attendance', 'value' => NO_WORK_LABELS[$event['noWork']] . ($event['noWork'] === 'full' ? ' on this day. Nobody is counted absent.' : '. The other half is a regular work day.')];
         if ($detail !== '') $facts[] = ['label' => 'Details', 'value' => $detail];
         $entryDetails[$detailId] = ['heading' => 'Company event details', 'name' => $event['title'], 'facts' => $facts, 'notes' => '',
             // HR's own events can be edited (event_editable); ones a Special Order added follow the SO.
             'event' => ($event['source'] ?? null) === null ? [
                 'id' => (int) $event['id'], 'date' => $event['date'], 'start' => $event['start'], 'end' => $event['end'], 'title' => $event['title'],
-                'detail' => (string) $event['detail'], 'importance' => $importance, 'noWork' => !empty($event['noWork']),
+                'detail' => (string) $event['detail'], 'importance' => $importance, 'noWork' => $event['noWork'] ?? '',
             ] : null,
             'source' => $event['source'] ?? null];
         $byDay[$event['date']][] = [
@@ -347,7 +347,7 @@ $visibleCount = 2;
                 <?php
                 field('start', 'Start time', $eventFormValues['start'] ?? '', 'time', true, $eventErrorField === 'start' ? $eventErrorMessage : '');
                 field('end', 'End time', $eventFormValues['end'] ?? '', 'time', true, $eventErrorField === 'end' ? $eventErrorMessage : '');
-                event_no_work_field($state, !empty($eventFormValues['noWork']));
+                event_no_work_field($state, (string) ($eventFormValues['noWork'] ?? ''));
                 ?>
                 <?php $chosenImportance = isset(EVENT_IMPORTANCE[$eventFormValues['importance'] ?? '']) ? $eventFormValues['importance'] : 'normal'; ?>
                 <fieldset class="full event-importance">
@@ -433,7 +433,7 @@ document.querySelectorAll('[data-close-work-calendar-entry]').forEach(function (
         eventEnd.value = values.end || '';
         var level = eventForm.querySelector('input[name="importance"][value="' + (values.importance || 'normal') + '"]');
         if (level) level.checked = true;
-        eventForm.elements.namedItem('noWork').checked = !!values.noWork;
+        eventForm.elements.namedItem('noWork').value = values.noWork || '';
         setEventDate(values.date);
     }
     document.querySelectorAll('[data-edit-work-calendar-event]').forEach(function (button) {

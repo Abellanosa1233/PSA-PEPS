@@ -84,7 +84,7 @@ function reports_view(array $state): void
             $formatMeasure = function ($value) use ($report, $state) {
                 if ($report['chartFormat'] === 'money') return money($value, $state);
                 if ($report['chartFormat'] === 'percent') return number_format((float) $value, 1) . '%';
-                if ($report['chartFormat'] === 'days') return number_format((float) $value, 0) . ((float) $value === 1.0 ? ' day' : ' days');
+                if ($report['chartFormat'] === 'days') return days_label($value);
                 return number_format((float) $value, 0);
             };
             ?>
@@ -205,7 +205,7 @@ function reports_view(array $state): void
                                 if ($value === null) $display = '—';
                                 elseif ($type === 'headcount' && $index === 2) $display = money($value, $state);
                                 elseif ($type === 'attendance' && $index === 5) $display = number_format((float) $value, 1) . '%';
-                                elseif ($type === 'leave' && $index === 2) $display = number_format((float) $value, 0) . ((float) $value === 1.0 ? ' day' : ' days');
+                                elseif ($type === 'leave' && $index === 2) $display = days_label($value);
                                 else $display = (string) $value;
                             ?>
                                 <td><?= h($display) ?></td>

@@ -288,7 +288,7 @@ function self_recent_attendance(array $state, int $id, int $days = 14): void
         $weekend = (int) $d->format('N') >= 6;
         if (!$r && !$leave && $weekend) continue;
         $status = $leave ? 'leave' : ($r['status'] ?? '');
-        $off = !$r && !$leave ? dtr_day_off($day) : null;
+        $off = !$r ? dtr_day_off($day) : null;
         $hours = '';
         if ($r && $r['in'] && $r['out']) { $m = intdiv(strtotime($r['out']) - strtotime($r['in']), 60); $hours = intdiv($m, 60) . 'h ' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT) . 'm'; }
         $rows[] = [$d->format('D, M j'), function () use ($status, $off) { if ($off) echo '<span class="badge plain">' . h(dtr_day_off_text($off['kind'], $off['name'])) . '</span>'; else status_badge($status); }, $r['in'] ?? '', $r['out'] ?? '', $hours];
@@ -478,8 +478,8 @@ function calendar_event_updates(bool $allEvents, int $userId): array
                   AND (created_by IS NULL OR created_by <> ?) ORDER BY created_at DESC LIMIT 5', [date('Y-m-d H:i:s', strtotime('-7 days')), $userId])->fetchAll();
     foreach ($rows as $e) {
         $updates[] = [
-            'title' => ($e['no_work'] ? 'No-work day: ' : '') . ($e['no_work'] ? '' : ($e['importance'] === 'urgent' ? 'Urgent event: ' : ($e['importance'] === 'important' ? 'Important event: ' : 'New event: '))) . $e['title'],
-            'detail' => date('D, M j', strtotime($e['event_date'])) . ' · ' . ($e['no_work'] ? 'Nobody is counted absent' : date('g:i A', strtotime($e['start_time']))),
+            'title' => ($e['no_work'] ? ((int) $e['no_work'] === 1 ? 'No-work day' : NO_WORK_LABELS[NO_WORK_PARTS[(int) $e['no_work']] ?? 'full']) . ': ' : '') . ($e['no_work'] ? '' : ($e['importance'] === 'urgent' ? 'Urgent event: ' : ($e['importance'] === 'important' ? 'Important event: ' : 'New event: '))) . $e['title'],
+            'detail' => date('D, M j', strtotime($e['event_date'])) . ' · ' . ((int) $e['no_work'] === 1 ? 'Nobody is counted absent' : date('g:i A', strtotime($e['start_time']))),
             'ok' => true, 'class' => $e['importance'] === 'urgent' ? 'is-bad' : ($e['importance'] === 'important' ? 'is-warn' : 'is-ok'), 'icon' => 'calendar', 'when' => $e['created_at'], 'calendar' => true, 'key' => 'event:' . $e['id'],
             'href' => page_url('work-calendar', ['date' => $e['event_date']]),
         ];

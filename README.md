@@ -32,7 +32,7 @@ Where the system stands against the client's requirements (the five modules and 
 | Attendance | DTR generated and monitored per employee | Done | CS Form No. 48, printed two to a page with a cut line. |
 | Attendance | DTR editable by authorized users | Done | From the DTR or the **Attendance** daily register; the employee is notified, and every version of an edited day is kept. |
 | Attendance | Attendance monitoring with a calendar view | Done | **Calendar view**, for HR (everyone or one employee) and for each employee. |
-| Attendance | Office breaks and holidays aren't counted as absences | Done | HR marks a **no-work day** on the Work calendar; national holidays are built in. Whole days only. |
+| Attendance | Office breaks and holidays aren't counted as absences | Done | HR marks a **no-work day** (whole, morning or afternoon) on the Work calendar; national holidays are built in. |
 | Attendance | Details to agree with the client | Partial | Undertime follows the fixed office hours in **Settings** (8:00–5:00). To confirm: whether the office uses flexible time. |
 | Users | Employee, HR admin, Secretary, plus Office Head, HR Head and Temporary access | Done | See **Roles and access**. The Focal Person role isn't separate (see COE). |
 
@@ -64,6 +64,7 @@ Every change is recorded in the **System log**.
 * **Employment types:** Regular, Job Order, Contract of Service Worker and Co-Term.
 * **Leave types:** Annual, Personal, Sick, Parental and Unpaid leave. Allowances per year are set in **Settings**.
 * Employees file their own leave (**Request leave**): full or half day, a reason, and an optional supporting document (PDF/JPG/PNG, up to 5 MB). **Check days & balance** recounts working days and the remaining balance.
+* Weekends, national holidays and no-work days aren't charged to leave. If HR adds, changes or removes a no-work day, requests covering it are counted again.
 * HR approves or declines in **Time off**, which checks the balance and overlapping requests. Approved leave updates the balance and shows on the work calendar. Pending requests aren't deducted until approved.
 * **Leave is HR-only.** Supervisors don't see their team's leave, so nobody learns of a colleague's time off before HR does.
 
@@ -90,11 +91,11 @@ The **DTR** (`/dtr`) uses **CS Form No. 48**: Morning IN/OUT, Afternoon IN/OUT, 
 Undertime (CS Form 48) counts only time inside office hours (from **Settings**, 8:00–12:00 and 1:00–5:00): arriving early doesn't make up for arriving late, leaving early or a missing half day.
 
 * **Early time-outs show in red.** Timing out during duty hours (before 12:00 noon, or before the end of office hours in the afternoon) is red on the DTR, in the **Attendance** register and in **My attendance**, with how early it was. The printed DTR stays black. Weekends, holidays, no-work days, approved leave and days on an order don't count.
-* **No-work days.** For a sudden break or an office event without duty, such as a Christmas party, HR adds an event on the **Work calendar** and ticks **No work on this day**. Past dates work too. Nobody is counted absent, late or undertime that day, and times people did record are kept. National holidays work the same way.
+* **No-work days.** For a sudden break or an office event without duty, such as a Christmas party, HR adds an event on the **Work calendar** and sets **Work on this day** to no work for the whole day, the morning or the afternoon. Past dates work too. Nobody is counted absent, late or undertime for the time off, and times people did record are kept. With half a day off, only the other half is required. National holidays work the same way as whole days.
 * **The DTR stays editable.** Authorized HR users edit a day's four times (with a reason) from the DTR or from the **Attendance** daily register, and can remove the edit to bring back the recorded times. HR can't edit their own attendance. The employee is notified when HR changes their attendance.
 * **Recent time changes**, the card below the register, lists the days HR edited in the last 60 days. Click a row to see every version of that day: the times before and after, who changed them, when and why.
 * **Attendance corrections.** From **My attendance**, an employee asks to correct any of the four times (morning in/out, afternoon in/out) and explains what happened, with an optional supporting file. It opens a request in **Contact HR**, where HR can ask questions and approves or declines it. Approving changes only the times asked for, so the morning and the afternoon can be corrected separately.
-* **Calendar view.** **Attendance → Calendar view** shows a month at a glance for everyone or one employee (present, late, incomplete, absent, on leave, on an order, holidays, no-work days), in the work calendar's colours. Employees have the same for themselves.
+* **Calendar view.** **Attendance → Calendar view** shows a month at a glance for everyone or one employee (present, late, left early, incomplete, absent, on leave, on an order, holidays, no-work days), in the work calendar's colours. Employees have the same for themselves.
 * Employees print their own DTR from **My attendance**. HR prints one from an employee's profile, or everyone's with **Attendance → Print DTRs**. Two DTRs fit on one A4 page, with a cut line between them.
 * Web clock-ins also count as punches. **Attendance** shows each day's status (office, remote, away, on SO/TO, on leave) with CSV import and export.
 

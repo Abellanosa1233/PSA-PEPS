@@ -80,7 +80,7 @@ function action_success_message(string $action, array $input): string
         'attendance.set' => 'Attendance updated.',
         'attendance.fill' => 'Attendance fill completed.',
         'attendance.clock' => $attendanceClockMessage,
-        'event.save' => !empty($input['noWork']) ? 'No-work day saved. Nobody is counted absent that day.' : 'Schedule event saved.',
+        'event.save' => !empty($input['noWork']) ? ($input['noWork'] === 'full' ? 'No-work day saved. Nobody is counted absent that day.' : 'Event saved. ' . (NO_WORK_LABELS[$input['noWork']] ?? '') . ' that day.') : 'Schedule event saved.',
         'event.delete' => 'Schedule event removed.',
         'position.save' => 'Recruitment role saved.',
         'position.status' => ($input['status'] ?? '') === 'open' ? 'Recruitment role reopened.' : 'Recruitment role closed.',
@@ -395,13 +395,18 @@ function attendance_assignments(array $state, string $date): array
     return $out;
 }
 
-/* The event forms' "No work on this day" box (act_event_save). Ticking it fills empty times with the office hours. */
-function event_no_work_field(array $state, bool $checked): void
+/* The event forms' "Work on this day" choice (act_event_save). Choosing no work fills empty times with those hours. */
+function event_no_work_field(array $state, string $part): void
 {
     $start = $state['settings']['workStart'] ?? '08:00';
     $end = $state['settings']['workEnd'] ?? '17:00';
-    echo '<label class="full event-no-work"><input type="checkbox" name="noWork" value="1"' . ($checked ? ' checked' : '') . ' onchange="if (this.checked) { var f = this.form.elements; f.start.value = f.start.value || \'' . h($start) . '\'; f.end.value = f.end.value || \'' . h($end) . '\'; }">'
-        . '<span><strong>No work on this day</strong><small>For a sudden break or an office event without duty, such as a Christmas party. The whole day is off: nobody is counted absent, late or undertime, and the DTR shows the event. You can also add it for a past date.</small></span></label>';
+    $hours = ['full' => [$start, $end], 'am' => [$start, '12:00'], 'pm' => ['13:00', $end]];
+    echo '<label class="full event-no-work"><span><strong>Work on this day</strong></span>'
+        . '<select class="input" name="noWork" onchange="var t = ' . h(json_encode($hours)) . '[this.value], f = this.form.elements; if (t) { f.start.value = f.start.value || t[0]; f.end.value = f.end.value || t[1]; }">';
+    foreach (['' => 'Regular work day', 'full' => 'No work the whole day', 'am' => 'No work in the morning', 'pm' => 'No work in the afternoon'] as $value => $label) {
+        echo '<option value="' . h($value) . '"' . ($value === $part ? ' selected' : '') . '>' . h($label) . '</option>';
+    }
+    echo '</select><small>For a sudden break, suspended work or an office event without duty, such as a Christmas party. Nobody is counted absent, late or undertime for the time off, leave isn’t charged for it, and the DTR shows the event. Past dates work too.</small></label>';
 }
 
 function attendance_records(array $state, string $date): array
@@ -610,7 +615,7 @@ function descriptive_report_data(array $state, string $type, string $from, strin
         foreach ($state['leaves'] as $leave) {
             if ($leave['status'] !== 'approved' || $leave['start'] > $to || $leave['end'] < $from || !isset($groups[$leave['type']])) continue;
             $groups[$leave['type']]['requests']++;
-            $groups[$leave['type']]['days'] += workdays(max($from, $leave['start']), min($to, $leave['end']));
+            $groups[$leave['type']]['days'] += leave_days_count(max($from, $leave['start']), min($to, $leave['end']), $leave['dayLength'] ?? 'full');
         }
         $rows = [];
         $chart = [];
@@ -626,13 +631,13 @@ function descriptive_report_data(array $state, string $type, string $from, strin
         }
         return [
             'title' => 'Approved time off',
-            'description' => 'Approved leave requests overlapping ' . $from . ' through ' . $to . '. Days are counted as weekdays within the selected range.',
-            'headers' => ['Leave type', 'Approved requests', 'Weekdays taken'],
-            'rows' => $rows, 'chartTitle' => 'Approved weekdays by leave type', 'chart' => $chart, 'chartType' => 'donut', 'chartFormat' => 'days',
+            'description' => 'Approved leave requests overlapping ' . $from . ' through ' . $to . '. Days are working days within the selected range: weekends, holidays and no-work days are left out.',
+            'headers' => ['Leave type', 'Approved requests', 'Working days taken'],
+            'rows' => $rows, 'chartTitle' => 'Approved working days by leave type', 'chart' => $chart, 'chartType' => 'donut', 'chartFormat' => 'days',
             'metrics' => [
-                ['Approved leave days', $days, 'Weekdays in the selected period'],
+                ['Approved leave days', $days, 'Working days in the selected period'],
                 ['Approved requests', $requests, 'Requests overlapping the period'],
-                ['Most used leave type', $topType, $topDays ? $topDays . ($topDays === 1 ? ' weekday taken' : ' weekdays taken') : 'No approved leave'],
+                ['Most used leave type', $topType, $topDays ? $topDays . ($topDays == 1 ? ' working day taken' : ' working days taken') : 'No approved leave'],
             ],
         ];
     }

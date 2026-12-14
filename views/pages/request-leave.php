@@ -7,7 +7,7 @@ $draft = $_SESSION['leave_draft'] ?? [];
 $showPreview = !empty($_SESSION['leave_previewed']);
 unset($_SESSION['leave_previewed']);
 $nextWorkday = new DateTimeImmutable($today);
-while ((int) $nextWorkday->format('N') >= 6) $nextWorkday = $nextWorkday->modify('+1 day');
+while ((int) $nextWorkday->format('N') >= 6 || dtr_day_off($nextWorkday->format('Y-m-d')) !== null) $nextWorkday = $nextWorkday->modify('+1 day');
 $type = in_array($draft['type'] ?? '', LEAVE_TYPES, true) ? $draft['type'] : 'Annual leave';
 $validDate = function ($v) { return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && checkdate((int) substr($v, 5, 2), (int) substr($v, 8, 2), (int) substr($v, 0, 4)); };
 $start = $validDate($draft['start'] ?? null) ? $draft['start'] : $nextWorkday->format('Y-m-d');
@@ -61,7 +61,7 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
                 <?php else: ?>
                     <strong><?= h($requested == 0.5 ? '½ working day' : $num($requested) . ' working day' . ($requested == 1 ? '' : 's')) ?></strong>
                 <?php endif; ?>
-                <span>Weekends are excluded.</span>
+                <span>Weekends, holidays and no-work days are excluded.</span>
             </div>
             <div class="field">
                 <label for="leave-reason">Reason *</label>
@@ -143,7 +143,7 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
                 <dt>Other pending requests</dt><dd><?= h(days_label($pending)) ?></dd>
                 <dt>Balance after approval</dt><dd><?= $daysNote !== '' ? 'Not calculated' : h(days_label(max(0, $after))) ?></dd>
             </dl>
-            <p class="request-note"><strong>Pending requests are not deducted</strong> until approved. Weekends are excluded from working-day totals.</p>
+            <p class="request-note"><strong>Pending requests are not deducted</strong> until approved. Weekends, holidays and no-work days are excluded from working-day totals.</p>
             <?php if ($daysNote === '' && $after - $pending < 0): ?>
                 <p class="request-warn" role="status">Your available balance may not cover this request and your other pending requests.</p>
             <?php endif; ?>

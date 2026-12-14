@@ -489,6 +489,14 @@ function ensure_leave_extras(): void
     if (($cols['days'] ?? 'decimal') !== 'decimal') q('ALTER TABLE leave_requests MODIFY days DECIMAL(5,1) NOT NULL');
     if (!isset($cols['day_length'])) q("ALTER TABLE leave_requests ADD COLUMN day_length VARCHAR(10) NOT NULL DEFAULT 'full'");
     if (!isset($cols['attachment'])) q('ALTER TABLE leave_requests ADD COLUMN attachment MEDIUMBLOB NULL, ADD COLUMN attachment_name VARCHAR(160) NULL, ADD COLUMN attachment_type VARCHAR(60) NULL');
+    // Once: requests filed before holidays and no-work days were left out of the count (leave_days_count) get those days back.
+    if (!q("SELECT 1 FROM settings WHERE k = 'leaveDaysRecounted'")->fetchColumn()) {
+        foreach (q("SELECT id, start_date, end_date, day_length, days FROM leave_requests WHERE status IN ('pending', 'approved')")->fetchAll() as $l) {
+            $days = leave_days_count($l['start_date'], $l['end_date'], $l['day_length'] ?: 'full');
+            if ($days < (float) $l['days']) q('UPDATE leave_requests SET days = ? WHERE id = ?', [$days, $l['id']]);
+        }
+        set_setting('leaveDaysRecounted', date('Y-m-d'));
+    }
     $checked = true;
 }
 
@@ -748,18 +756,6 @@ function ph_phone(string $raw, ?string $field = null): string
         return '+63 ' . substr($n, 0, 2) . ' ' . substr($n, 2, 3) . ' ' . substr($n, 5);
     }
     fail('Enter a Philippine number, like 0917 123 4567 or (02) 8123 4567.', 422, $field);
-}
-
-function workdays(string $a, string $b): int
-{
-    $n = 0;
-    $d = new DateTime($a);
-    $e = new DateTime($b);
-    while ($d <= $e) {
-        if ((int) $d->format('N') < 6) $n++;
-        $d->modify('+1 day');
-    }
-    return $n;
 }
 
 function today(): string
