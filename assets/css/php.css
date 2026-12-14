@@ -763,7 +763,7 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .work-calendar-entry-detail .modal-body { display: grid; gap: 14px; }
 .work-calendar-entry-detail .work-calendar-entry-facts { margin: 0; }
 /* Personal Data Sheet (views/pages/pds.php): a draft layout following CS Form 212. */
-.pds { display: grid; gap: 14px; }
+.pds { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 /* The employee at the top: a large name, their job at a glance, and Edit. */
 .pds-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px 16px; padding: 22px 22px 18px; border-top: 4px solid var(--primary); }
 .pds-hero-person { display: flex; align-items: center; gap: 16px; min-width: 0; }
@@ -772,7 +772,7 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .pds-hero-eyebrow { color: var(--primary); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .pds-hero-name h2 { margin: 2px 0 0; color: var(--fg); font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .pds-hero-name p { margin: 3px 0 0; color: var(--fg-2); font-size: 14px; font-weight: 500; }
-.pds-hero-side { display: flex; align-items: center; gap: 10px; align-self: start; }
+.pds-hero-side { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; align-self: start; }
 .pds-hero-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; row-gap: 12px; margin: 0; border-top: 1px solid var(--line); padding-top: 14px; }
 .pds-hero-facts > div { flex: 1 1 auto; min-width: 0; padding: 0 18px; border-left: 1px solid var(--line); }
 .pds-hero-facts > div:first-child { padding-left: 0; border-left: 0; }
@@ -4833,3 +4833,22 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 /* Request leave: the optional details printed on the leave form. */
 .leave-detail-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
 .timeoff-year.input { flex: 0 0 auto; width: auto; }
+
+/* Text for screen readers inside a table stays in its cell: otherwise, in a table that scrolls sideways, it makes
+   the whole page as wide as the table. */
+:where(.table-wrap :is(th, td, label, button, a, span):has(> .sr-only)) { position: relative; }
+/* Phones: menus opened from the top bar and the import panels stay inside the screen. */
+@media (max-width: 640px) {
+  .web-app .topbar :is(.web-notifications-wrap, .web-tools-wrap) { position: static; }
+  .web-app .topbar .notification-popover, .web-app .topbar .utility-menu { top: calc(100% + 4px); right: 12px; }
+  .web-app .topbar .notification-popover { left: 12px; width: auto; }
+  .notification-item strong, .notification-item small { white-space: normal; overflow-wrap: anywhere; }
+  .employee-import[open], .attendance-import[open] { grid-column: 1 / -1; flex: 1 1 100%; width: 100%; }
+  .employee-import[open] .employee-import-panel, .attendance-import[open] .attendance-import-panel { position: static; width: 100%; margin-top: 8px; }
+  .work-date-picker .work-date-panel { left: 0; right: auto; max-width: calc(100vw - 40px); }
+  .msg-tabs { max-width: 100%; flex-wrap: wrap; }
+  .msg-tabs a { flex: none; white-space: nowrap; }
+  .hr-request-tabs { max-width: calc(100% - 32px); }
+  .crumbs a, .crumbs span { flex-shrink: 20; }
+  .crumbs strong { flex: 0 1 auto; max-width: none; } /* this page's name uses the room there is */
+}

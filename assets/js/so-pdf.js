@@ -122,7 +122,11 @@
       return;
     }
     button.disabled = true; button.textContent = '…';
-    Promise.all(sheets.map(prepareSheet)).then(function (pages) {
+    var fitted = form.querySelector('[data-fit-paper].is-fit'); // on a phone: measure the pages at full size
+    if (fitted) fitted.classList.remove('is-fit');
+    var prepared = sheets.map(prepareSheet);
+    if (fitted) fitted.classList.add('is-fit');
+    Promise.all(prepared).then(function (pages) {
       return Promise.all(pages.map(renderCanvas));
     }).then(function (canvases) {
       var perPagePixels = Math.ceil(pageHeight * pixelsPerPoint * rasterScale), pdfPages = [];

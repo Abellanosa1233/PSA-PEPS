@@ -119,6 +119,7 @@ if ($leave) {
   @media screen { .fill:hover, .fill:focus { background: #fff7d6; } .fill:focus { outline: 1px solid #c9a227; } .tick:hover { background: #f1f5fb; } }
   @media print { body { background: #fff; } .toolbar { display: none; } .sheet-wrap { padding: 0; overflow: visible; } .sheet { width: auto; padding: 0; box-shadow: none; } }
 </style>
+<script src="<?= h(versioned_asset('assets/js/fit-paper.js')) ?>" defer></script>
 </head>
 <body>
 <div class="toolbar">
@@ -131,7 +132,7 @@ if ($leave) {
 <?php if (!$leave): ?>
     <div class="empty"><strong>This leave request was not found.</strong><br>It may have been cancelled, or you don’t have access to it.</div>
 <?php else: ?>
-<div class="sheet-wrap"><article class="sheet">
+<div class="sheet-wrap" data-fit-paper><article class="sheet">
     <header class="top">
         <div class="form-no">Civil Service Form No. 6<br>Revised 2020</div>
         <div class="agency">

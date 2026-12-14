@@ -50,6 +50,7 @@ while (count($nameLines) < SO_NAMED_PEOPLE) $nameLines[] = ''; // the paper form
   .sign small { display: block; font-weight: 400; text-transform: none; font-size: 9pt; }
   @media print { body { background: #fff; } .toolbar { display: none; } .sheet { margin: 0 auto; box-shadow: none; } }
 </style>
+<script src="<?= h(versioned_asset('assets/js/fit-paper.js')) ?>" defer></script>
 </head>
 <body>
 <div class="toolbar">
@@ -57,6 +58,7 @@ while (count($nameLines) < SO_NAMED_PEOPLE) $nameLines[] = ''; // the paper form
     <button class="btn primary" type="button" onclick="window.print()">Print request</button>
     <?php if ($isAdmin && !$order['generatedAt'] && special_order_stage($order) !== 'declined'): ?><a class="btn" href="<?= h(page_url('special-order-edit', ['id' => $order['id']])) ?>">Prepare SO</a><?php endif; ?>
 </div>
+<div data-fit-paper>
 <article class="sheet">
     <header class="head">
         <img src="assets/psa-logo.svg" alt="Philippine Statistics Authority">
@@ -89,5 +91,6 @@ while (count($nameLines) < SO_NAMED_PEOPLE) $nameLines[] = ''; // the paper form
         </div>
     </div>
 </article>
+</div>
 </body>
 </html>

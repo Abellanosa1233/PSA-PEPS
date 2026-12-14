@@ -76,5 +76,6 @@ so_document_assets(!$signed);
         <?php endif; ?>
     </div>
     <?php if (!$signed) so_format_toolbar(); ?>
-    <div class="so-desk"><?php so_pages($doc, !$signed, $active, true); // HR and the employees on the SO add/remove people (never the requester) ?></div>
+    <script src="<?= h(versioned_asset('assets/js/fit-paper.js')) ?>" defer></script>
+    <div class="so-desk" data-fit-paper><?php so_pages($doc, !$signed, $active, true); // HR and the employees on the SO add/remove people (never the requester) ?></div>
 </form>

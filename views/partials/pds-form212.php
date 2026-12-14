@@ -224,7 +224,7 @@ function pds_form212(array $values): string
     $layout = pds_form212_layout();
     if (!$layout) return '<div class="empty"><strong>Form layout missing</strong><span>api/lib/pds-form212.json wasn’t found. Run tools/pds-form212-convert.php.</span></div>';
     $answers = pds_form212_answers($values);
-    $html = '<link rel="stylesheet" href="' . h(versioned_asset('assets/css/pds-form212.css')) . '"><div class="f212">';
+    $html = '<link rel="stylesheet" href="' . h(versioned_asset('assets/css/pds-form212.css')) . '"><script src="' . h(versioned_asset('assets/js/fit-paper.js')) . '" defer></script><div class="f212" data-fit-paper>';
     foreach ($answers['sheets'] as $key) {
         if (!isset($layout[$key])) continue;
         $m = $layout[$key]['margins'];

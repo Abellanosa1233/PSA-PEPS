@@ -43,6 +43,7 @@ if ($draft) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $doc ? h('S.O. No. ' . special_order_plain_text((string) $doc['number'])) : 'Special Order' ?> · HRMS</title>
 <?php so_document_assets(); ?>
+<script src="<?= h(versioned_asset('assets/js/fit-paper.js')) ?>" defer></script>
 <style>
   body { margin: 0; background: #e9edf2; }
   .toolbar { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 20px; align-items: center; padding: 10px 16px; background: #fff; border-bottom: 1px solid #cfd8e3; box-shadow: 0 2px 8px rgba(27,42,61,.06); font: 13px/1.4 "Segoe UI", Arial, sans-serif; color: #1b2a3d; }
@@ -95,7 +96,7 @@ if ($draft) {
     <?php elseif (isset($_GET['rev']) && $isAdmin): ?>
         <p class="past-note">That revision wasn’t found, so the current version is shown.</p>
     <?php endif; ?>
-    <div class="sheet-wrap<?= $draft ? ' so-draft' : '' ?><?= $past ? ' so-past' : '' ?>"><?php so_pages($doc); ?></div>
+    <div class="sheet-wrap<?= $draft ? ' so-draft' : '' ?><?= $past ? ' so-past' : '' ?>" data-fit-paper><?php so_pages($doc); ?></div>
 <?php endif; ?>
 </body>
 </html>
