@@ -85,6 +85,17 @@ function settings_view(array $state): void
                             </div>
                         </fieldset>
                         <fieldset class="settings-fields">
+                            <legend>Leave form signatories</legend>
+                            <p class="muted">Printed on the Application for Leave and the CDO form. The HR Head certifies leave credits (7.A) and the Office Head approves (7.C).</p>
+                            <div class="settings-fields-grid">
+                                <?php
+                                field('leaveRecommenderName', '7.B Recommendation — name', $settings['leaveRecommenderName'] ?? '', 'text', false, '', ['maxlength' => '80']);
+                                field('leaveRecommenderTitle', '7.B Recommendation — position', $settings['leaveRecommenderTitle'] ?? '', 'text', false, '', ['maxlength' => '80']);
+                                field('useChapterPresident', 'CDO: USE Chapter President', $settings['useChapterPresident'] ?? '', 'text', false, '', ['maxlength' => '80']);
+                                ?>
+                            </div>
+                        </fieldset>
+                        <fieldset class="settings-fields">
                             <legend>Office hours</legend>
                             <div class="settings-fields-grid">
                                 <?php

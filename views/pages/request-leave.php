@@ -8,7 +8,7 @@ $showPreview = !empty($_SESSION['leave_previewed']);
 unset($_SESSION['leave_previewed']);
 $nextWorkday = new DateTimeImmutable($today);
 while ((int) $nextWorkday->format('N') >= 6 || dtr_day_off($nextWorkday->format('Y-m-d')) !== null) $nextWorkday = $nextWorkday->modify('+1 day');
-$type = in_array($draft['type'] ?? '', LEAVE_TYPES, true) ? $draft['type'] : 'Annual leave';
+$type = in_array($draft['type'] ?? '', LEAVE_TYPES, true) ? $draft['type'] : 'Vacation leave';
 $validDate = function ($v) { return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && checkdate((int) substr($v, 5, 2), (int) substr($v, 8, 2), (int) substr($v, 0, 4)); };
 $start = $validDate($draft['start'] ?? null) ? $draft['start'] : $nextWorkday->format('Y-m-d');
 $end = $validDate($draft['end'] ?? null) ? $draft['end'] : $start;
@@ -110,7 +110,7 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
         <section class="card request-tip">
             <div class="card-body">
                 <strong>A little planning helps</strong>
-                <p class="muted">Request annual leave at least 5 working days ahead and arrange a handover with your team.</p>
+                <p class="muted">File vacation leave at least 5 days ahead and arrange a handover with your team.</p>
                 <a class="link-btn" href="<?= h(page_url('help')) ?>">View leave policy <?= icon('arrowRight', 14) ?></a>
             </div>
         </section>

@@ -8,8 +8,9 @@ document.querySelectorAll('[data-leave-detail]').forEach((box) => {
     choices.forEach((option) => { option.hidden = option.disabled = !option.dataset.for.split('|').includes(type.value); });
     if (detail.selectedOptions[0]?.disabled) detail.value = '';
     box.hidden = choices.every((option) => option.disabled);
-    text.hidden = !detail.value;
-    text.querySelector('span').textContent = type.value === 'Sick leave' ? 'Illness' : 'Place';
+    const ask = detail.selectedOptions[0]?.dataset.text || ''; // what the text box asks for, if anything
+    text.hidden = !ask;
+    text.querySelector('span').textContent = ask;
   };
   type.addEventListener('change', update);
   detail.addEventListener('change', update);

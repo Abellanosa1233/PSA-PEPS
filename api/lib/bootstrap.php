@@ -43,13 +43,27 @@ if (is_file($configPath)) {
 }
 date_default_timezone_set(APP_TIMEZONE);
 
-const LEAVE_TYPES = ['Annual leave', 'Personal leave', 'Sick leave', 'Parental leave', 'Unpaid leave'];
-// "Details of leave" on the leave form (CS Form No. 6, 6.B): the choices, and the leave types each is for.
+// The leave types of the office's Application for Leave (CS Form No. 6, Revised 2020, 6.A), Wellness leave (filed
+// under "Others"), the USE union's Compensatory Day Off (its own form) and leave without pay. Requests filed under the
+// system's first types were renamed once (ensure_leave_extras).
+const LEAVE_TYPES = [
+    'Vacation leave', 'Mandatory/forced leave', 'Sick leave', 'Maternity leave', 'Paternity leave', 'Special privilege leave',
+    'Solo parent leave', 'Study leave', '10-day VAWC leave', 'Rehabilitation privilege', 'Special leave benefits for women',
+    'Special emergency (calamity) leave', 'Adoption leave', 'Wellness leave', 'Compensatory day off (CDO)', 'Leave without pay',
+];
+const LEAVE_CDO = 'Compensatory day off (CDO)';
+// "Details of leave" for the printed form (6.B, or "Where day-off will be spent" on the CDO form): the choice, the
+// leave types it is for, and what the text box after it asks for ('' = no text box).
 const LEAVE_DETAILS = [
-    'within' => ['Within the Philippines', ['Annual leave', 'Personal leave']],
-    'abroad' => ['Abroad', ['Annual leave', 'Personal leave']],
-    'hospital' => ['In hospital', ['Sick leave']],
-    'outpatient' => ['Out patient', ['Sick leave']],
+    'within' => ['Within the Philippines', ['Vacation leave', 'Special privilege leave'], 'Place'],
+    'abroad' => ['Abroad', ['Vacation leave', 'Special privilege leave'], 'Country'],
+    'hospital' => ['In hospital', ['Sick leave'], 'Illness'],
+    'outpatient' => ['Out patient', ['Sick leave'], 'Illness'],
+    'illness' => ['Illness (specify)', ['Special leave benefits for women'], 'Illness'],
+    'masters' => ['Completion of Master’s degree', ['Study leave'], ''],
+    'bar' => ['BAR/Board examination review', ['Study leave'], ''],
+    'inregion' => ['Within Region X', [LEAVE_CDO], 'Place'],
+    'outregion' => ['Outside Region X', [LEAVE_CDO], 'Place'],
 ];
 const DEPARTMENTS = ['Design', 'Engineering', 'People', 'Product', 'Marketing', 'Sales', 'Finance', 'Operations'];
 const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired'];
@@ -496,6 +510,19 @@ function ensure_leave_extras(): void
         }
         set_setting('leaveDaysRecounted', date('Y-m-d'));
     }
+    // Once: the system's first leave types become the office's (CS Form No. 6). Parental leave follows the PDS's sex
+    // at birth (maternity unless it says Male). The old allowances had no CSC basis, so they go back to the defaults.
+    if (!q("SELECT 1 FROM settings WHERE k = 'leaveTypesCsc'")->fetchColumn()) {
+        foreach (['Annual leave' => 'Vacation leave', 'Personal leave' => 'Special privilege leave', 'Unpaid leave' => 'Leave without pay'] as $old => $new) {
+            q('UPDATE leave_requests SET leave_type = ? WHERE leave_type = ?', [$new, $old]);
+        }
+        foreach (q("SELECT id, emp_id FROM leave_requests WHERE leave_type = 'Parental leave'")->fetchAll() as $l) {
+            $sex = function_exists('pds_stored') ? (string) (pds_stored((int) $l['emp_id'])['data']['sex'] ?? '') : '';
+            q('UPDATE leave_requests SET leave_type = ? WHERE id = ?', [$sex === 'Male' ? 'Paternity leave' : 'Maternity leave', $l['id']]);
+        }
+        q("DELETE FROM settings WHERE k = 'allowances'");
+        set_setting('leaveTypesCsc', date('Y-m-d'));
+    }
     $checked = true;
 }
 
@@ -664,7 +691,17 @@ function default_settings(): array
         'company' => 'Philippine Statistics Authority',
         'workspace' => 'People workspace',
         'currency' => 'PHP',
-        'allowances' => ['Annual leave' => 20, 'Personal leave' => 5, 'Sick leave' => 10, 'Parental leave' => 60, 'Unpaid leave' => 30],
+        // Days a year per leave type (CSC rules; HR can change them in Settings).
+        'allowances' => [
+            'Vacation leave' => 15, 'Mandatory/forced leave' => 5, 'Sick leave' => 15, 'Maternity leave' => 105, 'Paternity leave' => 7,
+            'Special privilege leave' => 3, 'Solo parent leave' => 7, 'Study leave' => 180, '10-day VAWC leave' => 10,
+            'Rehabilitation privilege' => 180, 'Special leave benefits for women' => 60, 'Special emergency (calamity) leave' => 5,
+            'Adoption leave' => 60, 'Wellness leave' => 5, LEAVE_CDO => 5, 'Leave without pay' => 30,
+        ],
+        // Who signs the printed leave forms besides the HR Head (7.A / noted by) and the Office Head (7.C, approved by).
+        'leaveRecommenderName' => 'JERWIN A. ASIÑERO', // 7.B Recommendation
+        'leaveRecommenderTitle' => 'Senior Statistical Specialist',
+        'useChapterPresident' => 'JERWIN A. ASIÑERO', // CDO form: verified by the USE Chapter President
         'selfEmpId' => null,
         'supervisorId' => null,
         'workStart' => '08:00', // office hours, shown as each employee's schedule
@@ -680,6 +717,10 @@ function settings(): array
         if (!array_key_exists($row['k'], $s)) continue;
         $s[$row['k']] = json_decode($row['v'], true);
     }
+    // Every leave type has an allowance, in LEAVE_TYPES order, even one added after HR last saved Settings.
+    $saved = is_array($s['allowances']) ? $s['allowances'] : [];
+    $s['allowances'] = [];
+    foreach (LEAVE_TYPES as $t) $s['allowances'][$t] = $saved[$t] ?? default_settings()['allowances'][$t];
     return $s;
 }
 

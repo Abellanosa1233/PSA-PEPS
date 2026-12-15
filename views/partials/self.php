@@ -29,7 +29,7 @@ function self_leave_cards(array $state, int $id): void
         if ($l['empId'] === $id && $l['status'] === 'approved' && strpos($l['start'], $year) === 0) $approved[$l['type']] = ($approved[$l['type']] ?? 0) + $l['days'];
     }
     echo '<div class="grid self-leave-cards">';
-    foreach (['Annual leave', 'Sick leave', 'Personal leave'] as $type) {
+    foreach (['Vacation leave', 'Sick leave', 'Special privilege leave'] as $type) {
         $allowance = (int) ($state['settings']['allowances'][$type] ?? 0);
         $left = max(0, $allowance - ($approved[$type] ?? 0));
         $pct = $allowance ? round(100 * $left / $allowance) : 0;
@@ -382,7 +382,7 @@ function self_leave_details_dialog(array $l, string $label, string $style): stri
     return '<dialog class="modal sign-out-dialog wide leave-details" id="leave-details-' . $id . '" aria-labelledby="leave-details-title-' . $id . '">'
         . '<div class="modal-head"><h2 id="leave-details-title-' . $id . '">Leave request</h2></div>'
         . '<div class="modal-body"><div class="leave-request-facts">' . $facts . '</div></div>'
-        . '<div class="modal-foot"><a class="btn" href="' . h(page_url('leave-form', ['id' => $id])) . '" target="_blank" rel="noopener">Print leave form</a><form method="dialog"><button class="btn" autofocus>Close</button></form></div>'
+        . '<div class="modal-foot"><a class="btn" href="' . h(page_url('leave-form', ['id' => $id])) . '" target="_blank" rel="noopener">' . ($l['type'] === LEAVE_CDO ? 'Print CDO form' : 'Print leave form') . '</a><form method="dialog"><button class="btn" autofocus>Close</button></form></div>'
         . '</dialog>';
 }
 
@@ -399,7 +399,7 @@ function self_leave_breakdown_card(array $state, int $id): void
     }
     echo '<section class="card self-leave-breakdown"><div class="card-head"><h3>Your leave breakdown</h3><span class="pill">' . h($year) . '</span></div>';
     echo '<div class="table-wrap"><table class="data"><thead><tr><th>Leave type</th><th class="num">Entitlement</th><th class="num">Taken</th><th class="num">Approved</th><th class="num">Remaining</th></tr></thead><tbody>';
-    foreach (['Annual leave', 'Sick leave', 'Personal leave'] as $type) {
+    foreach (['Vacation leave', 'Sick leave', 'Special privilege leave', 'Wellness leave', LEAVE_CDO] as $type) {
         $entitlement = (int) ($state['settings']['allowances'][$type] ?? 0);
         $t = $taken[$type] ?? 0;
         $a = $upcoming[$type] ?? 0;
@@ -411,9 +411,9 @@ function self_leave_breakdown_card(array $state, int $id): void
 function self_before_you_request_card(): void
 {
     echo '<section class="card"><div class="card-head"><h3>Before you request</h3></div><div class="card-body"><ol class="self-tips">'
-        . '<li><span>01</span>Plan annual leave 5 working days ahead.</li>'
+        . '<li><span>01</span>File vacation leave 5 days ahead, and special privilege leave a week ahead.</li>'
         . '<li><span>02</span>HR reviews each request. Your team only sees that you’re out once it’s approved.</li>'
-        . '<li><span>03</span>Unused annual leave resets on Jan 1.</li>'
+        . '<li><span>03</span>Leave allowances start over on Jan 1.</li>'
         . '</ol><a class="link-btn" href="' . h(page_url('help')) . '">Read the leave policy ' . icon('arrowRight', 14) . '</a></div></section>';
 }
 

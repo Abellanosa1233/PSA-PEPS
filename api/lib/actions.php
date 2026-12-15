@@ -300,7 +300,7 @@ function act_leave_create(array $in, array $user = [], ?array $attachment = null
     // For the printed leave form (optional): where the leave is spent, or in hospital / out patient.
     $detail = (string) ($in['detail'] ?? '');
     if ($detail !== '' && !in_array($type, LEAVE_DETAILS[$detail][1] ?? [], true)) fail('That detail doesn’t go with ' . strtolower($type) . '. Choose another, or leave it as not specified.', 422, 'detail');
-    $detailText = $detail === '' ? '' : str_in($in, 'detailText', 100, false, 'Place or illness');
+    $detailText = $detail === '' || LEAVE_DETAILS[$detail][2] === '' ? '' : str_in($in, 'detailText', 100, false, LEAVE_DETAILS[$detail][2]);
     $overlap = q("SELECT COUNT(*) FROM leave_requests WHERE emp_id = ? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ?", [$emp['id'], $end, $start])->fetchColumn();
     if ($overlap) fail('These dates overlap another request for ' . $emp['first_name'] . '.');
     $s = settings();
@@ -822,6 +822,11 @@ function act_settings_save(array $in): array
         $allow[$t] = $v;
     }
     set_setting('allowances', $allow);
+    if (array_key_exists('leaveRecommenderName', $in)) {
+        set_setting('leaveRecommenderName', str_in($in, 'leaveRecommenderName', 80, false));
+        set_setting('leaveRecommenderTitle', str_in($in, 'leaveRecommenderTitle', 80, false));
+        set_setting('useChapterPresident', str_in($in, 'useChapterPresident', 80, false));
+    }
     if (array_key_exists('workStart', $in) || array_key_exists('workEnd', $in)) {
         $start = time_in($in, 'workStart') ?? fail('Enter when office hours start.', 422, 'workStart');
         $end = time_in($in, 'workEnd') ?? fail('Enter when office hours end.', 422, 'workEnd');

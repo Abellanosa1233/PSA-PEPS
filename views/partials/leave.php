@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
 
-/* For the printed leave form (CS Form No. 6, 6.B): where the leave is spent, or in hospital / out patient.
+/* For the printed leave form (CS Form No. 6, 6.B, or the CDO form): where the leave is spent, the illness, the study.
    Optional. assets/js/leave-request-dialog.js shows only the choices that go with the leave type. */
 function leave_detail_fields(string $detail = '', string $text = ''): void
 {
     echo '<div class="leave-detail-fields" data-leave-detail><label class="field"><span>Details for the leave form (optional)</span><select class="input" name="detail"><option value="">Not specified</option>';
-    foreach (LEAVE_DETAILS as $key => [$label, $types]) echo '<option value="' . h($key) . '" data-for="' . h(implode('|', $types)) . '"' . ($key === $detail ? ' selected' : '') . '>' . h($label) . '</option>';
+    foreach (LEAVE_DETAILS as $key => [$label, $types, $ask]) echo '<option value="' . h($key) . '" data-for="' . h(implode('|', $types)) . '" data-text="' . h($ask) . '"' . ($key === $detail ? ' selected' : '') . '>' . h($label) . '</option>';
     echo '</select></label>';
     field('detailText', 'Place or illness', $text, 'text', false, '', ['maxlength' => '100']);
     echo '</div>';
@@ -170,7 +170,7 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
                 <?php if ($canCancelLeave($l)): ?>
                     <?php post_form('leave.cancel', ['id' => $l['id']], true); ?><button type="submit" class="btn" data-leave-cancel>Cancel request</button></form>
                 <?php endif; ?>
-                <a class="btn" href="<?= h(page_url('leave-form', ['id' => $l['id']])) ?>" target="_blank" rel="noopener">Leave form</a>
+                <a class="btn" href="<?= h(page_url('leave-form', ['id' => $l['id']])) ?>" target="_blank" rel="noopener"><?= $l['type'] === LEAVE_CDO ? 'CDO form' : 'Leave form' ?></a>
                 <span class="leave-review-spacer"></span>
                 <?php if ($decide): ?>
                     <?php post_form('leave.decide', ['id' => $l['id'], 'status' => 'rejected'], true); ?><button type="submit" class="btn">Decline</button></form>
@@ -363,7 +363,7 @@ function leave_balance_dialog(array $state, array $row, string $year): void
             <?php if (!$requests): ?><p class="muted">No leave requests this year.</p>
             <?php else: web_table(['Type', 'Dates', 'Days', 'Status', 'Form'], array_map(function ($l) {
                 return [$l['type'], self_date_range($l['start'], $l['end']), leave_number($l['days']), function () use ($l) { status_badge($l['status']); },
-                    function () use ($l) { echo '<a href="' . h(page_url('leave-form', ['id' => $l['id']])) . '" target="_blank" rel="noopener">Leave form</a>'; }];
+                    function () use ($l) { echo '<a href="' . h(page_url('leave-form', ['id' => $l['id']])) . '" target="_blank" rel="noopener">' . ($l['type'] === LEAVE_CDO ? 'CDO form' : 'Leave form') . '</a>'; }];
             }, $requests)); endif; ?>
         </div>
         <div class="modal-foot">
