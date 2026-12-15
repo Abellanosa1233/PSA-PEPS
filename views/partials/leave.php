@@ -50,6 +50,52 @@ function leave_form(array $employees, bool $allowApproval = false, bool $openNow
     <?php
 }
 
+/* Decline on a leave request opens one box (leave_decline_dialog) where HR must say why: the employee sees the reason,
+   and it prints on the leave form (7.B and 7.D). */
+function leave_decline_button(array $l, string $name = '', string $class = 'btn primary'): void
+{
+    $GLOBALS['leaveDeclineUsed'] = true;
+    echo '<button type="button" class="' . h($class) . '" data-leave-decline="' . (int) $l['id'] . '" data-leave-what="' . h(trim($name . ' · ' . $l['type'] . ' · ' . self_date_range($l['start'], $l['end']), ' ·')) . '" aria-haspopup="dialog">Decline</button>';
+}
+
+function leave_decline_dialog(): void
+{
+    if (empty($GLOBALS['leaveDeclineUsed']) || !empty($GLOBALS['leaveDeclineShown'])) return;
+    $GLOBALS['leaveDeclineShown'] = true;
+    ?>
+    <dialog class="modal sign-out-dialog leave-decline-dialog" id="leave-decline-dialog" aria-labelledby="leave-decline-title">
+        <?php post_form('leave.decide', ['id' => '', 'status' => 'rejected']); ?>
+            <div class="modal-head"><div><h2 id="leave-decline-title">Decline leave request</h2><p data-leave-decline-what></p></div></div>
+            <div class="modal-body">
+                <div class="field">
+                    <label for="leave-decline-note">Reason for declining *</label>
+                    <textarea class="input" id="leave-decline-note" name="note" rows="4" maxlength="255" required></textarea>
+                    <small class="hint">The employee sees this reason. It is also printed on the leave form under 7.B and 7.D.</small>
+                </div>
+            </div>
+            <div class="modal-foot"><button class="btn" type="button" data-leave-decline-cancel>Cancel</button><button class="btn primary" type="submit">Decline request</button></div>
+        </form>
+    </dialog>
+    <script>
+        (function () {
+            var dialog = document.getElementById('leave-decline-dialog');
+            var form = dialog.querySelector('form');
+            document.addEventListener('click', function (event) {
+                var button = event.target.closest('[data-leave-decline]');
+                if (!button) return;
+                event.stopPropagation();
+                form.elements.id.value = button.dataset.leaveDecline;
+                form.elements.note.value = '';
+                dialog.querySelector('[data-leave-decline-what]').textContent = button.dataset.leaveWhat || '';
+                dialog.showModal();
+                form.elements.note.focus();
+            }, true);
+            dialog.querySelector('[data-leave-decline-cancel]').addEventListener('click', function () { dialog.close(); });
+        }());
+    </script>
+    <?php
+}
+
 function leave_table(array $state, array $leaves, bool $canDecide = true, bool $compact = false, bool $employeeOnly = false, bool $showActions = true, bool $employeeDetails = false): void
 {
     $names = employee_options($state['employees']);
@@ -65,7 +111,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
                 function () use ($l, $state, $canDecide) {
                     if ($l['status'] === 'pending' && $canDecide && decision_allowed((int) $l['empId'])) {
                         action_button('leave.decide', 'Approve', ['id' => $l['id'], 'status' => 'approved']);
-                        action_button('leave.decide', 'Decline', ['id' => $l['id'], 'status' => 'rejected']);
+                        leave_decline_button($l);
                     }
                     if ($l['status'] === 'pending' || ($l['status'] === 'approved' && $l['end'] >= $state['today'])) {
                         confirm_action('leave.cancel', 'Cancel', 'Cancel this leave request?', ['id' => $l['id']]);
@@ -73,6 +119,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
                 },
             ];
         }, $leaves));
+        leave_decline_dialog();
         return;
     }
     if ($compact) {
@@ -83,13 +130,14 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
                 function () use ($l) {
                     echo h($l['start'] . ' – ' . $l['end']) . '<span class="sub">' . h(days_label($l['days'])) . '</span>';
                 },
-                function () use ($l) {
+                function () use ($l, $names) {
                     if (!decision_allowed((int) $l['empId'])) { echo '<span class="muted">Your request</span>'; return; }
                     action_button('leave.decide', 'Approve', ['id' => $l['id'], 'status' => 'approved']);
-                    action_button('leave.decide', 'Decline', ['id' => $l['id'], 'status' => 'rejected']);
+                    leave_decline_button($l, $names[$l['empId']] ?? '');
                 },
             ];
         }, $leaves));
+        leave_decline_dialog();
         return;
     }
     $canCancelLeave = function (array $l) use ($state) {
@@ -112,10 +160,10 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
             $employeeCell, $l['type'], $l['start'] . ' – ' . $l['end'], days_label($l['days']), function () use ($l) { echo h(trim((string) $l['reason']) !== '' ? $l['reason'] : '—'); if (!empty($l['hasAttachment'])) echo '<span class="sub"><a href="' . h(page_url('leave-file', ['id' => $l['id']])) . '" target="_blank" rel="noopener">View document</a></span>'; }, function () use ($l) { return status_badge($l['status']); },
         ];
         if ($hasActions) {
-            $row[] = function () use ($l, $canDecide, $canCancelLeave) {
+            $row[] = function () use ($l, $canDecide, $canCancelLeave, $names) {
                 if ($l['status'] === 'pending' && $canDecide && decision_allowed((int) $l['empId'])) {
                     action_button('leave.decide', 'Approve', ['id' => $l['id'], 'status' => 'approved']);
-                    action_button('leave.decide', 'Decline', ['id' => $l['id'], 'status' => 'rejected']);
+                    leave_decline_button($l, $names[$l['empId']] ?? '');
                 }
                 if ($canCancelLeave($l)) {
                     confirm_action('leave.cancel', 'Cancel request', 'Remove this leave request?', ['id' => $l['id']]);
@@ -130,6 +178,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
         return $row;
     }, $leaves));
     if ($review) leave_review_dialogs($state, $leaves, $canDecide, $canCancelLeave);
+    leave_decline_dialog();
 }
 
 /* The details of each leave request on the Time off page, opened by clicking its row: everything about the
@@ -160,6 +209,7 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
                     <div><dt>Filed on</dt><dd><?= h($date($l['createdAt'] ?? null)) ?></dd></div>
                     <?php if ($l['status'] !== 'pending' && !empty($l['decidedAt'])): ?><div><dt><?= $l['status'] === 'approved' ? 'Approved on' : 'Decided on' ?></dt><dd><?= h($date($l['decidedAt'])) ?></dd></div><?php endif; ?>
                     <div class="wide"><dt>Reason</dt><dd><?= h(trim((string) $l['reason']) !== '' ? $l['reason'] : '—') ?></dd></div>
+                    <?php if ($l['status'] === 'rejected' && ($l['decisionNote'] ?? '') !== ''): ?><div class="wide"><dt>Reason for declining</dt><dd><?= h($l['decisionNote']) ?></dd></div><?php endif; ?>
                     <?php if (!empty($l['hasAttachment'])): ?><div class="wide"><dt>Supporting document</dt><dd><a href="<?= h(page_url('leave-file', ['id' => $l['id']])) ?>" target="_blank" rel="noopener">View document</a></dd></div><?php endif; ?>
                 </dl>
                 <?php if ($l['status'] === 'pending' && !$decide): ?>
@@ -173,7 +223,7 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
                 <a class="btn" href="<?= h(page_url('leave-form', ['id' => $l['id']])) ?>" target="_blank" rel="noopener"><?= $l['type'] === LEAVE_CDO ? 'CDO form' : 'Leave form' ?></a>
                 <span class="leave-review-spacer"></span>
                 <?php if ($decide): ?>
-                    <?php post_form('leave.decide', ['id' => $l['id'], 'status' => 'rejected'], true); ?><button type="submit" class="btn">Decline</button></form>
+                    <?php leave_decline_button($l, $name, 'btn'); ?>
                     <?php post_form('leave.decide', ['id' => $l['id'], 'status' => 'approved'], true); ?><button type="submit" class="btn primary" autofocus>Approve</button></form>
                 <?php else: ?>
                     <form method="dialog"><button type="submit" class="btn" autofocus>Close</button></form>

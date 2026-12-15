@@ -310,7 +310,7 @@ try {
             // "Check days & balance": keep what was typed (in the session, not the address bar,
             // since the reason is personal) and show the page again with the numbers worked out.
             require_user();
-            $_SESSION['leave_draft'] = array_map('strval', array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['type', 'start', 'end', 'dayLength', 'reason', 'detail', 'detailText'])));
+            $_SESSION['leave_draft'] = array_map('strval', array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['type', 'start', 'end', 'dayLength', 'reason', 'detail', 'detailText', 'commutation'])));
             $_SESSION['leave_previewed'] = true;
             header('Location: ' . page_url('request-leave'), true, 303);
             exit;
@@ -326,7 +326,7 @@ try {
             $input = $_POST;
             if ($action === 'leave.create' && $page === 'request-leave') {
                 // Keep what was typed so a failed submission (e.g. a missing reason) doesn't clear the form.
-                $_SESSION['leave_draft'] = array_map('strval', array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['type', 'start', 'end', 'dayLength', 'reason', 'detail', 'detailText'])));
+                $_SESSION['leave_draft'] = array_map('strval', array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['type', 'start', 'end', 'dayLength', 'reason', 'detail', 'detailText', 'commutation'])));
             }
             if (in_array($action, ['employee.request.create', 'specialorder.update'], true) && $page === 'special-order-request') {
                 // Keep what was typed on the Special Order so a missing field doesn't clear it.

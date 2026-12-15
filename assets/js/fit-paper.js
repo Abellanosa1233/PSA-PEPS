@@ -1,6 +1,7 @@
 /* Documents drawn at paper size (Special Order, CS Form 212, leave form) on a phone or a narrow window: the whole
    width of the page is shown, scaled down, with a button for the full size, which scrolls sideways.
-   Put data-fit-paper on the box around the pages. Only the screen is scaled: printing isn't (so-pdf.js takes
+   Put data-fit-paper on the box around the pages; data-fit-paper="always" fits it on any screen too narrow for it
+   (Request leave, where the form shares the page). Only the screen is scaled: printing isn't (so-pdf.js takes
    .is-fit off while it makes the PDF). */
 (() => {
   const boxes = document.querySelectorAll('[data-fit-paper]');
@@ -32,7 +33,7 @@
     const fit = () => {
       box.classList.remove('is-fit', 'is-narrow');
       const paper = Math.max(...Array.from(box.children, (page) => page.offsetWidth));
-      const narrow = window.matchMedia('(max-width: 900px)').matches && paper > box.clientWidth;
+      const narrow = (box.dataset.fitPaper === 'always' || window.matchMedia('(max-width: 900px)').matches) && paper > box.clientWidth;
       bar.hidden = !narrow;
       if (!narrow) return;
       box.classList.add('is-narrow');

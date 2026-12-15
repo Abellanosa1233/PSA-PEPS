@@ -5,7 +5,7 @@ declare(strict_types=1);
    - Application for Leave (Civil Service Form No. 6, Revised 2020) with its page 2 of instructions;
    - for a Compensatory Day Off, the USE union's Application/Request for Non-Cumulative and Commutative CDO.
    HR can open any request; an employee only their own (their $state holds no others).
-   Boxes and blanks can still be ticked or typed on before printing; that isn't saved. */
+   It shows only what the system holds: nothing on it can be typed over or ticked. Blank lines are for pen. */
 $id = (int) ($_GET['id'] ?? 0);
 $leave = null;
 foreach ($state['leaves'] as $l) if ($l['id'] === $id) $leave = $l;
@@ -37,6 +37,8 @@ if ($leave) {
 
     $approved = $leave['status'] === 'approved';
     $declined = $leave['status'] === 'rejected';
+    $declineNote = $declined ? (string) ($leave['decisionNote'] ?? '') : '';
+    $commutation = (string) ($leave['commutation'] ?? '');
 
     // Nobody signs their own application: that space is left blank for whoever acts for them.
     $notSelf = function (?array $row, string $name) use ($employee): string { return $row && (int) $row['id'] === $employee['id'] ? '' : $name; };
@@ -51,16 +53,16 @@ if ($leave) {
     $president = $selfName((string) ($settings['useChapterPresident'] ?? ''));
 
     $fill = function (string $text, string $label, string $class = ''): void {
-        echo '<span class="fill ' . h($class) . '" contenteditable="true" role="textbox" spellcheck="false" aria-label="' . h($label) . '">' . h($text) . '</span>';
+        echo '<span class="fill ' . h($class) . '" title="' . h($label) . '">' . h($text) . '</span>';
     };
     $tick = function (string $text, bool $on = false, string $note = ''): void {
-        echo '<label class="tick"><input type="checkbox" autocomplete="off"' . ($on ? ' checked' : '') . '><span>' . h($text) . ($note !== '' ? ' <small>(' . h($note) . ')</small>' : '') . '</span></label>';
+        echo '<span class="tick"><i class="mark' . ($on ? ' on' : '') . '" role="img" aria-label="' . ($on ? 'Ticked' : 'Not ticked') . '"></i><span>' . h($text) . ($note !== '' ? ' <small>(' . h($note) . ')</small>' : '') . '</span></span>';
     };
     // A name over a line with the position under it, as the template's signatories are printed.
     $signatory = function (string $name, string $title, string $label, string $class = '') use ($fill): void {
         echo '<div class="sign ' . h($class) . '">';
         $fill($name, $label, 'center');
-        echo '<span class="fill plain center under" contenteditable="true" role="textbox" spellcheck="false" aria-label="' . h($label . ', position') . '">' . h($title) . '</span></div>';
+        echo '<span class="fill plain center under">' . h($title) . '</span></div>';
     };
 
     if ($cdo) {
@@ -74,17 +76,7 @@ if ($leave) {
         $dates = $leave['start'] === $leave['end'] ? $date($leave['start']) : self_date_range($leave['start'], $leave['end']);
     } else {
         // 6.A: the box for this leave type; Wellness leave and leave without pay go under "Others".
-        $boxes = [
-            ['Vacation leave', 'Vacation Leave', 'Sec. 51'], ['Mandatory/forced leave', 'Mandatory/Forced Leave', 'Sec. 25'],
-            ['Sick leave', 'Sick Leave', 'Sec. 43'], ['Maternity leave', 'Maternity Leave', 'R.A. No. 11210 / IRR issued by CSC, DOLE and SSS'],
-            ['Paternity leave', 'Paternity Leave', 'R.A. No. 8187 / CSC MC No. 71, s. 1998, as amended'], ['Special privilege leave', 'Special Privilege Leave', 'Sec. 21'],
-            ['Solo parent leave', 'Solo Parent Leave', 'RA No. 8972 / CSC MC No. 8, s. 2004'], ['Study leave', 'Study Leave', 'Sec. 68'],
-            ['10-day VAWC leave', '10-Day VAWC Leave', 'RA No. 9262 / CSC MC No. 15, s. 2005'], ['Rehabilitation privilege', 'Rehabilitation Privilege', 'Sec. 55'],
-            ['Special leave benefits for women', 'Special Leave Benefits for Women', 'RA No. 9710 / CSC MC No. 25, s. 2010'],
-            ['Special emergency (calamity) leave', 'Special Emergency (Calamity) Leave', 'CSC MC No. 2, s. 2012, as amended'], ['Adoption leave', 'Adoption Leave', 'R.A. No. 8552'],
-        ];
-        $onForm = in_array($type, array_column($boxes, 0), true);
-        $others = $onForm ? '' : (['Wellness leave' => 'Wellness Leave (General Break from Work)', 'Leave without pay' => 'Leave without pay'][$type] ?? $type);
+        $others = isset(LEAVE_FORM_TYPES[$type]) ? '' : (LEAVE_OTHERS[$type] ?? $type);
         $unpaid = $type === 'Leave without pay';
 
         // 7.A: vacation and sick leave credits before this application: the year's allowance less what was approved before it.
@@ -111,6 +103,7 @@ if ($leave) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $leave && $cdo ? 'CDO Request' : 'Application for Leave' ?><?= $leave ? ' · ' . h(employee_name($employee)) : '' ?></title>
 <style>
+  /* The form itself: assets/css/cs-form6.css (shared with Request leave). Here: the page, the CDO form and page 2. */
   @page { size: A4; margin: 8mm; }
   * { box-sizing: border-box; }
   body { margin: 0; background: #e9edf2; color: #000; font: 8.5pt/1.25 Arial, Helvetica, sans-serif; }
@@ -122,47 +115,6 @@ if ($leave) {
   .sheet-wrap { overflow-x: auto; padding: 16px; }
   .sheet { width: 194mm; margin: 0 auto; padding: 5mm; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); }
   .sheet + .sheet { margin-top: 16px; }
-  .sheet small { font-size: 6.6pt; }
-  .top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px; }
-  .form-no { font: italic 700 7.5pt/1.3 Arial, sans-serif; }
-  .annex { justify-self: end; display: grid; justify-items: end; gap: 4px; font-weight: 700; }
-  .agency { display: flex; align-items: center; gap: 10px; text-align: center; }
-  .agency img { width: 52px; height: 52px; }
-  .agency strong { display: block; font-size: 10.5pt; }
-  .agency span { display: block; font-size: 7.5pt; }
-  .stamp { width: 44mm; height: 15mm; padding: 2px; border: 1px dashed #777; text-align: center; font-size: 6.5pt; font-weight: 400; color: #444; }
-  h1 { margin: 8px 0 6px; text-align: center; font-size: 14pt; }
-  .box { border: 1.5px solid #000; }
-  .row { display: grid; border-bottom: 1px solid #000; }
-  .row > div { min-width: 0; padding: 4px 7px; }
-  .row.lines > div + div { border-left: 1px solid #000; }
-  .r1 { grid-template-columns: 34% 1fr; }
-  .r1 .names { display: grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 0 10px; }
-  .r1 .names small { display: block; }
-  .r2 { grid-template-columns: 30% 1fr 28%; }
-  .two { grid-template-columns: 55% 1fr; }
-  .band { padding: 3px; border: solid #000; border-width: 1px 0; background: #eee; text-align: center; font-weight: 700; font-size: 9.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  h2 { margin: 0 0 4px; font-size: 8.5pt; font-weight: 400; }
-  .group { margin: 5px 0 1px; font-style: italic; }
-  .tick { display: flex; align-items: flex-start; gap: 6px; margin: 2.5px 0; cursor: pointer; }
-  .tick input { flex: none; display: grid; place-content: center; width: 11px; height: 11px; margin: 1px 0 0; border: 1px solid #000; border-radius: 0; background: #fff; appearance: none; -webkit-appearance: none; cursor: pointer; }
-  .tick input:checked::after { content: "\2713"; font: 700 12px/9px "Segoe UI Symbol", Arial, sans-serif; }
-  .with-line { display: flex; align-items: flex-end; gap: 5px; }
-  .with-line .tick { flex: none; }
-  .fill { display: block; flex: 1; min-width: 0; min-height: 14px; padding: 0 3px 1px; border-bottom: 1px solid #000; font-weight: 700; overflow-wrap: anywhere; }
-  .fill.plain { border-bottom: 0; }
-  .fill.center { text-align: center; }
-  .fill.short { flex: 0 0 22mm; text-align: center; }
-  .fill.under { font-weight: 400; }
-  .fill + .fill { margin-top: 3px; }
-  .fill.under, .sign .fill + .fill { margin-top: 1px; }
-  .sign { width: 78%; margin: 16px auto 0; text-align: center; }
-  .sign.wide { width: 52%; margin-top: 22px; }
-  table.credits { width: 92%; margin: 5px auto 0; border-collapse: collapse; }
-  .credits th, .credits td { padding: 2px 5px; border: 1px solid #000; text-align: center; font-weight: 400; }
-  .credits th:first-child { text-align: left; font-style: italic; }
-  .credits td .fill { border: 0; min-height: 12px; }
-  .last { border-bottom: 0; }
   /* Page 2: instructions and requirements, in two columns */
   .instructions h1 { margin-top: 0; font-size: 11pt; }
   .instructions .cols { columns: 2; column-gap: 7mm; padding: 4mm; border: 1.5px solid #000; font-size: 7.3pt; line-height: 1.28; text-align: justify; }
@@ -199,9 +151,9 @@ if ($leave) {
   .cdo .action > .approve { margin-top: 26px; text-align: center; font-weight: 700; }
   .cdo .approve + .sign { width: 46%; margin-top: 24px; }
   .cdo .note { margin-top: 22px; font-size: 8.5pt; font-style: italic; }
-  @media screen { .fill:hover, .fill:focus { background: #fff7d6; } .fill:focus { outline: 1px solid #c9a227; } .tick:hover { background: #f1f5fb; } }
   @media print { body { background: #fff; } .toolbar { display: none; } .sheet-wrap { padding: 0; overflow: visible; } .sheet { width: auto; padding: 0; box-shadow: none; } .sheet + .sheet { margin-top: 0; break-before: page; } }
 </style>
+<link rel="stylesheet" href="<?= h(versioned_asset('assets/css/cs-form6.css')) ?>">
 <script src="<?= h(versioned_asset('assets/js/fit-paper.js')) ?>" defer></script>
 </head>
 <body>
@@ -209,13 +161,13 @@ if ($leave) {
     <a class="btn" href="<?= h($back) ?>"><?= $isAdmin ? 'Back to Time off' : 'Back to My time off' ?></a>
     <?php if ($leave): ?>
         <button class="btn primary" type="button" onclick="window.print()"><?= $cdo ? 'Print CDO form' : 'Print leave form' ?></button>
-        <p><strong>Check it before you print.</strong> Click a box to tick it, or a line to type on it. Changes made here are for this printout only. Use A4 paper.</p>
+        <p><strong>Filled in from the request.</strong> Blank lines are for signing and for HR’s action. Use A4 paper.</p>
     <?php endif; ?>
 </div>
 <?php if (!$leave): ?>
     <div class="empty"><strong>This leave request was not found.</strong><br>It may have been cancelled, or you don’t have access to it.</div>
 <?php elseif ($cdo): ?>
-<div class="sheet-wrap" data-fit-paper><article class="sheet cdo">
+<div class="sheet-wrap" data-fit-paper><article class="sheet cs6 cdo">
     <header class="logos">
         <div><img src="assets/psa-logo.svg" alt="">Philippine Statistics Authority</div>
         <p class="title">APPLICATION/REQUEST FOR NON-CUMULATIVE AND<br>COMMUTATIVE COMPENSATORY DAY OFF<small>(Per 2022 - 2025 USE Collective Negotiation Agreement)</small></p>
@@ -260,7 +212,7 @@ if ($leave) {
     <p class="note">Note: To be availed of USE Member only<br>Per 2022 - 2025 CNA Section 8 of Article II</p>
 </article></div>
 <?php else: ?>
-<div class="sheet-wrap" data-fit-paper><article class="sheet">
+<div class="sheet-wrap" data-fit-paper><article class="sheet cs6">
     <header class="top">
         <div class="form-no">Civil Service Form No. 6<br>Revised 2020</div>
         <div class="agency">
@@ -289,7 +241,7 @@ if ($leave) {
             <div>
                 <h2>6.A TYPE OF LEAVE TO BE AVAILED OF</h2>
                 <?php
-                foreach ($boxes as [$key, $label, $law]) $tick($label, $type === $key, strpos($law, 'Sec. ') === 0 ? $law . ', Rule XVI, Omnibus Rules Implementing E.O. No. 292' : $law);
+                foreach (LEAVE_FORM_TYPES as $key => [$label, $law]) $tick($label, $type === $key, $law);
                 ?>
                 <div class="with-line" style="margin-top:6px"><?php $tick('Others:', $others !== ''); $fill($others, 'Other leave type'); ?></div>
             </div>
@@ -325,7 +277,7 @@ if ($leave) {
             </div>
             <div>
                 <h2>6.D COMMUTATION</h2>
-                <?php $tick('Not Requested'); $tick('Requested'); ?>
+                <?php $tick('Not Requested', $commutation === 'not'); $tick('Requested', $commutation === 'requested'); ?>
                 <?php $signatory($applicant, $position, 'Applicant'); ?>
                 <div style="text-align:center"><small>(Signature of Applicant)</small></div>
             </div>
@@ -346,7 +298,7 @@ if ($leave) {
             <div>
                 <h2>7.B RECOMMENDATION</h2>
                 <?php $tick('For approval', $approved); ?>
-                <div class="with-line"><?php $tick('For disapproval due to', $declined); $fill('', 'Reason for disapproval'); ?></div>
+                <div class="with-line"><?php $tick('For disapproval due to', $declined); $fill($declineNote, 'Reason for disapproval'); ?></div>
                 <?php $fill('', 'Reason for disapproval, line 2'); $fill('', 'Reason for disapproval, line 3'); ?>
                 <div style="margin-top:22px"><?php $signatory($recommender, $recommenderTitle, 'Officer who recommends'); ?></div>
             </div>
@@ -360,12 +312,12 @@ if ($leave) {
             </div>
             <div>
                 <h2>7.D DISAPPROVED DUE TO:</h2>
-                <?php foreach ([1, 2, 3] as $n) $fill('', 'Disapproved due to, line ' . $n); ?>
+                <?php foreach ([1, 2, 3] as $n) $fill($n === 1 ? $declineNote : '', 'Disapproved due to, line ' . $n); ?>
             </div>
         </div>
         <div style="padding:0 7px 7px"><?php $signatory($headName, $headName !== '' ? OFFICE_HEAD_POSITION : '', 'Authorized official', 'wide'); ?></div>
     </div>
-</article><article class="sheet instructions">
+</article><article class="sheet cs6 instructions">
     <h1>INSTRUCTIONS AND REQUIREMENTS</h1>
     <div class="cols">
         <p>Application for any type of leave shall be made on this Form and to be accomplished at least in duplicate with documentary requirements, as follows:</p>

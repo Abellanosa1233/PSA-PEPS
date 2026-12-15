@@ -378,6 +378,7 @@ function self_leave_details_dialog(array $l, string $label, string $style): stri
     if ($l['decidedAt'] && $l['status'] !== 'pending') $facts .= $fact($l['status'] === 'rejected' ? 'Declined on' : 'Approved on', h($fmt($l['decidedAt'])));
     elseif ($l['status'] === 'pending') $facts .= $fact('Waiting for', 'A decision from HR or your supervisor');
     $facts .= $fact('Reason', $l['reason'] !== '' ? nl2br(h($l['reason'])) : '<span class="muted">No reason given</span>', true);
+    if ($l['status'] === 'rejected' && ($l['decisionNote'] ?? '') !== '') $facts .= $fact('Why it was declined', nl2br(h($l['decisionNote'])), true);
     if ($l['hasAttachment']) $facts .= $fact('Supporting document', '<a href="' . h(page_url('leave-file', ['id' => $id])) . '" target="_blank" rel="noopener">Open attachment</a>', true);
     return '<dialog class="modal sign-out-dialog wide leave-details" id="leave-details-' . $id . '" aria-labelledby="leave-details-title-' . $id . '">'
         . '<div class="modal-head"><h2 id="leave-details-title-' . $id . '">Leave request</h2></div>'
@@ -436,7 +437,8 @@ function employee_updates(array $state, int $me, bool $withCalendar = true): arr
         if ($item['empId'] !== $me || !in_array($item['status'], ['approved', 'rejected'], true) || ($item['decidedAt'] ?? '') < $since) continue;
         $updates[] = [
             'title' => 'Your ' . ($kinds[$item['type']] ?? strtolower($item['type'])) . ' was ' . ($item['status'] === 'approved' ? 'approved' : 'declined'),
-            'detail' => self_date_range($item['start'], $item['end'] ?: $item['start']) . ' · ' . date('M j', strtotime($item['decidedAt'])),
+            'detail' => self_date_range($item['start'], $item['end'] ?: $item['start']) . ' · ' . date('M j', strtotime($item['decidedAt']))
+                . (($item['decisionNote'] ?? '') !== '' && $item['status'] === 'rejected' ? ' · ' . $item['decisionNote'] : ''), // a declined leave's reason
             'ok' => $item['status'] === 'approved', 'when' => $item['decidedAt'], 'key' => 'decided:' . $item['type'] . ':' . $item['id'] . ':' . $item['decidedAt'],
             'href' => $item['type'] === 'special_order' ? special_order_link($item)
                 : ($item['type'] === 'correction' ? (!empty($item['requestId']) ? page_url('contact-hr', ['id' => $item['requestId']]) : page_url('my-attendance')) : page_url('my-time-off')), // leave, travel orders and memos are listed there

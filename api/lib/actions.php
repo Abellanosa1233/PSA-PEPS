@@ -301,6 +301,7 @@ function act_leave_create(array $in, array $user = [], ?array $attachment = null
     $detail = (string) ($in['detail'] ?? '');
     if ($detail !== '' && !in_array($type, LEAVE_DETAILS[$detail][1] ?? [], true)) fail('That detail doesn’t go with ' . strtolower($type) . '. Choose another, or leave it as not specified.', 422, 'detail');
     $detailText = $detail === '' || LEAVE_DETAILS[$detail][2] === '' ? '' : str_in($in, 'detailText', 100, false, LEAVE_DETAILS[$detail][2]);
+    $commutation = $type === LEAVE_CDO ? '' : one_of((string) ($in['commutation'] ?? ''), ['', 'not', 'requested'], 'Commutation');
     $overlap = q("SELECT COUNT(*) FROM leave_requests WHERE emp_id = ? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ?", [$emp['id'], $end, $start])->fetchColumn();
     if ($overlap) fail('These dates overlap another request for ' . $emp['first_name'] . '.');
     $s = settings();
@@ -309,9 +310,9 @@ function act_leave_create(array $in, array $user = [], ?array $attachment = null
     $taken = (float) q("SELECT COALESCE(SUM(days),0) FROM leave_requests WHERE emp_id = ? AND leave_type = ? AND status IN ('pending','approved') AND YEAR(start_date) = ?", [$emp['id'], $type, $year])->fetchColumn();
     if ($taken + $days > $allow) fail($emp['first_name'] . ' has ' . days_label(max(0, $allow - $taken)) . " of $type left this year (counting pending requests); this request needs " . days_label($days) . '.');
     $status = !empty($in['approveNow']) ? 'approved' : 'pending';
-    q('INSERT INTO leave_requests (emp_id,leave_type,start_date,end_date,days,status,reason,created_at,decided_at,day_length,attachment,attachment_name,attachment_type,detail,detail_text) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    q('INSERT INTO leave_requests (emp_id,leave_type,start_date,end_date,days,status,reason,created_at,decided_at,day_length,attachment,attachment_name,attachment_type,detail,detail_text,commutation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [$emp['id'], $type, $start, $end, $days, $status, str_in($in, 'reason', 255, false), today(), $status === 'approved' ? date('Y-m-d H:i:s') : null,
-         $dayLength, $attachment['bytes'] ?? null, $attachment['name'] ?? null, $attachment['type'] ?? null, $detail, $detailText]);
+         $dayLength, $attachment['bytes'] ?? null, $attachment['name'] ?? null, $attachment['type'] ?? null, $detail, $detailText, $commutation]);
     return ['id' => (int) db()->lastInsertId()];
 }
 
@@ -354,7 +355,9 @@ function act_leave_decide(array $in): array
     $l = q('SELECT status FROM leave_requests WHERE id = ?', [$id])->fetch();
     if (!$l) fail('That request no longer exists.', 404);
     if ($l['status'] !== 'pending') fail('This request was already ' . $l['status'] . '.');
-    q('UPDATE leave_requests SET status = ?, decided_at = NOW() WHERE id = ?', [$status, $id]);
+    // Declining needs a reason: the employee sees it, and it prints under 7.B and 7.D of the leave form.
+    $note = $status === 'rejected' ? str_in($in, 'note', 255, true, 'The reason for declining') : '';
+    q('UPDATE leave_requests SET status = ?, decided_at = NOW(), decision_note = ? WHERE id = ?', [$status, $note, $id]);
     return [];
 }
 

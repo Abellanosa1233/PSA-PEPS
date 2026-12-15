@@ -52,6 +52,18 @@ const LEAVE_TYPES = [
     'Special emergency (calamity) leave', 'Adoption leave', 'Wellness leave', 'Compensatory day off (CDO)', 'Leave without pay',
 ];
 const LEAVE_CDO = 'Compensatory day off (CDO)';
+// The boxes of 6.A on the form, with their legal basis; the other types are written under "Others".
+const LEAVE_OMNIBUS = ', Rule XVI, Omnibus Rules Implementing E.O. No. 292';
+const LEAVE_FORM_TYPES = [
+    'Vacation leave' => ['Vacation Leave', 'Sec. 51' . LEAVE_OMNIBUS], 'Mandatory/forced leave' => ['Mandatory/Forced Leave', 'Sec. 25' . LEAVE_OMNIBUS],
+    'Sick leave' => ['Sick Leave', 'Sec. 43' . LEAVE_OMNIBUS], 'Maternity leave' => ['Maternity Leave', 'R.A. No. 11210 / IRR issued by CSC, DOLE and SSS'],
+    'Paternity leave' => ['Paternity Leave', 'R.A. No. 8187 / CSC MC No. 71, s. 1998, as amended'], 'Special privilege leave' => ['Special Privilege Leave', 'Sec. 21' . LEAVE_OMNIBUS],
+    'Solo parent leave' => ['Solo Parent Leave', 'RA No. 8972 / CSC MC No. 8, s. 2004'], 'Study leave' => ['Study Leave', 'Sec. 68' . LEAVE_OMNIBUS],
+    '10-day VAWC leave' => ['10-Day VAWC Leave', 'RA No. 9262 / CSC MC No. 15, s. 2005'], 'Rehabilitation privilege' => ['Rehabilitation Privilege', 'Sec. 55' . LEAVE_OMNIBUS],
+    'Special leave benefits for women' => ['Special Leave Benefits for Women', 'RA No. 9710 / CSC MC No. 25, s. 2010'],
+    'Special emergency (calamity) leave' => ['Special Emergency (Calamity) Leave', 'CSC MC No. 2, s. 2012, as amended'], 'Adoption leave' => ['Adoption Leave', 'R.A. No. 8552'],
+];
+const LEAVE_OTHERS = ['Wellness leave' => 'Wellness Leave (General Break from Work)', LEAVE_CDO => 'Compensatory Day Off (CDO) – USE members', 'Leave without pay' => 'Leave without pay'];
 // "Details of leave" for the printed form (6.B, or "Where day-off will be spent" on the CDO form): the choice, the
 // leave types it is for, and what the text box after it asks for ('' = no text box).
 const LEAVE_DETAILS = [
@@ -502,6 +514,8 @@ function ensure_leave_extras(): void
     if (!isset($cols['day_length'])) q("ALTER TABLE leave_requests ADD COLUMN day_length VARCHAR(10) NOT NULL DEFAULT 'full'");
     if (!isset($cols['attachment'])) q('ALTER TABLE leave_requests ADD COLUMN attachment MEDIUMBLOB NULL, ADD COLUMN attachment_name VARCHAR(160) NULL, ADD COLUMN attachment_type VARCHAR(60) NULL');
     if (!isset($cols['detail'])) q("ALTER TABLE leave_requests ADD COLUMN detail VARCHAR(12) NOT NULL DEFAULT '', ADD COLUMN detail_text VARCHAR(100) NOT NULL DEFAULT ''");
+    // 6.D Commutation ('requested', 'not' or '' when not asked), and HR's reason when it declines a request.
+    if (!isset($cols['commutation'])) q("ALTER TABLE leave_requests ADD COLUMN commutation VARCHAR(12) NOT NULL DEFAULT '', ADD COLUMN decision_note VARCHAR(255) NOT NULL DEFAULT ''");
     // Once: requests filed before holidays and no-work days were left out of the count (leave_days_count) get those days back.
     if (!q("SELECT 1 FROM settings WHERE k = 'leaveDaysRecounted'")->fetchColumn()) {
         foreach (q("SELECT id, start_date, end_date, day_length, days FROM leave_requests WHERE status IN ('pending', 'approved')")->fetchAll() as $l) {
