@@ -447,6 +447,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 14px;
 }
+.coe-form-section-fields[hidden], [data-coe-activity-other][hidden] { display: none; }
+.coe-form-section-fields > .coe-form-section-fields.full { grid-column: 1 / -1; }
 .coe-request-details > .muted { color: var(--fg-3); font-size: 12px; }
 .coe-request-details [hidden] { display: none; }
 @media (max-width: 640px) {

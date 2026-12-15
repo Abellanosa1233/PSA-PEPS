@@ -217,8 +217,7 @@ function self_orders_section(array $state, int $id): void
     echo '</details><details class="form-disclosure coe-request" data-form-dialog="form"><summary class="btn">Request Certificate of Employment</summary>';
     post_form('coe.request', ['empId' => $id]);
     $employee = array_column($state['employees'], null, 'id')[$id];
-    echo '<div class="field"><span>Name</span><strong>' . h(mb_strtoupper(employee_name($employee), 'UTF-8')) . '</strong></div>';
-    echo '<div class="field"><span>Contact number</span><strong>' . h($employee['phone'] ?: 'Not set in My profile') . '</strong></div>';
+    coe_request_person($employee);
     coe_request_fields(['position' => $employee['title'] === 'Employee' ? '' : $employee['title']]);
     end_form('Submit request');
     echo '</details></div>';
@@ -262,20 +261,53 @@ function self_orders_section(array $state, int $id): void
     echo '</div></section>';
 }
 
+/* Name (with MR. or MS. from the PDS's sex at birth) and contact number, as they go on the certificate. */
+function coe_request_person(array $employee): void
+{
+    $title = coe_honorific((int) $employee['id']);
+    echo '<div class="field"><span>Name</span><strong>' . h(trim($title . ' ' . mb_strtoupper(employee_name($employee), 'UTF-8'))) . '</strong>'
+        . ($title === '' ? '<small class="hint">Set your sex at birth in your <a href="' . h(page_url('pds')) . '">Personal Data Sheet</a> first: it decides MR. or MS. on the certificate.</small>' : '') . '</div>';
+    echo '<div class="field"><span>Contact number</span><strong>' . h($employee['phone'] ?: 'Not set in My profile') . '</strong></div>';
+}
+
+/* The COE's other activity: its name as saved, or "Training" for requests from before the choice, which had
+   only training dates; '' when there is none. Takes a request's details or the form's values. */
+function coe_activity_name(array $details): string
+{
+    $activity = trim((string) ($details['activity'] ?? ''));
+    if ($activity === 'Other') $activity = trim((string) ($details['activityOther'] ?? ''));
+    if ($activity === '' && !array_key_exists('activity', $details) && (($details['trainingStart'] ?? $details['training'] ?? '') !== '')) $activity = 'Training';
+    return $activity;
+}
+
 function coe_request_fields(array $values, array $feedback = []): void
 {
-    echo '<label class="field"><span>Title</span><select class="input" name="honorific" required><option value="">Select title</option>';
-    foreach (['MR.', 'MS.', 'MRS.'] as $title) {
-        echo '<option' . (($values['honorific'] ?? '') === $title ? ' selected' : '') . '>' . h($title) . '</option>';
-    }
-    echo '</select></label>';
     foreach (['position' => ['Position', 120], 'project' => ['Name of project', 160], 'area' => ['Area of assignment', 160]] as $key => [$label, $limit]) {
         field($key, $label, $values[$key] ?? '', 'text', true, $feedback[$key] ?? '', ['maxlength' => (string) $limit]);
     }
-    echo '<fieldset class="full coe-form-section"><legend>Training dates</legend><div class="coe-form-section-fields">';
-    field('trainingStart', 'Training start date', $values['trainingStart'] ?? '', 'date', false, $feedback['trainingStart'] ?? '');
-    field('trainingEnd', 'Training end date', $values['trainingEnd'] ?? '', 'date', false, $feedback['trainingEnd'] ?? '');
-    echo '</div></fieldset>';
+    // One more activity besides the period covered, if any (not every COE has training): chosen from the list or
+    // typed in under "Other". Its dates show once one is chosen.
+    $activity = coe_activity_name($values);
+    $choice = $activity === '' ? '' : (in_array($activity, COE_ACTIVITIES, true) ? $activity : 'Other');
+    echo '<fieldset class="full coe-form-section" data-coe-activity><legend>Other activity covered (optional)</legend><div class="coe-form-section-fields">';
+    choice('activity', 'Activity', ['' => 'None'] + array_combine(COE_ACTIVITIES, array_map(function ($a) { return $a === 'Other' ? 'Other (specify)' : $a; }, COE_ACTIVITIES)), $choice);
+    echo '<div data-coe-activity-other' . ($choice === 'Other' ? '' : ' hidden') . '>';
+    field('activityOther', 'Specify the activity', $choice === 'Other' ? $activity : ((string) ($values['activityOther'] ?? '')), 'text', false, $feedback['activityOther'] ?? '', ['maxlength' => '60']);
+    echo '</div><div class="coe-form-section-fields full" data-coe-activity-dates' . ($choice === '' ? ' hidden' : '') . '>';
+    field('trainingStart', 'Activity start date', $values['trainingStart'] ?? '', 'date', false, $feedback['trainingStart'] ?? '');
+    field('trainingEnd', 'Activity end date', $values['trainingEnd'] ?? '', 'date', false, $feedback['trainingEnd'] ?? '');
+    echo '</div></div></fieldset>';
+    if (empty($GLOBALS['coeActivityScript'])) {
+        $GLOBALS['coeActivityScript'] = true;
+        echo '<script>document.addEventListener("change", function (event) {'
+            . ' if (event.target.name !== "activity" || !event.target.closest("[data-coe-activity]")) return;'
+            . ' var box = event.target.closest("[data-coe-activity]"), value = event.target.value;'
+            . ' box.querySelector("[data-coe-activity-other]").hidden = value !== "Other";'
+            . ' box.querySelector("[name=activityOther]").required = value === "Other";'
+            . ' var dates = box.querySelector("[data-coe-activity-dates]"); dates.hidden = !value;'
+            . ' dates.querySelectorAll("input").forEach(function (input) { input.required = !!value; if (!value) input.value = ""; });'
+            . '});</script>';
+    }
     echo '<fieldset class="full coe-form-section"><legend>Period covered</legend><div class="coe-form-section-fields">';
     field('start', 'Period start', $values['start'] ?? '', 'date', true, $feedback['start'] ?? '');
     field('end', 'Period end', $values['end'] ?? '', 'date', true, $feedback['end'] ?? '');

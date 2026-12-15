@@ -462,8 +462,8 @@ if ($isPost) {
     $sharedForm = $_POST['_shared_form'] ?? '';
     $sharedFormFields = [
         'leave.create' => ['empId', 'type', 'start', 'end', 'reason', 'detail', 'detailText', 'approveNow'],
-        'coe.request' => ['honorific', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
-        'coe.update' => ['requestId', 'honorific', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
+        'coe.request' => ['activity', 'activityOther', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
+        'coe.update' => ['requestId', 'activity', 'activityOther', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
         'coe.send' => ['requestId', 'draftRevision'],
         'event.save' => ['id', 'date', 'title', 'detail', 'start', 'end', 'importance', 'noWork'],
         'position.save' => ['id', 'title', 'department', 'type', 'location'],

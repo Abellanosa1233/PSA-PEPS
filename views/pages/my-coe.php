@@ -14,8 +14,7 @@ $mine = array_values(array_filter($state['employeeRequests'], function ($r) use 
         <details class="form-disclosure coe-request" data-form-dialog="form"><summary class="btn primary">Request Certificate of Employment</summary>
             <?php
             post_form('coe.request', ['empId' => $me]);
-            echo '<div class="field"><span>Name</span><strong>' . h(mb_strtoupper(employee_name($employee), 'UTF-8')) . '</strong></div>';
-            echo '<div class="field"><span>Contact number</span><strong>' . h($employee['phone'] ?: 'Not set in My profile') . '</strong></div>';
+            coe_request_person($employee);
             coe_request_fields(['position' => $employee['title'] === 'Employee' ? '' : $employee['title']]);
             end_form('Submit request');
             ?>
@@ -27,18 +26,44 @@ $mine = array_values(array_filter($state['employeeRequests'], function ($r) use 
     <p class="card web-message">Add your phone number in <a href="<?= h(page_url('my-profile')) ?>">My profile</a> first. It’s printed on the certificate.</p>
 <?php endif; ?>
 <?php
+// Each request opens its details (clicking the row, or View): what was asked for, as it goes on the certificate.
+$dialogs = '';
 card('My COE requests');
-web_table(['Project', 'Area of assignment', 'Period covered', 'Status', 'Actions'], array_map(function ($request) use ($me, $documents) {
+web_table(['Project', 'Area of assignment', 'Period covered', 'Status', 'Actions'], array_map(function ($request) use ($me, $documents, &$dialogs) {
     $document = $documents[$request['coeDocumentId'] ?? 0] ?? null;
     $hasCopy = ($document['empId'] ?? null) === $me;
+    $details = json_decode((string) $request['details'], true) ?: [];
+    $activity = coe_activity_name($details);
+    $date = function (?string $d): string { return $d ? date('M j, Y', strtotime($d)) : '—'; };
+    $id = 'coe-request-' . (int) $request['id'];
+    $fact = function (string $label, string $html, bool $wide = false): string { return '<div' . ($wide ? ' class="wide"' : '') . '><dt>' . h($label) . '</dt><dd>' . $html . '</dd></div>'; };
+    $activityStart = (string) ($details['trainingStart'] ?? $details['training'] ?? '');
+    $activityEnd = (string) ($details['trainingEnd'] ?? $activityStart);
+    $facts = $fact('Name on the certificate', h((string) ($details['name'] ?? '—')))
+        . $fact('Contact number', h((string) ($details['contact'] ?? '—')))
+        . $fact('Position', h((string) ($details['position'] ?? '—')))
+        . $fact('Status', $hasCopy ? '<span class="badge ok">Sent to you</span>' : '<span class="badge">Submitted · HR is preparing it</span>')
+        . $fact('Name of project', h($request['purpose']))
+        . $fact('Area of assignment', h($request['destination']))
+        . $fact('Period covered', h(self_date_range($request['start'], $request['end'] ?: $request['start'])))
+        . $fact('Requested on', h($date($request['createdAt'] ?? null)))
+        . $fact('Other activity', $activity !== '' && $activityStart !== '' ? h($activity . ' · ' . self_date_range($activityStart, $activityEnd)) : 'None', true);
+    $dialogs .= '<dialog class="modal sign-out-dialog wide leave-review-dialog" id="' . h($id) . '" aria-labelledby="' . h($id) . '-title">'
+        . '<div class="modal-head"><div><h2 id="' . h($id) . '-title">Certificate of Employment request</h2><p>' . h($request['purpose']) . '</p></div>'
+        . '<form method="dialog"><button class="icon-btn" type="submit" aria-label="Close">' . icon('x', 16) . '</button></form></div>'
+        . '<div class="modal-body"><dl class="leave-review-facts">' . $facts . '</dl>'
+        . (!$hasCopy ? '<p class="muted">Something wrong? Cancel the request and send a new one, or tell HR through Contact HR.</p>' : '') . '</div>'
+        . '<div class="modal-foot">' . ($hasCopy ? '<a class="btn primary" href="' . h(page_url('document', ['id' => $document['id']])) . '" target="_blank" rel="noopener">View signed PDF</a>' : '')
+        . '<form method="dialog"><button class="btn" type="submit"' . ($hasCopy ? '' : ' autofocus') . '>Close</button></form></div></dialog>';
     return [
         $request['purpose'],
         $request['destination'],
-        $request['start'] . ($request['end'] ? ' – ' . $request['end'] : ''),
+        self_date_range($request['start'], $request['end'] ?: $request['start']),
         function () use ($hasCopy) {
             status_badge($hasCopy ? 'approved' : 'submitted');
         },
-        function () use ($request, $me, $document, $hasCopy) {
+        function () use ($request, $me, $document, $hasCopy, $id) {
+            echo '<button type="button" class="btn sm" data-coe-view="' . h($id) . '" aria-haspopup="dialog">View</button>';
             if ($hasCopy) {
                 echo '<a class="btn sm" href="' . h(page_url('document', ['id' => $document['id']])) . '" target="_blank" rel="noopener">View signed PDF</a>';
             } elseif (empty($request['coeDocumentId'])) {
@@ -47,4 +72,20 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Status', 'Actions
         },
     ];
 }, $mine));
-echo '</section>';
+echo '</section>' . $dialogs;
+?>
+<script>
+    // Clicking a request's row (not its buttons) opens its details.
+    document.querySelectorAll('[data-coe-view]').forEach(function (button) {
+        var dialog = document.getElementById(button.dataset.coeView);
+        var row = button.closest('tr');
+        if (!dialog) return;
+        var open = function () { dialog.showModal(); };
+        button.addEventListener('click', open);
+        if (row) {
+            row.classList.add('is-clickable');
+            row.addEventListener('click', function (event) { if (!event.target.closest('a, button, input, select, textarea, form, summary, dialog')) open(); });
+        }
+        dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
+    });
+</script>

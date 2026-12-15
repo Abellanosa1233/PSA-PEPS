@@ -229,6 +229,12 @@ function ensure_employee_pds(): void
 }
 
 /* What is stored for the employee: ['data' => [...], 'updatedAt' => ..., 'updatedBy' => name]. */
+/* MR. or MS. before a name on the Certificate of Employment, from the PDS's sex at birth; '' while it isn't set. */
+function coe_honorific(int $empId): string
+{
+    return ['Male' => 'MR.', 'Female' => 'MS.'][(string) (pds_stored($empId)['data']['sex'] ?? '')] ?? '';
+}
+
 function pds_stored(int $empId): array
 {
     ensure_employee_pds();

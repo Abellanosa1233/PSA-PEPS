@@ -145,13 +145,12 @@ $rows = array_map(function ($request) {
                 </section>
                 <?php if (!$request['archived']): ?>
                 <?php
-                preg_match('/^(MR\.|MS\.|MRS\.) /', $request['displayName'], $title);
                 $details = $request['savedDetails'];
                 $values = [
-                    'honorific' => $title[1] ?? '',
                     'position' => $details['position'] ?? '',
                     'project' => $request['purpose'],
                     'area' => $request['destination'],
+                    'activity' => coe_activity_name($details),
                     'trainingStart' => $details['trainingStart'] ?? $details['training'] ?? '',
                     'trainingEnd' => $details['trainingEnd'] ?? $details['training'] ?? '',
                     'start' => $request['start'],

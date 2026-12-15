@@ -328,6 +328,9 @@ function leave_attachment_for(array $user, int $leaveId): ?array
 }
 
 const COE_PDF_MAX_MB = 10;
+// Besides the period covered, a COE may name one more activity with its own dates ("with training from …").
+// "Other" is typed in. Stored as the activity's name, with trainingStart / trainingEnd for its dates.
+const COE_ACTIVITIES = ['Training', 'Pre-test', 'Listing', 'Enumeration', 'Data processing', 'Other'];
 
 /* Validates an uploaded PDF, JPG or PNG by its contents. */
 function leave_attachment_upload(array $file, string $field = 'attachment', int $maxMegabytes = 5): ?array
@@ -402,10 +405,9 @@ function coe_request_values(array $in, array $employee): array
     $contact = trim((string) $employee['phone']);
     if ($contact === '') fail('Add your phone number in My profile before requesting a certificate.', 422);
 
-    $honorific = $in['honorific'] ?? '';
-    if (!in_array($honorific, ['MR.', 'MS.', 'MRS.'], true)) {
-        fail('Choose MR., MS., or MRS.', 422, 'honorific');
-    }
+    // MR. or MS. follows the sex at birth in the PDS; nobody picks it.
+    $honorific = coe_honorific((int) $employee['id']);
+    if ($honorific === '') fail('Set the sex at birth in the Personal Data Sheet first. It decides MR. or MS. on the certificate.', 422);
     foreach (['position', 'project', 'area'] as $field) {
         $value = $in[$field] ?? '';
         if (!is_string($value)) fail('Enter a text value for this field.', 422, $field);
@@ -414,12 +416,13 @@ function coe_request_values(array $in, array $employee): array
     $position = str_in($in, 'position', 120, true, 'Position');
     $project = str_in($in, 'project', 160, true, 'Name of project');
     $area = str_in($in, 'area', 160, true, 'Area of assignment');
-    $trainingStart = date_in($in, 'trainingStart', false, 'Training start date');
-    $trainingEnd = date_in($in, 'trainingEnd', false, 'Training end date');
-    if ($trainingStart === null && $trainingEnd !== null) fail('Enter the training start date.', 422, 'trainingStart');
-    if ($trainingStart !== null && $trainingEnd === null) fail('Enter the training end date.', 422, 'trainingEnd');
+    // The other activity, if one is chosen: its name (typed in for "Other") and both its dates.
+    $activity = one_of((string) ($in['activity'] ?? ''), array_merge([''], COE_ACTIVITIES), 'Activity');
+    if ($activity === 'Other') $activity = str_in($in, 'activityOther', 60, true, 'The other activity');
+    $trainingStart = $activity !== '' ? date_in($in, 'trainingStart', true, 'Activity start date') : null;
+    $trainingEnd = $activity !== '' ? date_in($in, 'trainingEnd', true, 'Activity end date') : null;
     if ($trainingStart !== null && $trainingEnd < $trainingStart) {
-        fail('Training end date must be on or after the training start date.', 422, 'trainingEnd');
+        fail('The activity’s end date must be on or after its start date.', 422, 'trainingEnd');
     }
     $start = date_in($in, 'start', true, 'Period start');
     $end = date_in($in, 'end', true, 'Period end');
@@ -429,6 +432,7 @@ function coe_request_values(array $in, array $employee): array
         'name' => $honorific . ' ' . mb_strtoupper($employee['first_name'] . ' ' . $employee['last_name'], 'UTF-8'),
         'contact' => $contact,
         'position' => $position,
+        'activity' => $activity,
         'trainingStart' => $trainingStart,
         'trainingEnd' => $trainingEnd,
     ], JSON_UNESCAPED_UNICODE);
