@@ -529,7 +529,7 @@ function special_order_dates_text(string $start, ?string $end): string
     return $a->format('F j, Y') . ' - ' . $b->format('F j, Y');
 }
 
-/* OFFICE/PSO on the list of participants: the employee's branch (employee_branch). */
+/* OFFICE/PSO on the list of participants for an employee: this system's office (employee_branch). */
 function special_order_employee_office(array $employee): string
 {
     return employee_branch($employee);

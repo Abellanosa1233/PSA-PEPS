@@ -69,12 +69,10 @@ function save_employee(array $in, bool $importing = false): array
         'location' => str_in($in, 'location', 80, false),
         'emp_type' => $type,
     ];
-    // Branch assignment: kept when the form doesn't send it (e.g. an import); new employees start at this system's office.
-    if (array_key_exists('branch', $in) || !$id) {
+    // Every employee belongs to this system's office (PSO Misamis Oriental); there is no branch to choose.
+    if (!$id) {
         ensure_employee_branch();
-        $branch = (string) ($in['branch'] ?? '') ?: system_office();
-        if (!isset(PSA_BRANCHES[$branch])) fail('Choose the branch the employee is assigned to.', 422, 'branch');
-        $f['branch'] = $branch;
+        $f['branch'] = system_office();
     }
     $f += [
         'start_date' => date_in($in, 'startDate', true, 'Start date'),
@@ -817,10 +815,6 @@ function act_settings_save(array $in): array
 {
     set_setting('company', str_in($in, 'company', 80, true, 'Company name'));
     set_setting('workspace', str_in($in, 'workspace', 80, true, 'Workspace name'));
-    if (array_key_exists('systemOffice', $in)) {
-        if (!isset(PSA_BRANCHES[(string) $in['systemOffice']])) fail('Choose the office this system serves.', 422, 'systemOffice');
-        set_setting('systemOffice', (string) $in['systemOffice']);
-    }
     $allow = [];
     foreach (LEAVE_TYPES as $t) {
         $v = (int) ($in['allowances'][$t] ?? 0);

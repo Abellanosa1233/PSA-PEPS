@@ -58,9 +58,9 @@ const EVENT_IMPORTANCE = ['normal' => 'Normal', 'important' => 'Important', 'urg
 // PSA's four kinds of employment: the only ones for employees and recruitment openings.
 const EMPLOYEE_TYPES = ['Regular', 'Job Order', 'Contract of Service Worker', 'Co-Term'];
 
-/* The offices of PSA Region X (RSSO 10), as written on the regional list of participants. Each
-   employee is assigned to one ("Branch assignment"); the system itself serves one (Settings → "This
-   system's office"), which is the default branch and decides the SO's "ALL CONCERNED …" line. */
+/* The offices of PSA Region X (RSSO 10), as written on the regional list of participants. This system
+   serves one of them, PSO Misamis Oriental (DEFAULT_SYSTEM_OFFICE), and all its employees belong to it;
+   the others are for SO participants from other offices. */
 // As written on PSA RSSO 10's own list of participants (SO No. 2026-530): the Regional Office and its two
 // divisions, then the provincial offices.
 const PSA_BRANCHES = [
@@ -114,14 +114,10 @@ function psa_positions_by_rank(): array
     return sort_positions_by_rank(array_values(array_unique($names)));
 }
 
+/* The office this system serves. Fixed: the system is PSO Misamis Oriental's own. */
 function system_office(): string
 {
-    static $office = null;
-    if ($office === null) {
-        $saved = (string) (settings()['systemOffice'] ?? '');
-        $office = isset(PSA_BRANCHES[$saved]) ? $saved : DEFAULT_SYSTEM_OFFICE;
-    }
-    return $office;
+    return DEFAULT_SYSTEM_OFFICE;
 }
 
 /* "Misamis Oriental" for a provincial office; "" for the Regional Office. */
@@ -131,15 +127,10 @@ function system_office_area(string $office = ''): string
     return in_array($office, PSA_REGIONAL_OFFICES, true) ? '' : trim(preg_replace('/^RSSO 10\s+/', '', $office));
 }
 
-/* An employee's branch: their assignment, or for someone saved before branches existed, a "Location"
-   that already names an office ("RSSO 10 Camiguin" in the sample data), else this system's office.
-   ("Location" is otherwise a home address.) Used by the SO's OFFICE/PSO and the employee form. */
+/* An employee's office: always this system's office, since every employee works there. (An older
+   "branch" or office-like "Location" saved before this was fixed is ignored.) */
 function employee_branch(array $employee): string
 {
-    $branch = (string) ($employee['branch'] ?? '');
-    if (isset(PSA_BRANCHES[$branch])) return $branch;
-    $location = strtolower(trim(preg_replace('/\s+/', ' ', (string) ($employee['location'] ?? ''))));
-    foreach (array_keys(PSA_BRANCHES) as $code) if ($location === strtolower($code)) return $code;
     return system_office();
 }
 
@@ -150,7 +141,7 @@ function system_office_letterhead(): string
     return system_office_area() ?: 'Region X - Northern Mindanao';
 }
 
-/* Branch assignment of employees (added on existing databases). */
+/* Office column of employees (added on existing databases); new employees get this system's office. */
 function ensure_employee_branch(): void
 {
     static $checked = false;
@@ -676,7 +667,6 @@ function default_settings(): array
         'allowances' => ['Annual leave' => 20, 'Personal leave' => 5, 'Sick leave' => 10, 'Parental leave' => 60, 'Unpaid leave' => 30],
         'selfEmpId' => null,
         'supervisorId' => null,
-        'systemOffice' => DEFAULT_SYSTEM_OFFICE, // the PSA office this system serves (PSA_BRANCHES)
         'workStart' => '08:00', // office hours, shown as each employee's schedule
         'workEnd' => '17:00',
         'soNumberStart' => [], // per year, the first number the system may give: ['2027' => 15] (special_order_next_number)
