@@ -58,7 +58,7 @@ function so_letterhead(string $company, string $office, bool $edit = false): voi
     echo '<header class="letterhead"><img class="seal" src="assets/psa-logo.svg" alt="">'
         . '<div class="lh-text"><span class="lh-republic">Republic of the Philippines</span>'
         . '<span class="lh-name">' . h($company) . '</span>';
-    // The office line follows Settings → "This system's office" (special_order_defaults): shown, not typed.
+    // The office line is this system's office, Misamis Oriental (special_order_defaults): shown, not typed.
     if ($office !== '') echo '<span class="lh-office">' . special_order_rich_html($office) . '</span>';
     echo '</div><img class="bp" src="' . h(special_order_header_logo_source()) . '" alt="Administration logo"></header>';
 }

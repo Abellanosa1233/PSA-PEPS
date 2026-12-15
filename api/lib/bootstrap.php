@@ -74,7 +74,6 @@ const PSA_BRANCHES = [
     'RSSO 10 Misamis Oriental' => 'Misamis Oriental',
 ];
 const DEFAULT_SYSTEM_OFFICE = 'RSSO 10 Misamis Oriental';
-const PSA_REGIONAL_OFFICES = ['RSSO 10 R.O.', 'RSSO 10 CRASD', 'RSSO 10 SOCD'];
 
 /* PSA positions from the highest to the lowest, for lists that should read by rank (the employee
    form's positions, the SO's "Add someone from another office"). It holds the positions of this
@@ -120,11 +119,10 @@ function system_office(): string
     return DEFAULT_SYSTEM_OFFICE;
 }
 
-/* "Misamis Oriental" for a provincial office; "" for the Regional Office. */
-function system_office_area(string $office = ''): string
+/* "Misamis Oriental": this system's office without the "RSSO 10" prefix. */
+function system_office_area(): string
 {
-    $office = $office ?: system_office();
-    return in_array($office, PSA_REGIONAL_OFFICES, true) ? '' : trim(preg_replace('/^RSSO 10\s+/', '', $office));
+    return trim(preg_replace('/^RSSO 10\s+/', '', system_office()));
 }
 
 /* An employee's office: always this system's office, since every employee works there. (An older
@@ -134,11 +132,10 @@ function employee_branch(array $employee): string
     return system_office();
 }
 
-/* The office line under "Philippine Statistics Authority" on letterheads (SO/RTA): the province, or
-   "Region X - Northern Mindanao" for the Regional Office, as on the PSA templates. */
+/* The office line under "Philippine Statistics Authority" on letterheads (SO/RTA, leave form): the province. */
 function system_office_letterhead(): string
 {
-    return system_office_area() ?: 'Region X - Northern Mindanao';
+    return system_office_area();
 }
 
 /* Office column of employees (added on existing databases); new employees get this system's office. */
@@ -148,6 +145,9 @@ function ensure_employee_branch(): void
     if ($checked) return;
     $has = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'employees' AND column_name = 'branch'", [DB_NAME])->fetchColumn();
     if (!$has) q('ALTER TABLE employees ADD COLUMN branch VARCHAR(60) NULL AFTER location');
+    // Older sample data put an office name ("RSSO 10 Bukidnon") in Location, which is a home address: clear it.
+    $offices = array_keys(PSA_BRANCHES);
+    q('UPDATE employees SET location = NULL WHERE location IN (' . implode(',', array_fill(0, count($offices), '?')) . ')', $offices);
     $checked = true;
 }
 

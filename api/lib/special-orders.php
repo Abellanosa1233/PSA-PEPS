@@ -230,7 +230,7 @@ function special_order_document(array $state, array $order, array $suggested = [
     return [
         'id' => $order['id'], 'generated' => $generated, 'signed' => !empty($order['signedAt']),
         'company' => $state['settings']['company'] ?? 'Philippine Statistics Authority',
-        // The letterhead's office line follows Settings → "This system's office"; a signed SO keeps the one it was signed with.
+        // The letterhead's office line is this system's office (Misamis Oriental); a signed SO keeps the one it was signed with.
         'office' => !empty($order['signedAt']) && !empty($order['soOffice']) ? (string) $order['soOffice'] : $defaults['office'],
         'number' => $order['soNumber'] ?: ($generated ? '' : special_order_next_number()),
         'issued' => $generated ? new DateTimeImmutable($order['generatedAt']) : new DateTimeImmutable(),
@@ -457,12 +457,10 @@ function special_order_matching_reference(string $refNo, string $number): string
 /* TO with more than 3 people: this office's personnel, or, when anyone is from another office (a joint
    activity, e.g. a typed-in participant from Camiguin), the whole region's, as on the regional SO. */
 const SO_ALL_CONCERNED_REGION = 'ALL CONCERNED PSA RSSO 10 OFFICIALS AND EMPLOYEES';
-/* "ALL CONCERNED PSA MISAMIS ORIENTAL OFFICIALS AND PERSONNEL" for a provincial office (system_office);
-   the Regional Office's SOs read the region's line. */
+/* "ALL CONCERNED PSA MISAMIS ORIENTAL OFFICIALS AND PERSONNEL" (system_office_area). */
 function special_order_all_concerned(): string
 {
-    $area = system_office_area();
-    return $area === '' ? SO_ALL_CONCERNED_REGION : 'ALL CONCERNED PSA ' . mb_strtoupper($area, 'UTF-8') . ' OFFICIALS AND PERSONNEL';
+    return 'ALL CONCERNED PSA ' . mb_strtoupper(system_office_area(), 'UTF-8') . ' OFFICIALS AND PERSONNEL';
 }
 function special_order_recipient_line(array $participants): string
 {
@@ -768,7 +766,7 @@ function special_order_locked_signatory(array $saved = []): array
         'signatoryName' => mb_strtoupper($name, 'UTF-8'),
         'signatoryTitle' => defined('OFFICE_HEAD_POSITION') ? OFFICE_HEAD_POSITION : 'Chief Statistical Specialist',
         // "Provincial Statistical Office - Misamis Oriental", from this system's office.
-        'signatoryDesignation' => system_office_area() !== '' ? 'Provincial Statistical Office - ' . system_office_area() : 'Regional Statistical Services Office 10',
+        'signatoryDesignation' => 'Provincial Statistical Office - ' . system_office_area(),
     ];
 }
 
@@ -790,7 +788,7 @@ function special_order_defaults(): array
     // First-time values follow the marked Misamis Oriental PSO sample.
     $saved['footer'] = special_order_fixed_footer();
     $saved = array_merge($saved, special_order_locked_signatory($saved));
-    $saved['office'] = system_office_letterhead(); // Settings → "This system's office", not typed on the SO
+    $saved['office'] = system_office_letterhead(); // this system's office, not typed on the SO
     return array_merge([
         'office' => 'Misamis Oriental', 'to' => '', 'forLine' => '',
         'signatoryName' => 'MARIA LIZA M. BIGORNIA', 'signatoryTitle' => 'Chief Statistical Specialist', 'signatoryDesignation' => 'Provincial Statistical Office - Misamis Oriental',
