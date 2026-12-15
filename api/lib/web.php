@@ -656,7 +656,7 @@ function export_page(string $page, array $state): void
                 $rows[] = [$at->format('Y-m-d'), $at->format('H:i:s'), $r['actor_name'], $r['actor_role'], $r['category'], $r['outcome'], $r['summary']];
             }
             break;
-        case 'employees': case 'pds': // the PDS page shows the same list
+        case 'pds': // the employee list
             $names = employee_options($state['employees']);
             $rows = [['ID', 'First name', 'Last name', 'Email', 'Phone', 'Job title', 'Type', 'Location', 'Start date', 'End date', 'Annual salary', 'Manager', 'Status']];
             foreach (employee_list($state) as $e) {
@@ -768,6 +768,7 @@ require __DIR__ . '/../../views/partials/self-attendance.php';
 require __DIR__ . '/../../views/partials/self-profile.php';
 require __DIR__ . '/../../views/partials/special-order-doc.php';
 require __DIR__ . '/../../views/partials/system-access.php';
+require __DIR__ . '/../../views/partials/employee-record.php';
 
 /* The breadcrumb trail in the top bar: [label, url] from the workspace down to this page, the last one the
    page itself (no url). A page opened from another (an employee's profile from Employees, Request leave from
@@ -783,9 +784,6 @@ function web_breadcrumbs(string $page, array $pages, ?array $state, bool $isAdmi
     $here = $pages[$page] ?? '';
 
     switch ($page) {
-        case 'employees':
-            if ($id && ($name = $nameOf($id)) !== '') { $up('employees'); $here = $name; }
-            break;
         case 'pds':
             $editing = ($_GET['pdsEdit'] ?? '') === '1';
             if ($isAdmin) {
@@ -793,6 +791,7 @@ function web_breadcrumbs(string $page, array $pages, ?array $state, bool $isAdmi
                 if ($name !== '') {
                     $up('pds');
                     if ($editing) { $trail[] = [$name, page_url('pds', ['id' => $id])]; $here = 'Edit PDS'; }
+                    elseif (($_GET['tab'] ?? '') === 'record') { $trail[] = [$name, page_url('pds', ['id' => $id])]; $here = 'Employment & access'; }
                     else $here = $name;
                 }
             } else {

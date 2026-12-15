@@ -74,7 +74,7 @@ $generateLink = function (array $o) {
                 $names = array_map(function ($m) use ($people) { return isset($people[$m['empId']]) ? employee_name($people[$m['empId']]) : 'Former employee'; }, $members);
                 $requester = $people[$o['empId']] ?? null;
                 if (count($names) === 1) {
-                    echo $requester ? '<a href="' . h(page_url('employees', ['id' => $requester['id']])) . '">' . h($names[0]) . '</a><span class="sub">' . h($requester['title']) . '</span>' : h($names[0]);
+                    echo $requester ? '<a href="' . h(page_url('pds', ['id' => $requester['id']])) . '">' . h($names[0]) . '</a><span class="sub">' . h($requester['title']) . '</span>' : h($names[0]);
                     return;
                 }
                 echo '<strong>' . count($names) . ' participants</strong><span class="sub">' . h(implode(', ', array_slice($names, 0, 4)) . (count($names) > 4 ? ' +' . (count($names) - 4) . ' more' : '')) . '</span>';

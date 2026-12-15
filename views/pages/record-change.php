@@ -69,7 +69,7 @@ function record_change_view(array $state, array $user): void
     $title = $change['selfEdit'] ? ($own ? 'You updated your details' : $change['employeeName'] . ' updated their details')
         : ($own ? 'HR updated your details' : 'HR updated ' . $change['employeeName'] . '’s details');
     if ($held) $title = $own ? 'Your edit to your details' : $change['employeeName'] . ' edited their details';
-    $openRecord = $isAdmin ? page_url('employees', ['id' => $change['empId']]) : page_url('my-profile');
+    $openRecord = $isAdmin ? page_url('pds', ['id' => $change['empId']]) : page_url('my-profile');
     $openPds = page_url('pds', $isAdmin ? ['id' => $change['empId']] : []);
     ?>
     <div class="page-head">

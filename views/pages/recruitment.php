@@ -174,7 +174,7 @@ function candidate_actions(array $candidate, int $positionId): void
         link_to('recruitment', 'Convert to employee', ['id' => $positionId, 'candidate' => $candidate['id']]
             + array_intersect_key($_GET, ['candidates' => true, 'p' => true, 'q' => true, 'rolesPage' => true]));
     } elseif ($candidate['employeeId']) {
-        link_to('employees', 'Employee profile', ['id' => $candidate['employeeId']]);
+        link_to('pds', 'Employee record', ['id' => $candidate['employeeId']]);
     }
 }
 

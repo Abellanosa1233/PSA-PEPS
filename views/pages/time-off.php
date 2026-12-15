@@ -116,7 +116,7 @@ $upcoming = array_slice(array_filter($approved, function ($l) use ($friday) { re
                 <div class="web-people timeoff-team-list">
                     <?php if (!$list): ?><p class="muted">No approved leave.</p><?php endif; ?>
                     <?php foreach ($list as $request): $name = $employees[$request['empId']] ?? 'Former employee'; ?>
-                        <a class="who" href="<?= h(page_url('employees', ['id' => $request['empId']])) ?>">
+                        <a class="who" href="<?= h(page_url('pds', ['id' => $request['empId'], 'tab' => 'record'])) ?>">
                             <?= person_avatar($name) ?>
                             <span><strong><?= h($name) ?></strong><small><?= h($request['type'] . ' · ' . $request['start'] . ' – ' . $request['end']) ?></small></span>
                         </a>

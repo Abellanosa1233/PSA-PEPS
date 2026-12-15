@@ -40,7 +40,7 @@ $canEdit = $isAdmin && !is_document_role($user);
 $selfId = (int) ($user['selfEmployeeId'] ?? 0);
 $today = $state['today'];
 $editUrl = page_url('dtr', ['emp' => $choice, 'month' => $month, 'half' => $half]);
-$back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('employees', ['id' => (int) $choice]) : page_url('attendance')) : page_url('my-attendance');
+$back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('pds', ['id' => (int) $choice, 'tab' => 'record']) : page_url('attendance')) : page_url('my-attendance');
 ?>
 <!doctype html>
 <html lang="en">

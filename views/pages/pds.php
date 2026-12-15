@@ -26,7 +26,9 @@ $editing = $person && ($_GET['pdsEdit'] ?? '') === '1';
 if (in_array($_GET['layout'] ?? '', ['cards', 'paper', 'form'], true)) $_SESSION['pds_layout'] = $_GET['layout'];
 $layout = $_SESSION['pds_layout'] ?? 'cards';
 $printing = $person && !$editing && ($_GET['print'] ?? '') === '1';
-$form = !$editing && $layout === 'form';
+// HR's second tab, Employment & access (?tab=record): what the Employees page's profile had (employee-record.php).
+$recordTab = $isAdmin && $person && !$editing && !$printing && ($_GET['tab'] ?? '') === 'record';
+$form = !$editing && !$recordTab && $layout === 'form';
 $paper = !$form && ($layout === 'paper' || $printing);
 if ($form) require_once __DIR__ . '/../partials/pds-form212.php';
 if ($printing) system_log_open($state['user'], 'pds-print', $pdsId); // HR only (system_log_access)
@@ -164,7 +166,7 @@ $tableBlock = function (array $table, array $section) use ($editing, $values, $p
         <p><?= $editing ? ($isAdmin ? 'Editing this employee’s Personal Data Sheet. Save when you’re done.' : 'Editing your Personal Data Sheet. Save when you’re done.') : ($isAdmin ? 'This employee’s personal record, laid out like the CSC Personal Data Sheet.' : 'Your personal record, laid out like the CSC Personal Data Sheet.') ?></p>
     </div>
     <div class="page-head-actions">
-        <?php if ($person && !($editing && $layout === 'form')): // while editing from Version 3, the form is Version 1's
+        <?php if ($person && !$recordTab && !($editing && $layout === 'form')): // while editing from Version 3, the form is Version 1's
             $here = array_intersect_key($_GET, array_flip(['id', 'pdsEdit', 'q', 'status', 'type'])); ?>
             <div class="pds-layout-switch" role="group" aria-label="Layout">
                 <?php foreach (['cards' => ['Version 1', 'Cards'], 'paper' => ['Version 2', 'A4 paper'], 'form' => ['Version 3', 'CS Form 212']] as $key => [$name, $note]):
@@ -207,8 +209,8 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
                 <a class="btn" href="<?= h($viewUrl) ?>" data-pds-cancel>Cancel</a>
                 <button class="btn primary" type="submit"><?= icon('check', 15) ?> <?= $isAdmin ? 'Save PDS' : 'Send to HR' ?></button>
             <?php elseif ($isAdmin): ?>
-                <?php // Employment details (type, position, office, start date, sign-in): the Edit employee window, as on Employees. ?>
-                <a class="btn" href="<?= h(page_url('pds', ['id' => $pdsId, 'edit' => $pdsId] + $listFilters)) ?>" data-edit-employee="<?= html_json($person + ['loginUsername' => ((array) ($state['accounts'] ?? []))[$pdsId]['username'] ?? '']) ?>">Employment details</a>
+                <?php // Employment & sign-in: type, position, start date, biometric ID, and the login (employee-form.php). ?>
+                <a class="btn" href="<?= h(page_url('pds', ['id' => $pdsId, 'edit' => $pdsId] + $listFilters)) ?>" data-edit-employee="<?= html_json($person + ['loginUsername' => ((array) ($state['accounts'] ?? []))[$pdsId]['username'] ?? '']) ?>">Employment &amp; sign-in</a>
                 <a class="btn primary" href="<?= h(page_url('pds', ['id' => $pdsId, 'pdsEdit' => 1] + $listFilters)) ?>"><?= icon('edit', 15) ?> Edit PDS</a>
             <?php else: ?>
                 <a class="btn primary" href="<?= h(page_url('pds', ['pdsEdit' => 1])) ?>"><?= icon('edit', 15) ?> Edit my PDS</a>
@@ -226,6 +228,15 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
         </dl>
     </section>
 
+    <?php if ($isAdmin && !$editing && !$printing): // the employee's two tabs ?>
+        <nav class="pds-tabs" aria-label="Employee record">
+            <a href="<?= h(page_url('pds', ['id' => $pdsId] + $listFilters)) ?>"<?= $recordTab ? '' : ' class="active" aria-current="page"' ?>><?= icon('userCheck', 15) ?> Personal Data Sheet</a>
+            <a href="<?= h(page_url('pds', ['id' => $pdsId, 'tab' => 'record'] + $listFilters)) ?>"<?= $recordTab ? ' class="active" aria-current="page"' : '' ?>><?= icon('users', 15) ?> Employment &amp; access</a>
+        </nav>
+    <?php endif; ?>
+    <?php if ($recordTab): ?>
+        <?php employee_record_panel($state, $person, ['id' => $pdsId, 'tab' => 'record'] + $listFilters); ?>
+    <?php else: ?>
     <?php if ($form): // Version 3: the form itself, page by page ?>
         <?= pds_form212($values) ?>
     <?php else: ?>
@@ -261,6 +272,7 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
     </div>
     <?php endif; ?>
     <?php endif; ?>
+    <?php endif; // Employment & access, or the PDS ?>
 
 <?php if ($editing): ?>
     <div class="pds-savebar">

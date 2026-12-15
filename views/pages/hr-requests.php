@@ -27,7 +27,7 @@ if ($openId):
                 <?= message_avatar($name, 'lg') ?>
                 <div class="msg-chat-title">
                     <h1><?= h($request['subject']) ?></h1>
-                    <p><?php if ($request['emp_id']): ?><a href="<?= h(page_url('employees', ['id' => $request['emp_id']])) ?>"><strong><?= h($name) ?></strong></a><?php else: ?><strong><?= h($name) ?></strong><?php endif; ?>
+                    <p><?php if ($request['emp_id']): ?><a href="<?= h(page_url('pds', ['id' => $request['emp_id']])) ?>"><strong><?= h($name) ?></strong></a><?php else: ?><strong><?= h($name) ?></strong><?php endif; ?>
                         <?= $request['title'] ? ' · ' . h($request['title']) : '' ?> · <?= h(HR_REQUEST_TOPICS[$request['topic']] ?? 'Request') ?> · Sent <?= h((new DateTimeImmutable($request['created_at']))->format('M j, Y g:i A')) ?></p>
                     <p class="hr-request-handler"><?= icon('user', 13) ?> <?= $assignee === null ? 'Not accepted yet' : 'Handled by <strong>' . h($access === 'mine' ? 'you' : hr_request_handler_name($assignee)) . '</strong>' ?></p>
                 </div>

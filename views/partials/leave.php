@@ -125,7 +125,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
     if ($compact) {
         web_table(['Employee', 'Leave type', 'Dates', 'Actions'], array_map(function ($l) use ($names) {
             return [
-                function () use ($names, $l) { return link_to('employees', $names[$l['empId']] ?? 'Former employee', ['id' => $l['empId']]); },
+                function () use ($names, $l) { return link_to('pds', $names[$l['empId']] ?? 'Former employee', ['id' => $l['empId'], 'tab' => 'record']); },
                 $l['type'],
                 function () use ($l) {
                     echo h($l['start'] . ' – ' . $l['end']) . '<span class="sub">' . h(days_label($l['days'])) . '</span>';
@@ -417,7 +417,7 @@ function leave_balance_dialog(array $state, array $row, string $year): void
             }, $requests)); endif; ?>
         </div>
         <div class="modal-foot">
-            <?php link_to('employees', 'Employee profile', ['id' => $e['id']], 'btn'); ?>
+            <?php link_to('pds', 'Employee record', ['id' => $e['id'], 'tab' => 'record'], 'btn'); ?>
             <form method="dialog"><button type="submit" class="btn primary" autofocus>Close</button></form>
         </div>
     </dialog>

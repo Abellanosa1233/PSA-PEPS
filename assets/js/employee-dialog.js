@@ -9,7 +9,8 @@ if (employeeDialog && typeof employeeDialog.showModal === 'function') {
   const editableFields = ['firstName', 'lastName', 'email', 'phone', 'title', 'department', 'type', 'location', 'startDate', 'salary', 'managerId', 'biometricId', 'loginUsername', 'loginPassword']
     .filter((name) => form.elements.namedItem(name));
   const lengthLimits = { firstName: 80, lastName: 80, email: 160, phone: 40, title: 120, location: 80, loginUsername: 60, loginPassword: 72 };
-  const locationPicker = typeof employeeLocationPicker === 'function' ? employeeLocationPicker(form, syncEmployeeButtons) : null;
+  const locationPicker = typeof employeeLocationPicker === 'function' && form.querySelector('[data-employee-location]')
+    ? employeeLocationPicker(form, syncEmployeeButtons) : null;
   const validatedFields = Array.from(form.querySelectorAll('.field:not([hidden]) input[name]'));
   const fieldErrors = new Map(validatedFields.map((field) => {
     const wrapper = field.closest('.field');

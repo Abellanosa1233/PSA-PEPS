@@ -356,14 +356,12 @@ function hr_document_upload_form(?int $empId, string $label): void
     echo '</details>';
 }
 
-/* HR: an employee's personal details and emergency contact (read-only for HR; the employee keeps them up to date). */
+/* HR: the employee's emergency contact (read-only for HR; the employee keeps it up to date on My profile). */
 function hr_personal_details_card(array $employee): void
 {
-    card('Personal details and emergency contact');
+    // Only what the Personal Data Sheet doesn't hold: who to call in an emergency.
+    card('Emergency contact');
     echo '<div class="card-body"><dl class="self-rows">'
-        . '<dt>Preferred name</dt><dd>' . self_value($employee['preferredName'] ?? null, '—') . '</dd>'
-        . '<dt>Personal email</dt><dd>' . self_value($employee['personalEmail'] ?? null, '—') . '</dd>'
-        . '<dt>Home address</dt><dd>' . self_value($employee['homeAddress'] ?? null, '—') . '</dd>'
         . '<dt>Contact name</dt><dd>' . self_value($employee['emergencyName'] ?? null) . '</dd>'
         . '<dt>Relationship</dt><dd>' . self_value($employee['emergencyRelationship'] ?? null, '—') . '</dd>'
         . '<dt>Phone number</dt><dd>' . self_value($employee['emergencyPhone'] ?? null, '—') . '</dd>'

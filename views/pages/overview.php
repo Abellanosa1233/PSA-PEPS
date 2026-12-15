@@ -20,9 +20,9 @@ foreach ($records as [, $record, $onLeave]) {
 $sick = count(array_filter($state['leaves'], function ($l) use ($today) { return $l['status'] === 'approved' && $l['type'] === 'Sick leave' && $l['start'] <= $today && $l['end'] >= $today; }
 ));
 $metrics = [
-    ['Total employees', 'users', count($active), '+' . $joined, 'joined in the last 30 days', page_url('employees', ['status' => 'Active'])],
-    ['Present today', 'clock', $present, ($records ? round(100 * $present / count($records)) : 0) . '%', 'of your workforce', page_url('employees', ['todayStatus' => 'present'])],
-    ['On leave today', 'calendar', $out, max(0, $out - $sick) . ' planned', $sick . ' unplanned', page_url('employees', ['todayStatus' => 'leave'])],
+    ['Total employees', 'users', count($active), '+' . $joined, 'joined in the last 30 days', page_url('pds', ['status' => 'Active'])],
+    ['Present today', 'clock', $present, ($records ? round(100 * $present / count($records)) : 0) . '%', 'of your workforce', page_url('pds', ['todayStatus' => 'present'])],
+    ['On leave today', 'calendar', $out, max(0, $out - $sick) . ' planned', $sick . ' unplanned', page_url('pds', ['todayStatus' => 'leave'])],
     ['Open positions', 'briefcase', count($open), count($pipeline) . ' candidates', 'in the pipeline', page_url('recruitment')],
 ];
 $offset = max(-5, min(0, (int) ($_GET['week'] ?? ((int) $day->format('N') <= 2 ? -1 : 0))));

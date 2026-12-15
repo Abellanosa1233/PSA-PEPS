@@ -141,7 +141,7 @@ function authorize_staff_action(string $action, array &$in, array $user): void
     $level = staff_level($user);
     if ($action === 'admin.create') {
         // One Super Admin only; everyone else with HR access is an employee given a role.
-        fail('New administrators are employees given a role. Open their employee profile and use System access.', 403);
+        fail('New administrators are employees given a role. Open their Personal Data Sheet and use System access on its Employment & access tab.', 403);
     }
     if ($level === 'super') return;
     if ($action === 'profile.save' && !empty($user['staffRole'])) {
@@ -343,7 +343,7 @@ function act_role_transfer_decide(array $in, array $user): array
         if (!$from || effective_staff_role($from['staff_role'], $from['staff_role_until']) !== 'hr_head'
             || !$to || $to['status'] !== 'Active' || effective_staff_role($to['staff_role'], $to['staff_role_until']) !== 'admin') {
             q("UPDATE role_transfer_requests SET status = 'cancelled', decided_by = ?, decided_at = NOW() WHERE id = ?", [$user['id'], $pending['id']]);
-            fail('Their roles changed since the request, so it was cancelled. Change roles from the employee profile instead.', 409);
+            fail('Their roles changed since the request, so it was cancelled. Change roles from the person’s Personal Data Sheet (Employment & access) instead.', 409);
         }
     }
     db()->beginTransaction();

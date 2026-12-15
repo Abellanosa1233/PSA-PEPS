@@ -36,6 +36,12 @@ function save_employee(array $in, bool $importing = false): array
     $id = int_in($in, 'id', false);
     $existing = $id ? employee_exists($id) : null;
     $onboard = !$id && !$importing;
+    // Employment & sign-in (editing) doesn't send the name, phone or address: those are kept in the PDS.
+    if ($existing) {
+        foreach (['firstName' => 'first_name', 'lastName' => 'last_name', 'phone' => 'phone', 'location' => 'location'] as $key => $column) {
+            if (!array_key_exists($key, $in)) $in[$key] = (string) ($existing[$column] ?? '');
+        }
+    }
     $type = str_in($in, 'type', 40, true, 'Employment type');
     $allowedTypes = EMPLOYEE_TYPES;
     if ($existing && $type === $existing['emp_type']) $allowedTypes[] = $type;

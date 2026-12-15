@@ -83,7 +83,7 @@ function pds_schema(): array
             ['heading' => 'Contact'],
             ['key' => 'telephone', 'item' => '19', 'label' => 'Telephone no.', 'max' => 40],
             ['key' => 'mobile', 'item' => '20', 'label' => 'Mobile no.', 'source' => 'phone', 'max' => 40],
-            ['key' => 'email', 'item' => '21', 'label' => 'Email address', 'source' => 'email', 'readonly' => 'The sign-in email: change it in Employment details.'],
+            ['key' => 'email', 'item' => '21', 'label' => 'Email address', 'source' => 'email', 'readonly' => 'The sign-in email: change it in Employment & sign-in.'],
         ])],
         ['key' => 'family', 'no' => 'II', 'title' => 'Family background', 'fields' => [
             ['heading' => 'Spouse', 'item' => '22'],

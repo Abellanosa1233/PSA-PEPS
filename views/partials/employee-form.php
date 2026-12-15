@@ -19,21 +19,22 @@ function employee_form(array $state, array $employee = [], ?array $candidate = n
     echo '</section>';
 }
 
+/* Adding someone: everything the record starts with. Editing ($employeeId set): only the employment fields; the
+   name, phone and address are kept in the Personal Data Sheet, and the email sits with the sign-in fields. */
 function employee_fields(array $state, array $employee, ?int $employeeId = null, array $errors = []): void
 {
-    field('firstName', 'First name', $employee['firstName'] ?? '', 'text', true, $errors['firstName'] ?? '');
-    field('lastName', 'Last name', $employee['lastName'] ?? '', 'text', true, $errors['lastName'] ?? '');
-    $emailAttributes = $employeeId === null ? [
-        'placeholder' => 'name@gmail.com', 'inputmode' => 'email', 'autocomplete' => 'email',
-    ] : [];
-    field('email', $employeeId === null ? 'Email (@gmail.com by default)' : 'Email',
-        $employee['email'] ?? '', $employeeId === null ? 'text' : 'email', true, $errors['email'] ?? '', $emailAttributes);
-    field('phone', 'Phone', $employee['phone'] ?? '', 'tel', false, $errors['phone'] ?? '');
+    if ($employeeId === null) {
+        field('firstName', 'First name', $employee['firstName'] ?? '', 'text', true, $errors['firstName'] ?? '');
+        field('lastName', 'Last name', $employee['lastName'] ?? '', 'text', true, $errors['lastName'] ?? '');
+        field('email', 'Email (@gmail.com by default)', $employee['email'] ?? '', 'text', true, $errors['email'] ?? '',
+            ['placeholder' => 'name@gmail.com', 'inputmode' => 'email', 'autocomplete' => 'email']);
+        field('phone', 'Phone', $employee['phone'] ?? '', 'tel', false, $errors['phone'] ?? '');
+    }
     $types = EMPLOYEE_TYPES;
     if ($employeeId !== null && !empty($employee['type']) && !in_array($employee['type'], $types, true)) $types[] = $employee['type'];
     choice('type', 'Employment type', options($types), $employee['type'] ?? '');
     employee_position_field($employee, $errors['title'] ?? '', $employeeId !== null);
-    field('location', 'Location', $employee['location'] ?? '', 'text', false, $errors['location'] ?? '');
+    if ($employeeId === null) field('location', 'Location', $employee['location'] ?? '', 'text', false, $errors['location'] ?? '');
     field('startDate', 'Start date', $employee['startDate'] ?? $state['today'], 'date', true, $errors['startDate'] ?? '');
     field('biometricId', 'Biometric ID', $employee['biometricId'] ?? '', 'text', false, $errors['biometricId'] ?? '', ['maxlength' => '30', 'pattern' => '[A-Za-z0-9_-]+']);
 }
@@ -66,10 +67,11 @@ function employee_login_fields(array $state, array $employee, array $errors = []
 {
     $account = isset($employee['id']) ? (((array) ($state['accounts'] ?? []))[$employee['id']] ?? null) : null;
     $username = $employee['loginUsername'] ?? ($account['username'] ?? '');
-    echo '<fieldset class="form-grid employee-login full"><legend>Sign-in access <span class="muted">(optional)</span></legend>';
-    echo '<p class="full muted employee-login-help">Give this person a login to their own workspace: attendance, time off, and Special and Travel Orders. '
-        . 'Leave both boxes empty if they don’t need one. After entering a username, leave that field to generate a temporary password automatically. '
-        . 'Use the eye button to reveal it, or enter your own password.</p>';
+    echo '<fieldset class="form-grid employee-login full"><legend>Sign-in access</legend>';
+    echo '<p class="full muted employee-login-help">' . ($account ? 'Their login to their own workspace. Change the username, or set a new temporary password if they forgot theirs.'
+        : 'No login yet. Enter a username to give them one: a temporary password is made when you leave the field (the eye button shows it), or type your own.') . '</p>';
+    field('email', 'Sign-in email', $employee['email'] ?? '', 'email', true, $errors['email'] ?? '', ['autocomplete' => 'off']);
+    echo '<p class="hint employee-login-email-hint">Sign-in details and notices are sent here. It also shows on their Personal Data Sheet.</p>';
     field('loginUsername', 'Username', $username, 'text', false, $errors['loginUsername'] ?? '', ['maxlength' => '60', 'pattern' => '[A-Za-z0-9._-]+', 'autocomplete' => 'off']);
     field('loginPassword', $account ? 'New temporary password' : 'Temporary password', '', 'password', false, $errors['loginPassword'] ?? '', ['minlength' => '8', 'maxlength' => '72', 'autocomplete' => 'new-password', 'passwordToggle' => true]);
     echo '<p class="full hint">At least 8 characters. Share it privately; they’ll be asked to choose their own after signing in.'
@@ -91,7 +93,7 @@ function add_employee_modal(array $state, string $page, array $formError): void
 {
     $failed = !empty($formError['employeeModal']);
     $employees = array_column($state['employees'], null, 'id');
-    $editing = in_array($page, ['employees', 'pds'], true) ? ($employees[(int) ($formError['values']['id'] ?? $_GET['edit'] ?? 0)] ?? null) : null;
+    $editing = $page === 'pds' ? ($employees[(int) ($formError['values']['id'] ?? $_GET['edit'] ?? 0)] ?? null) : null;
     $open = $failed || $editing || isset($_GET['add']) || ($_GET['id'] ?? '') === 'new';
     $query = array_intersect_key($_GET, array_flip(['q', 'status', 'type', 'todayStatus', 'p', 'date', 'week']));
     if (!empty($_GET['id']) && $editing) $query['id'] = $editing['id'];
@@ -102,7 +104,7 @@ function add_employee_modal(array $state, string $page, array $formError): void
     ?>
     <dialog id="add-employee" class="modal wide employee-dialog" aria-labelledby="add-employee-title"<?= $open ? ' data-reopen' : '' ?>>
         <div class="modal-head">
-            <h2 id="add-employee-title"><?= $editing ? 'Edit employee' : 'Add employee' ?></h2>
+            <h2 id="add-employee-title"><?= $editing ? 'Employment & sign-in' : 'Add employee' ?></h2>
             <a class="sq" data-close-employee href="<?= h(page_url($page, $query)) ?>" aria-label="Close"><?= icon('x', 14) ?></a>
         </div>
         <form method="post" action="<?= h(page_url($page, $query)) ?>"<?= $editing ? ' data-original-employee="' . html_json($editing + ['loginUsername' => ((array) ($state['accounts'] ?? []))[$editing['id']]['username'] ?? '']) . '"' : '' ?>>
@@ -111,7 +113,12 @@ function add_employee_modal(array $state, string $page, array $formError): void
             <input type="hidden" data-new-employee-date value="<?= h($state['today']) ?>">
             <div class="modal-body">
                 <?php if ($failed && !$errors) web_message($formError['message'], ''); ?>
+                <?php if ($editing): ?>
+                    <p class="muted employee-dialog-intro">Name, phone and address are kept in the Personal Data Sheet: change them with Edit PDS.</p>
+                    <h3 class="employee-dialog-section">Employment</h3>
+                <?php endif; ?>
                 <div class="form-grid"><?php employee_fields($state, $values, $editing['id'] ?? null, $errors); ?></div>
+                <?php if (!$editing): ?>
                 <div class="form-grid" data-employee-location hidden>
                     <p class="full muted" data-current-location hidden></p>
                     <label class="field"><span>Province</span><select class="input" data-province aria-describedby="employee-location-message"></select></label>
@@ -122,6 +129,7 @@ function add_employee_modal(array $state, string $page, array $formError): void
                         <button class="btn" type="button" data-location-retry hidden>Retry loading locations</button>
                     </div>
                 </div>
+                <?php endif; ?>
                 <?php if ($editing): ?>
                     <div class="form-grid"><?php employee_login_fields($state, $values, $errors, null); ?></div>
                 <?php else: ?>
@@ -132,7 +140,7 @@ function add_employee_modal(array $state, string $page, array $formError): void
                 <a class="btn" data-close-employee data-employee-cancel href="<?= h(page_url($page, $query)) ?>">Cancel</a>
                 <a class="btn primary" data-close-employee data-employee-unchanged href="<?= h(page_url($page, $query)) ?>" hidden>Close</a>
                 <button class="btn primary employee-save" type="submit">
-                    <span class="employee-save-ready">Save employee</span>
+                    <span class="employee-save-ready"><?= $editing ? 'Save changes' : 'Save employee' ?></span>
                     <span class="employee-save-pending"><span class="employee-save-spinner" aria-hidden="true"></span> Saving…</span>
                 </button>
             </div>
@@ -144,9 +152,8 @@ function add_employee_modal(array $state, string $page, array $formError): void
 }
 
 
-/* The list of employees with its search, filters, Export, Import and Add employee: on Employees, and (a draft for
-   now, while the team decides) on Personal Data Sheet, where a name opens that employee's PDS instead of
-   their profile. Every link and form stays on $page. */
+/* The list of employees with its search, filters, Export, Import and Add employee: on the Personal Data Sheet page,
+   where a name opens that employee's PDS. Every link and form stays on $page. */
 function employee_directory(array $state, string $page): void
 {
     $todayStatuses = employee_today_statuses($state);
@@ -169,7 +176,7 @@ function employee_directory(array $state, string $page): void
     $active = count(array_filter($state['employees'], function ($e) { return $e['status'] === 'Active'; }));
     ?>
     <div class="page-head">
-        <div><h1><?= $page === 'pds' ? 'Personal Data Sheet' : 'Employees' ?></h1><p><?= $active ?> active employee<?= $active === 1 ? '' : 's' ?>.<?= $page === 'pds' ? ' Choose one to see their Personal Data Sheet.' : '' ?></p></div>
+        <div><h1>Personal Data Sheet</h1><p><?= $active ?> active employee<?= $active === 1 ? '' : 's' ?>. Choose one to see their Personal Data Sheet, or its Employment &amp; access tab for status, roles and leave.</p></div>
         <div class="actions">
             <a class="btn" id="employee-export" href="<?= h(page_url($page, ['export' => 'xlsx'] + $filters)) ?>"><?= icon('download') ?> Export Excel</a>
             <details class="employee-import">

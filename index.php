@@ -24,7 +24,7 @@ require __DIR__ . '/api/lib/dispatch.php';
 require __DIR__ . '/api/lib/web.php';
 
 $pages = [
-    'overview' => 'Overview', 'employees' => 'Employees', 'attendance' => 'Attendance',
+    'overview' => 'Overview', 'attendance' => 'Attendance',
     'time-off' => 'Time off', 'special-orders' => 'Special Orders', 'recruitment' => 'Recruitment',
     'special-order-print' => 'Special Order', // printable SO/RTA (HR, or an employee listed on it)
     'special-order-edit' => 'Generate SO/RTA', // HR types on the SO/RTA itself
@@ -60,6 +60,14 @@ $pages = [
 $employeeOnlyPages = ['my-time-off', 'my-attendance', 'my-profile', 'request-leave', 'special-order-request', 'my-coe', 'contact-hr'];
 $path = rawurldecode(explode('?', $_SERVER['REQUEST_URI'] ?? '', 2)[0]);
 $route = basename($path);
+// The Employees page was folded into the Personal Data Sheet: its list is the PDS list, and an employee's profile
+// is their PDS's "Employment & access" tab. Old links and bookmarks go there.
+if ($route === 'employees') {
+    $query = $_GET;
+    if (!empty($query['id']) && !isset($query['edit'])) $query['tab'] = 'record';
+    header('Location: pds' . ($query ? '?' . http_build_query($query) : ''), true, 301);
+    exit;
+}
 $entry = $path === '' || substr($path, -1) === '/' || $route === 'index.php';
 $legacyPage = $_GET['page'] ?? null;
 $page = $entry ? (is_string($legacyPage) ? $legacyPage : 'overview') : ($route === 'settings' ? 'preferences' : $route);
@@ -79,7 +87,7 @@ $errorLevel = 'failure';
 $errorField = null;
 $formError = [];
 $isPost = $method === 'POST';
-$query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'emp', 'half', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage', 'topic', 'via']));
+$query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'emp', 'half', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage', 'topic', 'via', 'tab']));
 $screen = 'Sign in';
 $theme = 'light';
 // Bring in email replies to system messages, at most every 2 minutes and on any page (even the sign-in
@@ -400,11 +408,11 @@ try {
         if (in_array($action, ['employee.save', 'position.save'], true)) {
             $query['id'] = $result['id'];
         } elseif (in_array($action, ['employee.delete', 'position.delete'], true)) {
-            unset($query['id']);
+            unset($query['id'], $query['tab']);
         } elseif ($action === 'event.save' && in_array($page, ['overview', 'work-calendar'], true)) {
             $query['date'] = $_POST['date'];
         }
-        $destination = $action === 'login' ? 'overview' : ($action === 'employee.save' ? 'employees' : ($action === 'leave.create' && $page === 'request-leave' ? 'my-time-off' : $page));
+        $destination = $action === 'login' ? 'overview' : ($action === 'employee.save' ? 'pds' : ($action === 'leave.create' && $page === 'request-leave' ? 'my-time-off' : $page));
         if (in_array($action, ['employee.request.create', 'specialorder.update'], true) && $page === 'special-order-request') { $destination = 'special-orders'; $query = []; }
         if ($action === 'message.send') { $destination = 'message'; $query = ['id' => $result['thread']]; } // open the conversation
         if (in_array($action, ['hrrequest.send', 'hrrequest.reply', 'hrrequest.close', 'hrrequest.reopen', 'hrrequest.accept', 'hrrequest.transfer'], true)) $query = ['id' => $result['id']]; // open the request
@@ -455,7 +463,7 @@ if ($isPost) {
     } catch (Throwable $e) {
         error_log((string) $e);
     }
-    $employeeModal = in_array($page, ['employees', 'pds'], true)
+    $employeeModal = $page === 'pds'
         && ($_POST['_action'] ?? '') === 'employee.save'
         && ($_POST['_employee_modal'] ?? '') === '1';
     $fields = array_flip(['id', 'firstName', 'lastName', 'email', 'phone', 'title', 'department', 'type', 'location', 'startDate', 'salary', 'managerId', 'biometricId', 'loginUsername']); // never the password
@@ -509,7 +517,7 @@ if ($user) {
         if (db()->inTransaction()) db()->rollBack();
         $state = build_state($user);
         if (is_admin($user)) {
-            if (in_array($page, ['employees', 'pds'], true) && isset($_GET['template'])) employee_import_template();
+            if ($page === 'pds' && isset($_GET['template'])) employee_import_template();
             if ($page === 'attendance' && isset($_GET['template'])) attendance_import_template();
             if (isset($_GET['export'])) {
                 system_log_export($user, $page);

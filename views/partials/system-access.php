@@ -93,7 +93,7 @@ function system_access_card(array $state, array $employee): void
 function roles_access_card(): void
 {
     card('Roles & access', 'settings-roles-card');
-    echo '<p class="settings-card-description">Who can use the HR screens. Give or remove a role from the person’s employee profile (System access). '
+    echo '<p class="settings-card-description">Who can use the HR screens. Give or remove a role from the person’s Personal Data Sheet, on its Employment &amp; access tab (System access). '
         . 'Each level manages only the levels below it, and nobody can approve their own requests.</p>';
     if ($pending = pending_role_transfer()) role_transfer_notice($pending, current_user());
     $viewer = current_user();
@@ -103,7 +103,7 @@ function roles_access_card(): void
     $rows = $rolePage['rows'];
     echo '<div class="table-wrap"><table class="data"><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Until</th></tr></thead><tbody>';
     foreach ($rows as $r) {
-        $name = $r['empId'] ? '<a href="' . h(page_url('employees', ['id' => $r['empId']])) . '">' . h($r['name']) . '</a>' : h($r['name']) . ' <span class="muted">(@' . h($r['username']) . ')</span>';
+        $name = $r['empId'] ? '<a href="' . h(page_url('pds', ['id' => $r['empId'], 'tab' => 'record'])) . '">' . h($r['name']) . '</a>' : h($r['name']) . ' <span class="muted">(@' . h($r['username']) . ')</span>';
         echo '<tr><td><strong>' . $name . '</strong><span class="sub">' . h($r['title']) . '</span></td><td>' . staff_role_badge($r['role'], $r['expired']) . '</td><td>'
             . ($r['until'] ? h((new DateTimeImmutable($r['until']))->format('M j, Y')) : '<span class="muted">—</span>') . '</td></tr>';
     }
