@@ -711,13 +711,14 @@ function export_page(string $page, array $state): void
     exit;
 }
 
+/* The Excel template for importing employees (api/lib/employee-template.php). */
 function employee_import_template(): void
 {
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="employee-import-template.csv"');
-    $output = fopen('php://output', 'w');
-    fputcsv($output, ['First name', 'Last name', 'Email', 'Phone', 'Job title', 'Type', 'Location', 'Start date', 'Annual salary']);
-    fclose($output);
+    $file = employee_template_xlsx();
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="employee-import-template.xlsx"');
+    header('Content-Length: ' . strlen($file));
+    echo $file;
     exit;
 }
 

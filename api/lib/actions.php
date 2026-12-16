@@ -189,20 +189,64 @@ function employee_login_changes(int $empId, array $in): bool
     return $changed;
 }
 
+/* Employees from the Excel template (api/lib/employee-template.php) or a CSV with the same headings: [rows, headers],
+   each row [row number => values in heading order]. Excel dates and numbers become text the employee form takes. */
+function employee_import_rows(string $tmp): array
+{
+    $head = (string) file_get_contents($tmp, false, null, 0, 4);
+    if (strpos($head, "PK\x03\x04") === 0) { // .xlsx: the first sheet, from the row with the headings
+        $sheets = xlsx_sheets($tmp);
+        $rows = $sheets['Employees'] ?? reset($sheets) ?: [];
+        $headerRow = null;
+        foreach ($rows as $r => $cells) {
+            foreach ($cells as $text) if (preg_replace('/[^a-z]/', '', strtolower($text)) === 'firstname') { $headerRow = $r; break 2; }
+        }
+        if ($headerRow === null) fail('The workbook has no “First name” heading. Use the Excel template.', 422, 'employeeCsv');
+        $width = max(array_keys($rows[$headerRow]));
+        $headers = [];
+        for ($c = 1; $c <= $width; $c++) $headers[] = $rows[$headerRow][$c] ?? '';
+        $kind = [];
+        foreach ($headers as $i => $h) $kind[$i] = preg_replace('/[^a-z]/', '', strtolower($h));
+        $records = [];
+        foreach ($rows as $r => $cells) {
+            if ($r <= $headerRow) continue;
+            $values = [];
+            for ($c = 1; $c <= $width; $c++) {
+                $v = (string) ($cells[$c] ?? '');
+                if (in_array($kind[$c - 1], ['startdate', 'enddate'], true) && $v !== '') $v = leave_import_date($v) ?? $v;
+                if (in_array($kind[$c - 1], ['annualsalary', 'salary'], true) && is_numeric($v)) $v = (string) round((float) $v, 2);
+                $values[] = $v;
+            }
+            $records[$r] = $values;
+        }
+        return [$records, $headers];
+    }
+    $handle = fopen($tmp, 'r');
+    if (!$handle) fail('The uploaded file could not be read.', 422, 'employeeCsv');
+    $headers = fgetcsv($handle, 0, ',', '"', '');
+    if (!$headers) { fclose($handle); fail('The file is empty.', 422, 'employeeCsv'); }
+    $records = [];
+    $row = 1;
+    while (($values = fgetcsv($handle, 0, ',', '"', '')) !== false) {
+        $row++;
+        if (count($values) > count($headers)) { fclose($handle); fail("Row $row has more values than the headings.", 422, 'employeeCsv'); }
+        $records[$row] = $values;
+    }
+    fclose($handle);
+    return [$records, $headers];
+}
+
 function act_employee_import(array $file): array
 {
     $code = $file['error'] ?? UPLOAD_ERR_NO_FILE;
-    if ($code !== UPLOAD_ERR_OK) fail($code === UPLOAD_ERR_INI_SIZE ? 'The CSV exceeds the server upload limit.' : 'Choose a valid CSV file.', 422, 'employeeCsv');
-    if (($file['size'] ?? 0) > 2 * 1024 * 1024) fail('Choose a CSV file smaller than 2 MB.', 422, 'employeeCsv');
+    if ($code !== UPLOAD_ERR_OK) fail($code === UPLOAD_ERR_INI_SIZE ? 'The file exceeds the server upload limit.' : 'Choose the filled-in Excel template (.xlsx).', 422, 'employeeCsv');
+    if (($file['size'] ?? 0) > 2 * 1024 * 1024) fail('Choose a file smaller than 2 MB.', 422, 'employeeCsv');
     $tmp = $file['tmp_name'] ?? '';
-    if (!is_uploaded_file($tmp)) fail('The uploaded CSV could not be verified.', 422, 'employeeCsv');
-    $handle = fopen($tmp, 'r');
-    if (!$handle) fail('The uploaded CSV could not be read.', 422, 'employeeCsv');
-    $headers = fgetcsv($handle, 0, ',', '"', '');
-    if (!$headers) { fclose($handle); fail('The CSV is empty.', 422, 'employeeCsv'); }
+    if (!is_uploaded_file($tmp)) fail('The uploaded file could not be verified.', 422, 'employeeCsv');
+    [$records, $headers] = employee_import_rows($tmp);
     $aliases = [
         'firstname' => 'firstName', 'lastname' => 'lastName', 'email' => 'email', 'phone' => 'phone',
-        'jobtitle' => 'title', 'title' => 'title', 'department' => 'department', 'type' => 'type',
+        'jobtitle' => 'title', 'title' => 'title', 'position' => 'title', 'department' => 'department', 'type' => 'type',
         'employmenttype' => 'type', 'location' => 'location', 'startdate' => 'startDate',
         'annualsalary' => 'salary', 'salary' => 'salary', 'enddate' => 'endDate', 'status' => 'status',
     ];
@@ -212,18 +256,17 @@ function act_employee_import(array $file): array
         if (isset($aliases[$key])) $columns[$aliases[$key]] = $index;
     }
     foreach (['firstName', 'lastName', 'email', 'title', 'type', 'startDate', 'salary'] as $required) {
-        if (!isset($columns[$required])) { fclose($handle); fail('The CSV is missing required column "' . $required . '".', 422, 'employeeCsv'); }
+        if (!isset($columns[$required])) fail('The file has no "' . ['firstName' => 'First name', 'lastName' => 'Last name', 'email' => 'Email', 'title' => 'Position', 'type' => 'Employment type', 'startDate' => 'Start date', 'salary' => 'Annual salary'][$required] . '" column. Use the Excel template.', 422, 'employeeCsv');
     }
-    $row = 1;
+    $current = null; // the row being saved, for the error message
     $count = 0;
     ensure_employee_type_capacity();
     db()->beginTransaction();
     try {
-        while (($values = fgetcsv($handle, 0, ',', '"', '')) !== false) {
-            $row++;
+        foreach ($records as $row => $values) {
             if ($values === [null] || !array_filter($values, function ($value) { return trim((string) $value) !== ''; })) continue;
-            if (count($values) > count($headers)) fail("CSV row $row has more values than the header.", 422, 'employeeCsv');
-            if ($count >= 500) fail('A CSV import can contain at most 500 employees.', 422, 'employeeCsv');
+            $current = $row;
+            if ($count >= 500) fail('An import can contain at most 500 employees.', 422, 'employeeCsv');
             $value = function ($key) use ($columns, $values) { return isset($columns[$key]) ? trim((string) ($values[$columns[$key]] ?? '')) : ''; };
             $result = save_employee([
                 'firstName' => $value('firstName'), 'lastName' => $value('lastName'), 'email' => $value('email'),
@@ -234,18 +277,16 @@ function act_employee_import(array $file): array
             if ($status !== 'Active' || $value('endDate') !== '') act_employee_status(['id' => $result['id'], 'status' => $status, 'endDate' => $value('endDate')]);
             $count++;
         }
-        if (!$count) fail('The CSV does not contain any employee rows.', 422, 'employeeCsv');
+        $current = null;
+        if (!$count) fail('The file has no employee rows. Fill in the template from row 2.', 422, 'employeeCsv');
         db()->commit();
     } catch (ApiError $e) {
         if (db()->inTransaction()) db()->rollBack();
-        fclose($handle);
-        fail("CSV row $row: " . $e->getMessage(), $e->status, $e->field);
+        fail(($current !== null ? "Row $current: " : '') . $e->getMessage() . ($current !== null ? ' Nothing was imported.' : ''), $e->status, $e->field);
     } catch (Throwable $e) {
         if (db()->inTransaction()) db()->rollBack();
-        fclose($handle);
         throw $e;
     }
-    fclose($handle);
     return ['imported' => $count];
 }
 

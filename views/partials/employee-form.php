@@ -180,15 +180,15 @@ function employee_directory(array $state, string $page): void
         <div class="actions">
             <a class="btn" id="employee-export" href="<?= h(page_url($page, ['export' => 'xlsx'] + $filters)) ?>"><?= icon('download') ?> Export Excel</a>
             <details class="employee-import">
-                <summary class="btn"><?= icon('file') ?> Import CSV</summary>
+                <summary class="btn"><?= icon('file') ?> Import Excel</summary>
                 <div class="employee-import-panel">
                     <strong>Import employee records</strong>
-                    <p>Required: First name, Last name, Email, Job title, Type, Start date, and Annual salary.</p>
-                    <a href="<?= h(page_url($page, ['template' => 1])) ?>">Download CSV template</a>
+                    <p>Fill in the Excel template, one employee per row. Required: first name, last name, email, position, employment type, start date and annual salary.</p>
+                    <a href="<?= h(page_url($page, ['template' => 1])) ?>">Download Excel template</a>
                     <?php post_form('employee.import', [], false, 'multipart/form-data'); ?>
-                    <div class="field"><label for="employeeCsv">CSV file</label><input class="input" id="employeeCsv" name="employeeCsv" type="file" accept=".csv,text/csv" required></div>
+                    <div class="field"><label for="employeeCsv">Excel file (.xlsx)</label><input class="input" id="employeeCsv" name="employeeCsv" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.csv,text/csv" required></div>
                     <?php end_form('Import employees'); ?>
-                    <small>Maximum 2 MB and 500 employees. The import is all-or-nothing if any row is invalid.</small>
+                    <small>Up to 2 MB and 500 employees. If any row has a problem, nothing is imported and the row is named. A CSV with the same headings works too.</small>
                 </div>
             </details>
             <?php add_employee_button($page, array_intersect_key($_GET, ['p' => true]) + $filters); ?>

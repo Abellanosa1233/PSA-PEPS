@@ -855,3 +855,4 @@ require_once __DIR__ . '/record-changes.php';
 require_once __DIR__ . '/request-actors.php';
 require_once __DIR__ . '/leave-credits.php';
 require_once __DIR__ . '/leave-import.php';
+require_once __DIR__ . '/employee-template.php';

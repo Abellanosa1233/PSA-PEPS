@@ -311,6 +311,23 @@ function record_changes_self_edits(int $exceptUserId, string $since = '-60 days'
         [date('Y-m-d H:i:s', strtotime($since)), $exceptUserId])->fetchAll()));
 }
 
+/* For HR: every recent change to employees' details, by the employee or by HR, with the edits waiting for HR first in
+   the query (so a short list never drops one). Leaves out the viewer's own edits to their own details. */
+function record_changes_recent(int $viewerUserId, string $since = '-60 days', int $limit = 50): array
+{
+    ensure_record_changes();
+    return record_changes_newest_first(array_map('record_change_row', q(RECORD_CHANGE_SELECT . " WHERE e.id IS NOT NULL AND c.status NOT IN ('replaced', 'withdrawn')
+            AND (c.status = 'pending' OR c.created_at >= ?) AND NOT (c.self_edit = 1 AND c.actor_user_id <=> ?)
+            ORDER BY c.status = 'pending' DESC, c.created_at DESC, c.id DESC LIMIT " . (int) $limit,
+        [date('Y-m-d H:i:s', strtotime($since)), $viewerUserId])->fetchAll()));
+}
+
+/* Who made a change, for HR's lists: "The employee" or "Name (HR)". */
+function record_change_actor_text(array $c): string
+{
+    return $c['selfEdit'] ? 'The employee' : $c['actorName'] . ' (HR)';
+}
+
 /* This employee's own edits that went to HR, newest first. */
 function record_changes_own(int $empId, string $since = '-60 days', int $limit = 20): array
 {

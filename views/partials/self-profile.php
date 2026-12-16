@@ -60,20 +60,22 @@ function record_change_card(int $empId, bool $forHr): void
     echo '</section>';
 }
 
-/* Below HR's employee list on the PDS page: the edits employees made to their own details, the ones HR still has to confirm first. */
+/* Below HR's employee list on the PDS page: the latest changes to employees' details, by the employee or by HR. The
+   employees' own edits HR still has to confirm come first. */
 function record_change_hr_card(int $userId): void
 {
-    $list = record_changes_self_edits($userId, '-60 days', 10);
+    $list = record_changes_recent($userId, '-60 days', 10);
     $waiting = count(array_filter($list, function ($c) { return $c['status'] === 'pending'; }));
     echo '<section class="card record-change-rows record-change-card is-below-list" id="changes"><div class="card-head"><h3>Changes to details'
         . ($waiting ? ' <span class="badge warn">' . $waiting . ' waiting for you</span>' : '') . '</h3><a class="link-btn" href="' . h(page_url('record-change')) . '">See all ' . icon('arrowRight', 14) . '</a></div>';
     if (!$list) {
-        echo '<div class="empty"><strong>No changes yet</strong><span>When an employee edits their own details, the edit appears here for you to check with them and confirm.</span></div></section>';
+        echo '<div class="empty"><strong>No changes yet</strong><span>Changes to employees’ details appear here: by HR, and the employees’ own edits for you to check with them and confirm.</span></div></section>';
         return;
     }
-    web_table(['Employee', 'What changed', 'When', 'Status', 'Actions'], array_map(function ($c) {
+    web_table(['Employee', 'Changed by', 'What changed', 'When', 'Status', 'Actions'], array_map(function ($c) {
         return [
             function () use ($c) { echo '<a href="' . h(page_url('record-change', ['id' => $c['id'], 'via' => 'pds'])) . '"><strong>' . h($c['employeeName']) . '</strong></a><span class="sub">' . h($c['source']) . '</span>'; },
+            record_change_actor_text($c),
             record_change_fields_text($c, 4),
             date('M j, Y · g:i A', strtotime($c['createdAt'])),
             function () use ($c) { record_change_badge($c, true); },

@@ -30,27 +30,28 @@ function record_change_view(array $state, array $user): void
     }
 
     if (!$change) {
-        // The list: HR sees employees' own changes; an employee sees HR's changes to their details.
-        $list = $hrView ? record_changes_self_edits((int) $user['id'], '-60 days', 50) : array_merge(record_changes_own($myEmp, '-60 days', 50), record_changes_by_hr($myEmp, '-60 days', 50));
+        // The list: HR sees every change to employees' details; an employee sees their own and HR's changes to their details.
+        $list = $hrView ? record_changes_recent((int) $user['id'], '-60 days', 50) : array_merge(record_changes_own($myEmp, '-60 days', 50), record_changes_by_hr($myEmp, '-60 days', 50));
         if (!$hrView) usort($list, function ($a, $b) { return strcmp($b['createdAt'], $a['createdAt']); });
         ?>
         <div class="page-head"><div><h1>Changes to details</h1>
-            <p><?= $hrView ? 'Edits employees made to their own details. The ones waiting for you come first: open one, ask the employee about it, then confirm or decline it.'
+            <p><?= $hrView ? 'Changes to employees’ details in the last 60 days, by HR or by the employees themselves. An employee’s own edit waiting for you comes first: open it, ask them about it, then confirm or decline it.'
                 : 'Changes to your details in the last 60 days, by you or by HR. Open one to check that everything is correct.' ?></p></div></div>
         <section class="card record-change-rows">
             <div class="table-wrap">
                 <table class="data">
-                    <thead><tr><th scope="col">When</th><th scope="col"><?= $hrView ? 'Employee' : 'Changed by' ?></th><th scope="col">What changed</th><th scope="col">Status</th></tr></thead>
+                    <thead><tr><th scope="col">When</th><?php if ($hrView): ?><th scope="col">Employee</th><?php endif; ?><th scope="col">Changed by</th><th scope="col">What changed</th><th scope="col">Status</th></tr></thead>
                     <tbody>
                     <?php foreach ($list as $c): ?>
                         <tr>
                             <td><a href="<?= h(page_url('record-change', ['id' => $c['id']])) ?>"><strong><?= h(date('M j, Y', strtotime($c['createdAt']))) ?></strong></a><span class="sub"><?= h(date('g:i A', strtotime($c['createdAt']))) ?></span></td>
-                            <td><?= h($hrView ? $c['employeeName'] : $c['actorName']) ?><span class="sub"><?= h($c['source']) ?></span></td>
+                            <?php if ($hrView): ?><td><?= h($c['employeeName']) ?></td><?php endif; ?>
+                            <td><?= h($hrView ? record_change_actor_text($c) : $c['actorName']) ?><span class="sub"><?= h($c['source']) ?></span></td>
                             <td><?= h(record_change_fields_text($c, 4)) ?></td>
                             <td><?php record_change_badge($c); ?></td>
                         </tr>
                     <?php endforeach; ?>
-                    <?php if (!$list): ?><tr><td colspan="4">No changes in the last 60 days.</td></tr><?php endif; ?>
+                    <?php if (!$list): ?><tr><td colspan="<?= $hrView ? 5 : 4 ?>">No changes in the last 60 days.</td></tr><?php endif; ?>
                     </tbody>
                 </table>
             </div>
