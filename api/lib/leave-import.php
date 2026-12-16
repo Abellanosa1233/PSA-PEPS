@@ -232,7 +232,7 @@ function act_leave_import_preview(array $file): array
     $employees = q('SELECT id, first_name, last_name FROM employees')->fetchAll();
     $rows = [];
     foreach ($parsed['people'] as $name => $p) $rows[] = ['name' => $name, 'empId' => leave_import_match($name, $employees)] + $p;
-    $_SESSION['leave_import'] = ['file' => mb_substr((string) ($file['name'] ?? 'workbook.xlsx'), 0, 120), 'asOf' => $parsed['asOf'], 'rows' => $rows, 'notes' => $parsed['notes']];
+    $_SESSION['leave_import'] = ['file' => mb_substr((string) ($file['name'] ?? 'workbook.xlsx'), 0, 120), 'hash' => sha1_file($file['tmp_name']), 'asOf' => $parsed['asOf'], 'rows' => $rows, 'notes' => $parsed['notes']];
     return ['people' => count($rows), 'matched' => count(array_filter(array_column($rows, 'empId')))];
 }
 
@@ -274,8 +274,14 @@ function act_leave_import_apply(array $in, array $user = []): array
         if (isset($seen[$empId])) fail('Two workbook names are matched to the same employee (' . $row['name'] . ' and ' . $seen[$empId] . '). Choose another, or Skip one.', 422);
         $seen[$empId] = $row['name'];
     }
-    // A workbook older than the credits already saved would put those employees back to older balances: only on purpose.
-    $newer = leave_import_newer_credits($import['rows'], $map, $asOf);
+    // An older version of the workbook (or one older than credits already saved, which it would put back to older
+    // balances): only on purpose.
+    $check = leave_import_check($import, $map, $asOf);
+    $newer = $check['newer'];
+    if ($check['older'] && !$newer && ($in['replaceNewer'] ?? '') !== '1') {
+        fail('This workbook is ' . leave_workbook_version_label($asOf) . ', older than ' . leave_workbook_version_label($check['older']['asOf'])
+            . ' the system has. Export the latest workbook and make your changes there, or tick “Import this older version anyway”.', 422, 'replaceNewer');
+    }
     if ($newer && ($in['replaceNewer'] ?? '') !== '1') {
         $names = array_map(function ($n) { return $n['name'] . ' (' . date('M j, Y', strtotime($n['asOf'])) . ')'; }, $newer);
         fail(count($newer) . ' employee' . (count($newer) === 1 ? ' has' : 's have') . ' credits saved as of a later date than this workbook ('
@@ -319,6 +325,122 @@ function act_leave_import_apply(array $in, array $user = []): array
     }
     db()->commit();
     leave_credits_forget();
+    leave_workbook_note_version($asOf, 'imported', $by, ['hash' => (string) ($import['hash'] ?? ''), 'file' => $import['file'], 'asOf' => $asOf, 'at' => $now, 'by' => $by]);
     unset($_SESSION['leave_import']);
     return $counts;
+}
+
+/* ---------- Workbook versions: which file is which, and what it would change ---------- */
+
+/* The workbook versions on record (settings "leaveWorkbookHistory"): 'latest' (the newest "as of" date exported or
+   imported: ['asOf', 'how' => exported|imported, 'at', 'by']) and 'imports' (the last files imported, newest first:
+   ['hash', 'file', 'asOf', 'at', 'by']). */
+function leave_workbook_history(): array
+{
+    $v = q("SELECT v FROM settings WHERE k = 'leaveWorkbookHistory'")->fetchColumn();
+    $h = $v ? json_decode((string) $v, true) : null;
+    return (is_array($h) ? $h : []) + ['latest' => null, 'imports' => []];
+}
+
+/* Notes a workbook exported or imported as of $asOf (and, for an import, the file's fingerprint). */
+function leave_workbook_note_version(string $asOf, string $how, string $by, ?array $import = null): void
+{
+    $h = leave_workbook_history();
+    if (empty($h['latest']['asOf']) || $asOf >= $h['latest']['asOf']) $h['latest'] = ['asOf' => $asOf, 'how' => $how, 'at' => date('Y-m-d H:i:s'), 'by' => $by];
+    if ($import) {
+        array_unshift($h['imports'], $import);
+        $h['imports'] = array_slice($h['imports'], 0, 30);
+    }
+    set_setting('leaveWorkbookHistory', $h);
+}
+
+/* The newest version the system holds: the latest workbook exported or imported, or credits saved by hand as of a later date. */
+function leave_workbook_latest(): ?array
+{
+    $latest = leave_workbook_history()['latest'];
+    foreach (leave_credit_records() as $c) {
+        if ($latest === null || $c['asOf'] > $latest['asOf']) $latest = ['asOf' => $c['asOf'], 'how' => 'credits', 'at' => $c['updatedAt'], 'by' => (string) $c['updatedBy']];
+    }
+    return $latest;
+}
+
+/* "the November 2026 version (as of Nov 16, 2026)" */
+function leave_workbook_version_label(string $asOf): string
+{
+    $t = strtotime($asOf);
+    return 'the ' . date('F Y', $t) . ' version (as of ' . date('M j, Y', $t) . ')';
+}
+
+/* Approved and pending leave, in the shape the balance helpers use. */
+function leave_import_leaves(): array
+{
+    return array_map(function ($l) {
+        return ['empId' => (int) $l['emp_id'], 'type' => $l['leave_type'], 'start' => $l['start_date'], 'end' => $l['end_date'], 'days' => (float) $l['days'], 'status' => $l['status']];
+    }, q("SELECT emp_id, leave_type, start_date, end_date, days, status FROM leave_requests WHERE status IN ('approved','pending')")->fetchAll());
+}
+
+/* The vacation or sick leave "earned" a workbook as of $asOf shows for credits saved as $credit: earned up to $asOf,
+   less the leave taken from the credits' start to January 1 of $asOf's year (the import deducts the rest). The export
+   writes this; an import with the same figure changes nobody's balance. */
+function leave_credit_workbook_value(array $credit, int $empId, string $type, string $asOf, array $leaves): float
+{
+    $yearStart = substr($asOf, 0, 4) . '-01-01';
+    $value = leave_credits_earned($credit, $asOf)[LEAVE_EARNED_TYPES[$type]];
+    foreach ($leaves as $l) {
+        if ($l['empId'] !== $empId || $l['type'] !== $type || $l['status'] !== 'approved') continue;
+        if ($l['start'] >= $credit['usedSince'] && $l['start'] < $yearStart) $value -= (float) $l['days'];
+        elseif ($l['start'] >= $yearStart && $l['start'] < $credit['usedSince']) $value += (float) $l['days'];
+    }
+    return round($value, 3);
+}
+
+/* What importing the workbook in the session would do, for the rows matched as $map ([row => employee id]) and its
+   credits as of $asOf: ['credits' => employees whose balance changes, 'leaves' / 'coc' => records added, 'missing' =>
+   leave in the system that the file's year doesn't have, 'newer' => leave_import_newer_credits, 'older' => the
+   system's newer version when the file is older, 'sameFile' => an earlier import of this very file]. */
+function leave_import_check(array $import, array $map, string $asOf): array
+{
+    $leaves = leave_import_leaves();
+    $credits = leave_credit_records();
+    $keys = [];
+    foreach ($leaves as $l) $keys[$l['empId'] . '|' . $l['type'] . '|' . $l['start'] . '|' . $l['end']] = true;
+    $coc = [];
+    foreach (coc_batch_records() as $empId => $batches) foreach ($batches as $b) $coc[$empId . '|' . $b['from'] . '|' . $b['until']] = true;
+    $out = ['credits' => 0, 'leaves' => 0, 'coc' => 0, 'missing' => 0, 'newer' => [], 'older' => null, 'sameFile' => null];
+    $inFile = [];
+    foreach ($import['rows'] as $i => $row) {
+        $empId = (int) ($map[$i] ?? 0);
+        if (!$empId) continue;
+        if ($row['vl'] !== null || $row['sl'] !== null) {
+            $saved = $credits[$empId] ?? null;
+            $same = $saved !== null && $saved['asOf'] <= $asOf;
+            foreach (['Vacation leave' => 'vl', 'Sick leave' => 'sl'] as $type => $key) {
+                if ($same && abs((float) ($row[$key] ?? 0) - leave_credit_workbook_value($saved, $empId, $type, $asOf, $leaves)) > 0.001) $same = false;
+            }
+            if (!$same) $out['credits']++;
+        }
+        foreach ($row['batches'] as $b) if (!isset($coc[$empId . '|' . $b['from'] . '|' . $b['until']])) $out['coc']++;
+        foreach ($row['leaves'] as $l) {
+            $key = $empId . '|' . $l['type'] . '|' . $l['start'] . '|' . $l['end'];
+            $inFile[$key] = true;
+            if (!isset($keys[$key])) $out['leaves']++;
+        }
+    }
+    // Leave the system has, of the file's year and up to its date, for the people in it, of a type the file logs.
+    if ($inFile) {
+        $people = array_flip(array_map('intval', array_filter($map)));
+        $types = [];
+        foreach (array_keys($inFile) as $key) $types[explode('|', $key)[1]] = true;
+        foreach ($leaves as $l) {
+            if ($l['status'] !== 'approved' || !isset($people[$l['empId']]) || !isset($types[$l['type']]) || substr($l['start'], 0, 4) !== substr($asOf, 0, 4) || $l['start'] > $asOf) continue;
+            if (!isset($inFile[$l['empId'] . '|' . $l['type'] . '|' . $l['start'] . '|' . $l['end']])) $out['missing']++;
+        }
+    }
+    $out['newer'] = leave_import_newer_credits($import['rows'], $map, $asOf);
+    $latest = leave_workbook_latest();
+    if ($latest && $latest['asOf'] > $asOf) $out['older'] = $latest;
+    foreach (leave_workbook_history()['imports'] as $past) {
+        if (!empty($import['hash']) && ($past['hash'] ?? '') === $import['hash']) { $out['sameFile'] = $past; break; }
+    }
+    return $out;
 }

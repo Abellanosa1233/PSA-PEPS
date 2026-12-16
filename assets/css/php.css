@@ -4949,3 +4949,34 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .settings-import-warning { margin: 0 0 14px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--important-bg, #fff7e6); color: var(--important, #a15c00); }
 .settings-import-warning p { margin: 4px 0 8px; color: var(--fg); }
 .settings-import-warning .check { display: inline-flex; gap: 8px; align-items: center; color: var(--fg); font-weight: 500; }
+.leave-workbook-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.leave-import-check { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface-2, var(--surface)); }
+.leave-import-check > h4 { margin: 0 0 6px; font-size: 14px; }
+.leave-import-check form + form { margin-top: 8px; }
+.leave-import-versions { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 12.5px; color: var(--fg-2); }
+.leave-import-versions strong { color: var(--fg); }
+.settings-import-warning.is-info { background: var(--info-bg, #eef4fd); color: var(--info, #1d4f9c); }
+.leave-import-summary { margin: 8px 0 10px; font-size: 13px; }
+/* The leave workbook import's warning pop-up */
+.leave-import-alert { width: min(520px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 16px; }
+.leave-import-alert .modal-head h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; }
+.leave-import-alert .modal-head h2 svg { width: 24px; height: 24px; flex: none; color: var(--info, #1d4f9c); }
+.leave-import-alert.is-warn .modal-head h2 svg { color: var(--important, #a15c00); }
+.leave-import-alert .modal-body { display: flex; flex-direction: column; gap: 10px; }
+.leave-import-alert-file { color: var(--fg-2); font-size: 12.5px; }
+.leave-import-alert-item { padding: 12px 14px; border-radius: 10px; background: var(--info-bg, #eef4fd); }
+.leave-import-alert-item.is-warn { background: var(--important-bg, #fff7e6); }
+.leave-import-alert-item strong { display: block; margin-bottom: 4px; }
+.leave-import-alert-item p { margin: 0; font-size: 13px; line-height: 1.5; }
+.leave-import-alert-ask { font-weight: 600; }
+/* Leave workbook import warnings: amber, in the page and in the pop-up (same file, nothing new, older version). */
+:root { --amber: #92400e; --amber-bg: #fef3c7; --amber-line: #f5c451; --amber-strong: #d97706; --amber-on: #fff; }
+:root[data-theme="dark"] { --amber: #fbbf24; --amber-bg: #3a2c0b; --amber-line: #8a6514; --amber-strong: #f59e0b; --amber-on: #1f1500; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --amber: #fbbf24; --amber-bg: #3a2c0b; --amber-line: #8a6514; --amber-strong: #f59e0b; --amber-on: #1f1500; } }
+.settings-import-warning, .settings-import-warning.is-info { border: 1px solid var(--amber-line); background: var(--amber-bg); color: var(--amber); }
+.leave-import-alert { border-top: 4px solid var(--amber-strong); }
+.leave-import-alert .modal-head h2 svg, .leave-import-alert.is-warn .modal-head h2 svg { color: var(--amber-strong); }
+.leave-import-alert-item, .leave-import-alert-item.is-warn { border: 1px solid var(--amber-line); background: var(--amber-bg); }
+.leave-import-alert-item strong { color: var(--amber); }
+.btn.primary.is-amber { background: var(--amber-strong); border-color: var(--amber-strong); color: var(--amber-on); }
+.btn.primary.is-amber:hover { filter: brightness(.95); }

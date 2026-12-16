@@ -31,7 +31,7 @@ $pages = [
     'special-order-request' => 'Request Special Order', // employee fills in the blanks on the SO
     'special-order-file' => 'Signed Special Order', // the stored signed copy (HR, or the employee it was issued to)
     'reports' => 'Reports', 'supervisor' => 'Team',
-    'system-log' => 'System log', // who changed what (Office Head, HR Head)
+    'system-log' => 'System log', // who changed what (Office Head, HR Head, Admin / HR)
     'preferences' => 'Settings', 'help' => 'Help & resources',
     'dtr' => 'Daily Time Record',
     'attendance-calendar' => 'Attendance calendar', // a month of attendance (HR: everyone or one person; employee: their own)
@@ -433,7 +433,7 @@ try {
         if ($action === 'login') $query = [];
         if ($action === 'workspace.switch' || ($action === 'role.office.handover' && !is_admin(current_user() ?? []))) { $destination = 'overview'; $query = []; }
         if ($action === 'coe.send') $query = ['archive' => '1'];
-        if (strpos($action, 'leave.import.') === 0) $query = ['tab' => 'admin']; // back to the import in Settings › Admin tools
+        if (strpos($action, 'leave.import.') === 0) $query = $page === 'time-off' ? ['section' => 'balances'] : ['tab' => 'admin']; // back to the import: Time off › Leave balances or Settings › Admin tools
         if (in_array($action, ['leave.credits.save', 'coc.add', 'coc.delete'], true) && !empty($result['empId'])) $query['leaveOpen'] = $result['empId']; // reopen their leave dialog
         if ($action === 'employee.save' && ($_POST['_employee_modal'] ?? '') === '1') {
             $destination = $page;

@@ -481,9 +481,10 @@ function system_log_open(array $user, string $page, int $id, array $row = []): v
 }
 
 /* Who may read the log: the Office Head and the HR Head (and the Super Admin). */
+/* Super Admin, Office Head, HR Head and Admin / HR (everyone with full HR access). Secretaries and temporary access don't. */
 function can_view_system_log(array $user): bool
 {
-    return can_manage_roles($user);
+    return has_full_hr_access($user);
 }
 
 /* ---------- Reading ---------- */

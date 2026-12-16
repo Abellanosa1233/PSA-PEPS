@@ -682,6 +682,10 @@ function export_page(string $page, array $state): void
             break;
         case 'time-off': // the Leave balances tab, with its filters
             $monitor = leave_monitor($state);
+            if (($_GET['export'] ?? '') === 'xlsx') { // the leave monitoring workbook, which Import reads back
+                require_once __DIR__ . '/leave-workbook.php';
+                download_leave_workbook($state, array_column($monitor['rows'], 'employee'), $monitor['filters']['balYear']);
+            }
             $rows = [['Year', 'Employee', 'Employment type', 'Leave type', 'Unit', 'Allowance or credits', 'Used', 'Pending', 'Left', 'Expired']];
             foreach ($monitor['rows'] as $row) {
                 foreach ($row['balances'] as $leaveType => $b) {

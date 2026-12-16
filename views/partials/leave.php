@@ -383,8 +383,30 @@ function leave_monitor_tab(array $state): void
     ?>
     <div class="card-head">
         <div><h3>Leave balances</h3><p>Days left in <?= h($filters['balYear']) ?>: the yearly allowance less approved leave. Vacation and sick leave with credits on record show the credits earned to date, and CTO the COC hours. Pending requests aren’t deducted.</p></div>
-        <a class="btn sm" href="<?= h(page_url('time-off', $query + ['export' => '1'])) ?>"><?= icon('download') ?> Export CSV</a>
+        <div class="leave-workbook-actions">
+            <a class="btn sm" href="<?= h(page_url('time-off', $query + ['export' => 'xlsx'])) ?>" title="The leave monitoring workbook for <?= h($filters['balYear']) ?>: monetized and non-monetized leave, COC and the leave logs"><?= icon('download') ?> Export Excel</a>
+            <?php if (has_full_hr_access(current_user() ?? [])): ?>
+            <details class="employee-import">
+                <summary class="btn sm"><?= icon('file') ?> Import Excel</summary>
+                <div class="employee-import-panel">
+                    <strong>Import the leave monitoring workbook</strong>
+                    <p>The workbook from Export Excel, or the office’s own. Change it in Excel (add leave on the log sheets, COC batches, earned credits), then bring it back here. You’ll check who each name matches before anything is saved; leave already on record isn’t added twice.</p>
+                    <?php post_form('leave.import.preview', [], false, 'multipart/form-data'); ?>
+                    <div class="field"><label for="leaveWorkbook">Workbook (.xlsx)</label><input class="input" id="leaveWorkbook" name="workbook" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
+                    <?php end_form('Read workbook'); ?>
+                    <small>You’ll check the matches here, under the buttons, before importing.</small>
+                </div>
+            </details>
+            <?php endif; ?>
+            <a class="btn sm" href="<?= h(page_url('time-off', $query + ['export' => '1'])) ?>"><?= icon('download') ?> Export CSV</a>
+        </div>
     </div>
+    <?php if (!empty($_SESSION['leave_import']) && has_full_hr_access(current_user() ?? [])): // a workbook waiting to be checked ?>
+    <div class="card-body leave-import-check" id="leave-import-check">
+        <h4>Check the workbook before importing</h4>
+        <?php leave_import_review($state); ?>
+    </div>
+    <?php endif; ?>
     <div class="card-body timeoff-filter-toolbar">
         <div class="timeoff-status-tabs" role="navigation" aria-label="Which balances to show">
             <?php foreach (['' => 'Everyone', 'low' => 'Running low', 'out' => 'Used up', 'pending' => 'With pending requests'] as $value => $label): ?>
@@ -536,5 +558,97 @@ function leave_credits_section(array $state, array $e, array $cto): void
         echo '<p class="muted">Leave “Valid until” empty for one year. Each CTO day uses 8 hours, from the batch that runs out first.</p>';
         end_form('Record COC');
         echo '</details>';
+    }
+}
+
+/* The check of an uploaded leave monitoring workbook (Settings › Admin tools, and Time off › Leave balances): who each name
+   matches, what it holds, the older-file warning, then Import or Discard. */
+function leave_import_review(array $state): void
+{
+    $import = $_SESSION['leave_import'] ?? null;
+    if (!$import) return;
+    $employees = $state['employees'];
+    usort($employees, function ($a, $b) { return [$a['lastName'], $a['firstName']] <=> [$b['lastName'], $b['firstName']]; });
+    $matched = count(array_filter(array_column($import['rows'], 'empId')));
+    echo '<p class="settings-card-description"><strong>' . h($import['file']) . '</strong>: ' . count($import['rows']) . ' people, ' . $matched . ' matched to employees. '
+        . 'Pick the employee for any name that wasn’t matched, or leave it on Skip. Nothing is saved until you import.</p>';
+    if ($import['notes']) {
+        echo '<details class="settings-import-notes"><summary>' . count($import['notes']) . ' row' . (count($import['notes']) === 1 ? '' : 's') . ' couldn’t be read</summary><ul>';
+        foreach ($import['notes'] as $note) echo '<li>' . h($note) . '</li>';
+        echo '</ul></details>';
+    }
+    // How this file compares with what the system has: the same file again, nothing new, or an older version.
+    $check = !empty($import['asOf']) ? leave_import_check($import, array_column($import['rows'], 'empId'), $import['asOf'])
+        : ['credits' => 0, 'leaves' => 0, 'coc' => 0, 'missing' => 0, 'newer' => [], 'older' => null, 'sameFile' => null];
+    $newer = $check['newer'];
+    $latest = leave_workbook_latest();
+    $how = ['exported' => 'exported', 'imported' => 'imported', 'credits' => 'credits saved'];
+    $plural = function (int $n, string $one, string $many = '') { return $n . ' ' . ($n === 1 ? $one : ($many !== '' ? $many : $one . 's')); };
+    post_form('leave.import.apply');
+    echo '<div class="leave-import-versions"><span><strong>This file:</strong> ' . (!empty($import['asOf']) ? h(ucfirst(leave_workbook_version_label($import['asOf']))) : 'no “As of” date found') . '</span>';
+    if ($latest) echo '<span><strong>In the system:</strong> ' . h(ucfirst(leave_workbook_version_label($latest['asOf']))) . (!empty($latest['at']) ? ', ' . h($how[$latest['how']] ?? 'saved') . ' ' . h(date('M j, Y', strtotime($latest['at']))) . ($latest['by'] !== '' ? ' by ' . h(preg_replace('/ \(workbook import\)$/', '', $latest['by'])) : '') : '') . '</span>';
+    echo '</div>';
+    $nothing = !$check['credits'] && !$check['leaves'] && !$check['coc'];
+    // The warnings, shown in the page and in a pop-up when the check opens; Import asks again while any applies.
+    $alerts = [];
+    if ($check['sameFile']) {
+        $past = $check['sameFile'];
+        $alerts['same'] = ['info', 'You’re importing the same file again', 'This exact file' . ($past['file'] !== '' ? ' (' . $past['file'] . ')' : '')
+            . ' was already imported on ' . date('M j, Y \a\t g:i A', strtotime($past['at'])) . ($past['by'] !== '' ? ' by ' . $past['by'] : '') . '. '
+            . ($nothing ? 'Nothing in it is different from what the system has, so importing it won’t change anything.' : 'Leave already on record isn’t added twice.')];
+    } elseif ($nothing && !$check['older']) {
+        $alerts['nothing'] = ['info', 'Nothing new in this file', 'Everything in it is already in the system: the same credits, leave and COC. Importing it won’t change anything.'];
+    }
+    if ($check['older'] || $newer) {
+        $text = 'You’re importing ' . leave_workbook_version_label($import['asOf']) . ($check['older'] ? ', but the system already has ' . leave_workbook_version_label($check['older']['asOf']) : '') . '.';
+        if ($check['missing']) $text .= ' The system has ' . $plural($check['missing'], 'leave record') . ' this file doesn’t; they’re kept, not removed.';
+        if ($newer) $text .= ' Credits for ' . $plural(count($newer), 'employee') . ' were saved later than this file (marked below): importing would put them back to the file’s older balances, and any changes made since would be lost.';
+        $alerts['older'] = ['warn', 'This file is from an older version', $text . ' Export the latest workbook and make your changes on it instead, unless you mean to use this one.'];
+    }
+    foreach ($alerts as $key => [$level, $title, $text]) {
+        echo '<div class="settings-import-warning' . ($level === 'info' ? ' is-info' : '') . '" role="' . ($level === 'info' ? 'status' : 'alert') . '"><strong>' . h($title) . '.</strong><p>' . h($text) . '</p>';
+        if ($key === 'older') echo '<label class="check"><input type="checkbox" name="replaceNewer" value="1" data-leave-import-older> Import this older version anyway</label>';
+        echo '</div>';
+    }
+    if (!$nothing) {
+        $parts = [];
+        if ($check['leaves']) $parts[] = 'add ' . $plural($check['leaves'], 'leave record');
+        if ($check['coc']) $parts[] = 'add ' . $plural($check['coc'], 'COC batch', 'COC batches');
+        if ($check['credits']) $parts[] = 'change the vacation and sick leave credits of ' . $plural($check['credits'], 'employee');
+        echo '<p class="leave-import-summary"><strong>Importing will</strong> ' . h(implode(', ', $parts)) . '.</p>';
+    }
+    field('asOf', 'Vacation and sick leave earned as of', $import['asOf'] ?? '', 'date', true, '', []);
+    echo '<p class="muted settings-shift-note">From the workbook’s “As of” date. Leave in the logs from January 1 of that year on is deducted from it, and 1.25 days each are added at every month end after it.</p>';
+    echo '<div class="table-wrap"><table class="data settings-import-table"><thead><tr><th scope="col">In the workbook</th><th scope="col">Employee</th>'
+        . '<th scope="col" class="num">Vacation earned</th><th scope="col" class="num">Sick earned</th><th scope="col" class="num">Leave records</th><th scope="col" class="num">COC</th></tr></thead><tbody>';
+    foreach ($import['rows'] as $i => $row) {
+        echo '<tr' . ($row['empId'] && !isset($newer[$i]) ? '' : ' class="is-unmatched"') . '><td data-label="In the workbook"><strong>' . h($row['name']) . '</strong>' . ($row['position'] !== '' ? '<span class="sub">' . h($row['position']) . '</span>' : '') . '</td>';
+        echo '<td data-label="Employee"><select class="input sm" name="map[' . $i . ']" aria-label="' . h('Employee for ' . $row['name']) . '"><option value="0">Skip</option>';
+        foreach ($employees as $e) {
+            echo '<option value="' . (int) $e['id'] . '"' . ((int) $e['id'] === (int) $row['empId'] ? ' selected' : '') . '>' . h($e['lastName'] . ', ' . $e['firstName'] . ($e['status'] !== 'Active' ? ' (' . $e['status'] . ')' : '')) . '</option>';
+        }
+        echo '</select>' . ($row['empId'] ? '' : '<span class="sub settings-import-unmatched">No employee with this name</span>')
+            . (isset($newer[$i]) ? '<span class="sub settings-import-unmatched">Saved credits are newer: as of ' . h(date('M j, Y', strtotime($newer[$i]['asOf']))) . '</span>' : '') . '</td>';
+        echo '<td class="num" data-label="Vacation earned">' . ($row['vl'] === null ? '—' : h(leave_credit_number($row['vl']))) . '</td>';
+        echo '<td class="num" data-label="Sick earned">' . ($row['sl'] === null ? '—' : h(leave_credit_number($row['sl']))) . '</td>';
+        echo '<td class="num" data-label="Leave records">' . count($row['leaves']) . '</td>';
+        echo '<td class="num" data-label="COC">' . ($row['batches'] ? h(leave_amount(array_sum(array_column($row['batches'], 'hours')), 'hours')) : '—') . '</td></tr>';
+    }
+    echo '</tbody></table></div>';
+    end_form('Import');
+    action_button('leave.import.cancel', 'Discard');
+    if ($alerts) {
+        $older = isset($alerts['older']);
+        $title = $older ? 'This file is from an older version' : $alerts[array_key_first($alerts)][1];
+        echo '<dialog class="modal sign-out-dialog leave-import-alert' . ($older ? ' is-warn' : '') . '" id="leave-import-alert" aria-labelledby="leave-import-alert-title" data-leave-import-alert="' . ($older ? 'older' : 'info') . '">'
+            . '<div class="modal-head"><h2 id="leave-import-alert-title">' . icon('alert') . ' ' . h($title) . '</h2></div><div class="modal-body">';
+        echo '<p class="leave-import-alert-file"><strong>' . h($import['file']) . '</strong>' . (!empty($import['asOf']) ? ' · ' . h(ucfirst(leave_workbook_version_label($import['asOf']))) : '') . '</p>';
+        foreach ($alerts as [$level, $heading, $text]) echo '<div class="leave-import-alert-item' . ($level === 'warn' ? ' is-warn' : '') . '">' . (count($alerts) > 1 ? '<strong>' . h($heading) . '</strong>' : '') . '<p>' . h($text) . '</p></div>';
+        echo '<p class="leave-import-alert-ask" data-leave-import-ask hidden>' . ($older ? 'Import this older version anyway?' : 'Import it anyway?') . '</p>';
+        echo '</div><div class="modal-foot">'
+            . '<button class="btn" type="button" data-leave-import-close>Check the file</button>'
+            . '<button class="btn primary is-amber" type="button" data-leave-import-go hidden>' . ($older ? 'Import older version' : 'Import anyway') . '</button>'
+            . '</div></dialog>';
+        echo '<script src="' . h(versioned_asset('assets/js/leave-import-alert.js')) . '" defer></script>';
     }
 }
