@@ -4938,3 +4938,13 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .settings-lunch > strong { display: flex; align-items: center; min-height: 38px; padding: 0 12px; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--surface-2); font-size: 13px; font-weight: 500; }
 .settings-shift-note { margin: 10px 0 0 !important; }
 @media (max-width: 640px) { .settings-shift-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Leave credits and COC in an employee's leave dialog (Time off › Leave balances), and the workbook import (Settings › Admin tools). */
+.leave-credit-summary { margin: 4px 0 10px; }
+.leave-coc-short { margin: 8px 0 0; color: var(--bad); font-weight: 600; }
+.leave-balance-dialog h3 + .form-disclosure, .leave-balance-dialog .destructive-action { margin-top: 6px; }
+.settings-import-notes { margin: 0 0 12px; }
+.settings-import-notes ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+.settings-import-table select { min-width: 200px; max-width: 100%; }
+.settings-import-table tr.is-unmatched td { background: var(--important-bg, #fff7e6); }
+.settings-import-unmatched { color: var(--important, #a15c00); }

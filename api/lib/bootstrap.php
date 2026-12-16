@@ -49,9 +49,11 @@ date_default_timezone_set(APP_TIMEZONE);
 const LEAVE_TYPES = [
     'Vacation leave', 'Mandatory/forced leave', 'Sick leave', 'Maternity leave', 'Paternity leave', 'Special privilege leave',
     'Solo parent leave', 'Study leave', '10-day VAWC leave', 'Rehabilitation privilege', 'Special leave benefits for women',
-    'Special emergency (calamity) leave', 'Adoption leave', 'Wellness leave', 'Compensatory day off (CDO)', 'Leave without pay',
+    'Special emergency (calamity) leave', 'Adoption leave', 'Wellness leave', 'Compensatory day off (CDO)', 'Compensatory time off (CTO)', 'Leave without pay',
 ];
 const LEAVE_CDO = 'Compensatory day off (CDO)';
+// Paid with COC hours (compensatory overtime credits), each batch valid for a year: api/lib/leave-credits.php.
+const LEAVE_CTO = 'Compensatory time off (CTO)';
 // The boxes of 6.A on the form, with their legal basis; the other types are written under "Others".
 const LEAVE_OMNIBUS = ', Rule XVI, Omnibus Rules Implementing E.O. No. 292';
 const LEAVE_FORM_TYPES = [
@@ -63,7 +65,7 @@ const LEAVE_FORM_TYPES = [
     'Special leave benefits for women' => ['Special Leave Benefits for Women', 'RA No. 9710 / CSC MC No. 25, s. 2010'],
     'Special emergency (calamity) leave' => ['Special Emergency (Calamity) Leave', 'CSC MC No. 2, s. 2012, as amended'], 'Adoption leave' => ['Adoption Leave', 'R.A. No. 8552'],
 ];
-const LEAVE_OTHERS = ['Wellness leave' => 'Wellness Leave (General Break from Work)', LEAVE_CDO => 'Compensatory Day Off (CDO) – USE members', 'Leave without pay' => 'Leave without pay'];
+const LEAVE_OTHERS = ['Wellness leave' => 'Wellness Leave (General Break from Work)', LEAVE_CDO => 'Compensatory Day Off (CDO) – USE members', LEAVE_CTO => 'Compensatory Time Off (CTO)', 'Leave without pay' => 'Leave without pay'];
 // "Details of leave" for the printed form (6.B, or "Where day-off will be spent" on the CDO form): the choice, the
 // leave types it is for, and what the text box after it asks for ('' = no text box).
 const LEAVE_DETAILS = [
@@ -551,6 +553,16 @@ function ensure_leave_extras(): void
         q("DELETE FROM settings WHERE k = 'allowances'");
         set_setting('leaveTypesCsc', date('Y-m-d'));
     }
+    // Once: CDO is 6 days a year, as in the office's leave monitoring workbook (it was 5 before). A value HR changed stays.
+    if (!q("SELECT 1 FROM settings WHERE k = 'leaveCdoSix'")->fetchColumn()) {
+        $saved = json_decode((string) q("SELECT v FROM settings WHERE k = 'allowances'")->fetchColumn(), true);
+        if (is_array($saved) && (float) ($saved[LEAVE_CDO] ?? 0) === 5.0) {
+            $saved[LEAVE_CDO] = 6;
+            set_setting('allowances', $saved);
+        }
+        set_setting('leaveCdoSix', date('Y-m-d'));
+    }
+    ensure_leave_credits();
     $checked = true;
 }
 
@@ -724,7 +736,7 @@ function default_settings(): array
             'Vacation leave' => 15, 'Mandatory/forced leave' => 5, 'Sick leave' => 15, 'Maternity leave' => 105, 'Paternity leave' => 7,
             'Special privilege leave' => 3, 'Solo parent leave' => 7, 'Study leave' => 180, '10-day VAWC leave' => 10,
             'Rehabilitation privilege' => 180, 'Special leave benefits for women' => 60, 'Special emergency (calamity) leave' => 5,
-            'Adoption leave' => 60, 'Wellness leave' => 5, LEAVE_CDO => 5, 'Leave without pay' => 30,
+            'Adoption leave' => 60, 'Wellness leave' => 5, LEAVE_CDO => 6, LEAVE_CTO => 0, 'Leave without pay' => 30,
         ],
         // Who signs the printed leave forms besides the HR Head (7.A / noted by) and the Office Head (7.C, approved by).
         'leaveRecommenderName' => 'JERWIN A. ASIÑERO', // 7.B Recommendation
@@ -841,3 +853,5 @@ require_once __DIR__ . '/roles.php';
 require_once __DIR__ . '/system-log.php';
 require_once __DIR__ . '/record-changes.php';
 require_once __DIR__ . '/request-actors.php';
+require_once __DIR__ . '/leave-credits.php';
+require_once __DIR__ . '/leave-import.php';

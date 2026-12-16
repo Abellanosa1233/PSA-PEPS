@@ -21,7 +21,7 @@ if ($leave) {
     $settings = settings(); // the signatories aren't in an employee's own $state
     $pds = pds_stored($employee['id'])['data'];
     $date = function (?string $at): string { return $at ? date('F j, Y', strtotime($at)) : ''; };
-    $num = function ($n): string { return rtrim(rtrim(number_format((float) $n, 1, '.', ''), '0'), '.'); };
+    $num = function ($n): string { return leave_credit_number($n); }; // leave credits keep three decimals, as on the leave card
     $upper = function (string $s): string { return mb_strtoupper(trim($s), 'UTF-8'); };
     // "MARIA GUADA F. DOSDOS": as names are printed over a signature line.
     $printedName = function (int $empId, string $first, string $last) use ($upper): string {
@@ -79,16 +79,18 @@ if ($leave) {
         $others = isset(LEAVE_FORM_TYPES[$type]) ? '' : (LEAVE_OTHERS[$type] ?? $type);
         $unpaid = $type === 'Leave without pay';
 
-        // 7.A: vacation and sick leave credits before this application: the year's allowance less what was approved before it.
+        // 7.A: vacation and sick leave credits before this application (leave_balance_for: the credits earned by then, or
+        // the year's allowance), less what was approved before it.
         $year = substr($leave['start'], 0, 4);
+        $onDate = $leave['status'] === 'pending' ? $state['today'] : substr((string) $leave['decidedAt'], 0, 10);
+        $before = array_values(array_filter($state['leaves'], function ($l) use ($leave, $id) {
+            return $l['status'] === 'approved' && $l['id'] !== $id
+                && ($leave['status'] === 'pending' || [(string) $l['decidedAt'], $l['id']] <= [(string) $leave['decidedAt'], $id]);
+        }));
         $credits = [];
         foreach (['Vacation leave', 'Sick leave'] as $t) {
-            $earned = (float) ($settings['allowances'][$t] ?? 0);
-            foreach ($state['leaves'] as $l) {
-                if ($l['empId'] !== $employee['id'] || $l['type'] !== $t || $l['status'] !== 'approved' || $l['id'] === $id || substr($l['start'], 0, 4) !== $year) continue;
-                if ($leave['status'] !== 'pending' && [(string) $l['decidedAt'], $l['id']] > [(string) $leave['decidedAt'], $id]) continue;
-                $earned -= $l['days'];
-            }
+            $b = leave_balance_for($settings, $before, (int) $employee['id'], $t, $year, $onDate ?: $state['today']);
+            $earned = round($b['allowance'] - $b['used'], 3);
             $less = $t === $type ? (float) $leave['days'] : 0.0;
             $credits[$t] = [$earned, $less, $earned - $less];
         }

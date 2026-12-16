@@ -8,9 +8,9 @@ declare(strict_types=1);
    People with an employee record change their photo and password on My profile; only the built-in
    administrator account (no employee record) has the Profile and password parts here. */
 
-function settings_panel_start(string $title): void
+function settings_panel_start(string $title, bool $open = false): void
 {
-    echo '<details class="settings-panel"><summary>' . h($title) . '</summary>';
+    echo '<details class="settings-panel"' . ($open ? ' open' : '') . '><summary>' . h($title) . '</summary>';
 }
 
 function settings_panel_end(): void
@@ -34,7 +34,8 @@ function settings_view(array $state): void
     if ($builtInAdmin) $tabs['access'] = 'Account & security';
     elseif ($canManageRoles) $tabs['access'] = 'Roles & access';
     if ($fullAccess) $tabs['admin'] = 'Admin tools';
-    $first = array_key_first($tabs);
+    $importing = isset($tabs['admin']) && !empty($_SESSION['leave_import']); // a workbook waiting for HR to check it
+    $first = $importing ? 'admin' : (isset($tabs[(string) ($_GET['tab'] ?? '')]) ? (string) $_GET['tab'] : array_key_first($tabs));
     ?>
     <div class="page-head">
         <div><h1>Settings</h1><p>Office details, leave allowances and the lists used across the system.<?= $builtInAdmin ? '' : ' Your photo and password are on <a href="' . h(page_url('my-profile')) . '">My profile</a>.' ?></p></div>
@@ -104,7 +105,7 @@ function settings_view(array $state): void
                             <details class="settings-more-leave">
                                 <summary>Special leaves <span class="muted">(maternity, paternity, solo parent, study and others)</span></summary>
                                 <div class="settings-fields-grid settings-leave-grid">
-                                    <?php foreach (LEAVE_TYPES as $type) if (!in_array($type, SETTINGS_COMMON_LEAVE, true)) field('allowances[' . $type . ']', $type, $settings['allowances'][$type] ?? 0, 'number', true, '', ['min' => '0', 'max' => '365']); ?>
+                                    <?php foreach (LEAVE_TYPES as $type) if (!in_array($type, SETTINGS_COMMON_LEAVE, true) && $type !== LEAVE_CTO /* COC hours, per employee */) field('allowances[' . $type . ']', $type, $settings['allowances'][$type] ?? 0, 'number', true, '', ['min' => '0', 'max' => '365']); ?>
                                 </div>
                             </details>
                         </fieldset>
@@ -179,6 +180,8 @@ function settings_view(array $state): void
         echo '</section>';
         settings_panel_end();
 
+        settings_leave_import_panel($state, $importing);
+
         // People: positions added to the built-in list, so they can be seen and removed.
         settings_panel_start('Employee positions');
         card('Employee positions');
@@ -238,3 +241,54 @@ function settings_view(array $state): void
 }
 
 settings_view($state);
+
+/* Admin tools › Leave monitoring workbook (api/lib/leave-import.php): upload the office's workbook, check who each name
+   is, then import the credits, COC batches and leave taken. */
+function settings_leave_import_panel(array $state, bool $importing): void
+{
+    settings_panel_start('Leave monitoring workbook', $importing);
+    card('Leave monitoring workbook');
+    $import = $_SESSION['leave_import'] ?? null;
+    if (!$import) {
+        echo '<p class="settings-card-description">Bring in the office’s leave monitoring workbook (.xlsx): each person’s vacation and sick leave earned, their COC batches, and the leave in its logs. '
+            . 'You’ll see who each name was matched to before anything is saved. Leave already on record isn’t added twice.</p>';
+        post_form('leave.import.preview', [], false, 'multipart/form-data');
+        echo '<label class="field"><span>Workbook (.xlsx)</span><input class="input" type="file" name="workbook" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>';
+        end_form('Read workbook');
+        echo '</section>';
+        settings_panel_end();
+        return;
+    }
+    $employees = $state['employees'];
+    usort($employees, function ($a, $b) { return [$a['lastName'], $a['firstName']] <=> [$b['lastName'], $b['firstName']]; });
+    $matched = count(array_filter(array_column($import['rows'], 'empId')));
+    echo '<p class="settings-card-description"><strong>' . h($import['file']) . '</strong>: ' . count($import['rows']) . ' people, ' . $matched . ' matched to employees. '
+        . 'Pick the employee for any name that wasn’t matched, or leave it on Skip. Nothing is saved until you import.</p>';
+    if ($import['notes']) {
+        echo '<details class="settings-import-notes"><summary>' . count($import['notes']) . ' row' . (count($import['notes']) === 1 ? '' : 's') . ' couldn’t be read</summary><ul>';
+        foreach ($import['notes'] as $note) echo '<li>' . h($note) . '</li>';
+        echo '</ul></details>';
+    }
+    post_form('leave.import.apply');
+    field('asOf', 'Vacation and sick leave earned as of', $import['asOf'] ?? '', 'date', true, '', []);
+    echo '<p class="muted settings-shift-note">From the workbook’s “As of” date. Leave in the logs from January 1 of that year on is deducted from it, and 1.25 days each are added at every month end after it.</p>';
+    echo '<div class="table-wrap"><table class="data settings-import-table"><thead><tr><th scope="col">In the workbook</th><th scope="col">Employee</th>'
+        . '<th scope="col" class="num">Vacation earned</th><th scope="col" class="num">Sick earned</th><th scope="col" class="num">Leave records</th><th scope="col" class="num">COC</th></tr></thead><tbody>';
+    foreach ($import['rows'] as $i => $row) {
+        echo '<tr' . ($row['empId'] ? '' : ' class="is-unmatched"') . '><td data-label="In the workbook"><strong>' . h($row['name']) . '</strong>' . ($row['position'] !== '' ? '<span class="sub">' . h($row['position']) . '</span>' : '') . '</td>';
+        echo '<td data-label="Employee"><select class="input sm" name="map[' . $i . ']" aria-label="' . h('Employee for ' . $row['name']) . '"><option value="0">Skip</option>';
+        foreach ($employees as $e) {
+            echo '<option value="' . (int) $e['id'] . '"' . ((int) $e['id'] === (int) $row['empId'] ? ' selected' : '') . '>' . h($e['lastName'] . ', ' . $e['firstName'] . ($e['status'] !== 'Active' ? ' (' . $e['status'] . ')' : '')) . '</option>';
+        }
+        echo '</select>' . ($row['empId'] ? '' : '<span class="sub settings-import-unmatched">No employee with this name</span>') . '</td>';
+        echo '<td class="num" data-label="Vacation earned">' . ($row['vl'] === null ? '—' : h(leave_credit_number($row['vl']))) . '</td>';
+        echo '<td class="num" data-label="Sick earned">' . ($row['sl'] === null ? '—' : h(leave_credit_number($row['sl']))) . '</td>';
+        echo '<td class="num" data-label="Leave records">' . count($row['leaves']) . '</td>';
+        echo '<td class="num" data-label="COC">' . ($row['batches'] ? h(leave_amount(array_sum(array_column($row['batches'], 'hours')), 'hours')) : '—') . '</td></tr>';
+    }
+    echo '</tbody></table></div>';
+    end_form('Import');
+    action_button('leave.import.cancel', 'Discard');
+    echo '</section>';
+    settings_panel_end();
+}

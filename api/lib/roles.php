@@ -204,6 +204,12 @@ function block_own_request_decision(string $action, array $in, int $self, bool $
             $owner = q('SELECT emp_id FROM leave_requests WHERE id = ?', [$id])->fetchColumn();
             $what = 'your own leave';
             break;
+        case 'leave.credits.save': case 'coc.add': // nobody sets their own leave credits
+            if ((int) ($in['empId'] ?? 0) === $self) fail('You can’t change your own leave credits. Another HR administrator will.', 403);
+            return;
+        case 'coc.delete':
+            if ((int) q('SELECT emp_id FROM coc_batches WHERE id = ?', [(int) ($in['id'] ?? 0)])->fetchColumn() === $self) fail('You can’t change your own leave credits. Another HR administrator will.', 403);
+            return;
         case 'leave.create':
             if ((int) ($in['empId'] ?? 0) === $self && !empty($in['approveNow'])) {
                 fail('You can’t approve your own leave. Request it from My workspace; another administrator will decide it.', 403);

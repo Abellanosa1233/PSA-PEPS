@@ -92,7 +92,8 @@ $errorLevel = 'failure';
 $errorField = null;
 $formError = [];
 $isPost = $method === 'POST';
-$query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'emp', 'half', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage', 'topic', 'via', 'tab']));
+$query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'emp', 'half', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage', 'topic', 'via', 'tab',
+    'section', 'balName', 'balType', 'balYear', 'balShow', 'balPage'])); // Time off › Leave balances and its filters
 $screen = 'Sign in';
 $theme = 'light';
 // Bring in email replies to system messages, at most every 2 minutes and on any page (even the sign-in
@@ -357,6 +358,7 @@ try {
             elseif ($action === 'employee.import') $result = act_employee_import($_FILES['employeeCsv'] ?? []);
             elseif ($action === 'attendance.import') $result = act_attendance_import($_FILES['attendanceCsv'] ?? []);
             elseif ($action === 'attendance.biometrics') $result = act_attendance_biometrics($_FILES['biometricLog'] ?? []);
+            elseif ($action === 'leave.import.preview') $result = act_leave_import_preview($_FILES['workbook'] ?? []); // api/lib/leave-import.php
             elseif ($action === 'specialorder.sign') $result = act_special_order_sign($input, $user, leave_attachment_upload($_FILES['signedFile'] ?? [], 'signedFile'));
             elseif ($action === 'message.send') $result = act_message_send($input, $user, message_attachment_upload($_FILES['attachment'] ?? []));
             elseif ($action === 'correction.create') $result = act_correction_create($input, $user, message_attachment_upload($_FILES['attachment'] ?? [])); // sent as an HR request, with the file
@@ -383,6 +385,9 @@ try {
             elseif ($action === 'employee.import') $_SESSION['web_notice'] = $result['imported'] . ' employee' . ($result['imported'] === 1 ? '' : 's') . ' imported successfully.';
             elseif ($action === 'attendance.import') $_SESSION['web_notice'] = $result['imported'] . ' attendance record' . ($result['imported'] === 1 ? '' : 's') . ' imported successfully.';
             elseif ($action === 'attendance.biometrics') $_SESSION['web_notice'] = biometric_import_message($result);
+            elseif ($action === 'leave.import.preview') $_SESSION['web_notice'] = 'Workbook read: ' . $result['people'] . ' people, ' . $result['matched'] . ' matched to employees. Check the matches below, then import.';
+            elseif ($action === 'leave.import.apply') $_SESSION['web_notice'] = 'Workbook imported: credits for ' . $result['credits'] . ' employee' . ($result['credits'] === 1 ? '' : 's') . ', ' . $result['leaves'] . ' leave record' . ($result['leaves'] === 1 ? '' : 's') . ' and ' . $result['coc'] . ' COC batch' . ($result['coc'] === 1 ? '' : 'es') . ($result['skipped'] ? '. ' . $result['skipped'] . ' leave record' . ($result['skipped'] === 1 ? ' was' : 's were') . ' already on record and left as they were' : '') . '.';
+            elseif ($action === 'leave.import.cancel') $_SESSION['web_notice'] = 'Workbook import discarded. Nothing was changed.';
             elseif ($action === 'specialorder.sign') $_SESSION['web_notice'] = special_order_message($result);
             elseif ($action === 'specialorder.email') $_SESSION['web_notice'] = special_order_email_message($result);
             elseif ($action === 'coe.send') $_SESSION['web_notice'] = $result['emailError'] === null
@@ -427,6 +432,8 @@ try {
         if ($action === 'login') $query = [];
         if ($action === 'workspace.switch' || ($action === 'role.office.handover' && !is_admin(current_user() ?? []))) { $destination = 'overview'; $query = []; }
         if ($action === 'coe.send') $query = ['archive' => '1'];
+        if (strpos($action, 'leave.import.') === 0) $query = ['tab' => 'admin']; // back to the import in Settings › Admin tools
+        if (in_array($action, ['leave.credits.save', 'coc.add', 'coc.delete'], true) && !empty($result['empId'])) $query['leaveOpen'] = $result['empId']; // reopen their leave dialog
         if ($action === 'employee.save' && ($_POST['_employee_modal'] ?? '') === '1') {
             $destination = $page;
             if (empty($_GET['id'])) unset($query['id']);

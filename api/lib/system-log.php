@@ -12,7 +12,7 @@ declare(strict_types=1);
      system_log_blocked()   when the action was refused for lack of permission
    Mail and chat messages are conversations, not records, and are not logged. */
 
-const SYSTEM_LOG_SKIP = ['theme', 'workspace.switch', 'workspace.view', 'leave.preview', 'message.send', 'install', 'setup'];
+const SYSTEM_LOG_SKIP = ['theme', 'workspace.switch', 'workspace.view', 'leave.preview', 'message.send', 'install', 'setup', 'leave.import.preview', 'leave.import.cancel'];
 
 const SYSTEM_LOG_CATEGORIES = [
     'Leave', 'Special Orders', 'COE', 'Attendance', 'Employees', 'Accounts', 'Roles',
@@ -147,6 +147,9 @@ function system_log_snapshot(string $action, array $in): array
             case 'vehicle.delete':
                 $v = q('SELECT v FROM settings WHERE k = ?', [(string) ($in['id'] ?? '')])->fetchColumn();
                 return ['vehicle' => $v ? json_decode((string) $v, true) : null];
+            case 'coc.delete':
+                $b = q('SELECT emp_id, hours, valid_from, valid_until FROM coc_batches WHERE id = ?', [(int) ($in['id'] ?? 0)])->fetch();
+                return ['batch' => $b ?: null, 'employee' => $b ? system_log_employee((int) $b['emp_id']) : null];
             case 'employee.position.delete':
                 $p = q('SELECT v FROM settings WHERE k = ?', [(string) ($in['id'] ?? '')])->fetchColumn();
                 return ['position' => $p ? json_decode((string) $p, true) : null];
@@ -266,6 +269,19 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             return ['Employees', 'Deleted the employee record of ' . system_log_name($emp) . ($emp ? ' (' . $emp['title'] . ')' : ''), $emp ? (int) $emp['id'] : null];
         case 'employee.import':
             return ['Employees', 'Imported ' . (int) ($result['imported'] ?? 0) . ' employees from a file', null];
+        case 'leave.credits.save':
+            $empId = (int) ($in['empId'] ?? 0);
+            $name = system_log_name(system_log_employee($empId));
+            return ['Leave', !empty($in['remove']) ? 'Removed ' . $name . '’s vacation and sick leave credits'
+                : 'Set ' . $name . '’s leave credits as of ' . system_log_dates($in['asOf'] ?? null) . ': vacation ' . leave_credit_number($in['vl'] ?? 0) . ', sick ' . leave_credit_number($in['sl'] ?? 0), $empId];
+        case 'coc.add':
+            $empId = (int) ($in['empId'] ?? 0);
+            return ['Leave', 'Recorded ' . leave_amount($result['hours'] ?? 0, 'hours') . ' of COC for ' . system_log_name(system_log_employee($empId)) . ', valid ' . system_log_dates($result['from'] ?? null, $result['until'] ?? null), $empId];
+        case 'coc.delete':
+            $b = $before['batch'] ?? null;
+            return ['Leave', 'Removed a COC batch' . ($b ? ' of ' . leave_amount($b['hours'], 'hours') . ' (valid ' . system_log_dates($b['valid_from'], $b['valid_until']) . ')' : '') . ' from ' . system_log_name($before['employee'] ?? null), $b ? (int) $b['emp_id'] : null];
+        case 'leave.import.apply':
+            return ['Leave', 'Imported the leave monitoring workbook: ' . (int) ($result['credits'] ?? 0) . ' employees’ credits, ' . (int) ($result['leaves'] ?? 0) . ' leave records, ' . (int) ($result['coc'] ?? 0) . ' COC batches', null];
         case 'employee.position.add':
             return ['Employees', 'Added the position ' . ($in['name'] ?? '') . ' (' . ($in['type'] ?? '') . ')', null];
         case 'employee.position.delete':

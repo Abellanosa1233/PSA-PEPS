@@ -18,6 +18,7 @@ function self_date_range(string $start, string $end): string
     $b = new DateTimeImmutable($end);
     if ($start === $end) return $a->format('M j, Y');
     if ($a->format('Y-m') === $b->format('Y-m')) return $a->format('M j') . ' – ' . $b->format('j, Y');
+    if ($a->format('Y') !== $b->format('Y')) return $a->format('M j, Y') . ' – ' . $b->format('M j, Y'); // across a new year
     return $a->format('M j') . ' – ' . $b->format('M j, Y');
 }
 
@@ -25,21 +26,22 @@ function self_date_range(string $start, string $end): string
 function self_leave_cards(array $state, int $id): void
 {
     $year = substr($state['today'], 0, 4);
-    $approved = [];
-    foreach ($state['leaves'] as $l) {
-        if ($l['empId'] === $id && $l['status'] === 'approved' && strpos($l['start'], $year) === 0) $approved[$l['type']] = ($approved[$l['type']] ?? 0) + $l['days'];
-    }
+    $earned = false;
     echo '<div class="grid self-leave-cards">';
     foreach (['Vacation leave', 'Sick leave', 'Special privilege leave'] as $type) {
-        $allowance = (int) ($state['settings']['allowances'][$type] ?? 0);
-        $left = max(0, $allowance - ($approved[$type] ?? 0));
-        $pct = $allowance ? round(100 * $left / $allowance) : 0;
+        $b = leave_balance_for($state['settings'], $state['leaves'], $id, $type, $year, $state['today']); // api/lib/leave-credits.php
+        $earned = $earned || $b['kind'] === 'earned';
+        [$left, $allowance] = [leave_credit_number($b['left']), leave_credit_number($b['allowance'])];
+        $pct = $b['allowance'] > 0 ? min(100, round(100 * $b['left'] / $b['allowance'])) : 0;
+        $foot = $b['kind'] === 'earned' ? 'of ' . $allowance . ' earned to date' : 'of ' . leave_amount($b['allowance']) . ' for ' . $year;
         echo '<section class="card kpi"><div class="kpi-top"><span>' . h($type) . '</span></div>'
-            . '<div class="self-leave-value"><span class="kpi-value">' . $left . '</span><span class="muted">day' . ($left === 1 ? '' : 's') . ' left</span></div>'
-            . '<div class="kpi-foot"><span>of ' . $allowance . ' day' . ($allowance === 1 ? '' : 's') . ' for ' . h($year) . '</span></div>'
-            . '<div class="meter" role="img" aria-label="' . $left . ' of ' . $allowance . ' days left"><span style="width:' . $pct . '%"></span></div></section>';
+            . '<div class="self-leave-value"><span class="kpi-value">' . h($left) . '</span><span class="muted">day' . ($left === '1' ? '' : 's') . ' left</span></div>'
+            . '<div class="kpi-foot"><span>' . h($foot) . '</span></div>'
+            . '<div class="meter" role="img" aria-label="' . h($left . ' of ' . $allowance) . ' days left"><span style="width:' . $pct . '%"></span></div></section>';
     }
-    echo '</div><p class="muted self-leave-note"><strong>' . h($year) . ' leave allowance.</strong> Remaining days = entitlement − approved leave. Pending requests are not deducted.</p>';
+    echo '</div><p class="muted self-leave-note">' . ($earned
+        ? '<strong>Vacation and sick leave credits</strong> carry over: what HR recorded from your leave card, plus 1.25 days each a month, less approved leave. Other leave is a yearly allowance. Pending requests are not deducted.'
+        : '<strong>' . h($year) . ' leave allowance.</strong> Remaining days = entitlement − approved leave. Pending requests are not deducted.') . '</p>';
 }
 
 function self_leave_requests_card(array $state, int $id, int $limit = 4): void
@@ -323,24 +325,29 @@ function self_leave_details_dialog(array $l, string $label, string $style): stri
         . '</dialog>';
 }
 
-/* Entitlement − taken − approved upcoming = remaining, per leave type, for this year. */
+/* Entitlement − taken − approved upcoming = remaining, per leave type: this year's allowance, or the vacation and sick
+   leave credits earned to date and the COC hours (leave_balance_for), with the approved leave counted against them. */
 function self_leave_breakdown_card(array $state, int $id): void
 {
     $today = $state['today'];
     $year = substr($today, 0, 4);
-    $taken = $upcoming = [];
-    foreach ($state['leaves'] as $l) {
-        if ($l['empId'] !== $id || $l['status'] !== 'approved' || strpos($l['start'], $year) !== 0) continue;
-        if ($l['end'] < $today) $taken[$l['type']] = ($taken[$l['type']] ?? 0) + $l['days'];
-        else $upcoming[$l['type']] = ($upcoming[$l['type']] ?? 0) + $l['days'];
-    }
     echo '<section class="card self-leave-breakdown phone-cards"><div class="card-head"><h3>Your leave breakdown</h3><span class="pill">' . h($year) . '</span></div>';
     echo '<div class="table-wrap"><table class="data"><thead><tr><th>Leave type</th><th class="num">Entitlement</th><th class="num">Taken</th><th class="num">Approved</th><th class="num">Remaining</th></tr></thead><tbody>';
-    foreach (['Vacation leave', 'Sick leave', 'Special privilege leave', 'Wellness leave', LEAVE_CDO] as $type) {
-        $entitlement = (int) ($state['settings']['allowances'][$type] ?? 0);
-        $t = $taken[$type] ?? 0;
-        $a = $upcoming[$type] ?? 0;
-        echo '<tr><td data-label="Leave type">' . h($type) . '</td><td class="num" data-label="Entitled">' . $entitlement . '</td><td class="num" data-label="Taken">' . $t . '</td><td class="num" data-label="Approved">' . $a . '</td><td class="num" data-label="Remaining"><strong>' . max(0, $entitlement - $t - $a) . '</strong></td></tr>';
+    foreach (['Vacation leave', 'Sick leave', 'Special privilege leave', 'Wellness leave', LEAVE_CDO, LEAVE_CTO] as $type) {
+        $b = leave_balance_for($state['settings'], $state['leaves'], $id, $type, $year, $today);
+        if ($b['kind'] === 'coc' && $b['allowance'] <= 0) continue; // no COC on record
+        $taken = $upcoming = 0.0;
+        $per = $b['unit'] === 'hours' ? CTO_HOURS_PER_DAY : 1;
+        foreach ($state['leaves'] as $l) {
+            if ($l['empId'] !== $id || $l['status'] !== 'approved' || $l['type'] !== $type || ($b['from'] !== null && $l['start'] < $b['from']) || ($b['to'] !== null && $l['start'] > $b['to'])) continue;
+            if ($l['end'] < $today) $taken += $l['days'] * $per;
+            else $upcoming += $l['days'] * $per;
+        }
+        $unit = $b['unit'] === 'hours' ? ' hrs' : '';
+        $note = $b['kind'] === 'earned' ? 'Credits earned to date' : ($b['kind'] === 'coc' ? 'COC hours' . ($b['expired'] > 0 ? ', ' . leave_credit_number($b['expired']) . ' expired' : '') : '');
+        echo '<tr><td data-label="Leave type">' . h($type) . ($note !== '' ? '<span class="sub">' . h($note) . '</span>' : '') . '</td><td class="num" data-label="Entitled">' . h(leave_credit_number($b['allowance']) . $unit)
+            . '</td><td class="num" data-label="Taken">' . h(leave_credit_number($taken) . $unit) . '</td><td class="num" data-label="Approved">' . h(leave_credit_number($upcoming) . $unit)
+            . '</td><td class="num" data-label="Remaining"><strong>' . h(leave_credit_number($b['left']) . $unit) . '</strong></td></tr>';
     }
     echo '</tbody></table></div></section>';
 }

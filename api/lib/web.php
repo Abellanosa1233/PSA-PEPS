@@ -96,6 +96,9 @@ function action_success_message(string $action, array $input): string
         'admin.create' => 'Administrator account added.',
         'employee.position.add' => 'Employee position added.',
         'employee.position.delete' => 'Position removed from the list.',
+        'leave.credits.save' => !empty($input['remove']) ? 'Leave credits removed. Vacation and sick leave are back to the yearly allowance.' : 'Leave credits saved.',
+        'coc.add' => 'COC hours recorded.',
+        'coc.delete' => 'COC batch removed.',
         'vehicle.add' => 'Vehicle added.',
         'vehicle.delete' => 'Vehicle removed.',
         'theme' => 'Appearance saved.',
@@ -681,9 +684,12 @@ function export_page(string $page, array $state): void
             break;
         case 'time-off': // the Leave balances tab, with its filters
             $monitor = leave_monitor($state);
-            $rows = [['Year', 'Employee', 'Employment type', 'Leave type', 'Allowance', 'Used', 'Pending', 'Left']];
+            $rows = [['Year', 'Employee', 'Employment type', 'Leave type', 'Unit', 'Allowance or credits', 'Used', 'Pending', 'Left', 'Expired']];
             foreach ($monitor['rows'] as $row) {
-                foreach ($row['balances'] as $leaveType => $b) $rows[] = [$monitor['filters']['balYear'], employee_name($row['employee']), $row['employee']['type'], $leaveType, $b['allowance'], $b['used'], $b['pending'], $b['allowance'] - $b['used']];
+                foreach ($row['balances'] as $leaveType => $b) {
+                    $rows[] = [$b['kind'] === 'year' ? $monitor['filters']['balYear'] : 'To date', employee_name($row['employee']), $row['employee']['type'], $leaveType, $b['unit'],
+                        leave_credit_number($b['allowance']), leave_credit_number($b['used']), leave_credit_number($b['pending']), leave_credit_number($b['left'] - $b['over']), leave_credit_number($b['expired'])];
+                }
             }
             break;
         case 'reports':

@@ -131,7 +131,7 @@ $upcoming = array_slice(array_filter($approved, function ($l) use ($friday) { re
             <a class="link-btn" href="<?= h(page_url('preferences')) ?>">Edit</a>
         </div>
         <dl class="timeoff-policy-inline-list">
-            <?php foreach ($state['settings']['allowances'] as $label => $days): ?>
+            <?php foreach ($state['settings']['allowances'] as $label => $days): if ($label === LEAVE_CTO) continue; // COC hours, per employee ?>
                 <div><dt><?= h($label) ?></dt><dd><?= h($days) ?><span>days</span></dd></div>
             <?php endforeach; ?>
         </dl>

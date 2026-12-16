@@ -307,14 +307,22 @@ function act_leave_create(array $in, array $user = [], ?array $attachment = null
     $detail = (string) ($in['detail'] ?? '');
     if ($detail !== '' && !in_array($type, LEAVE_DETAILS[$detail][1] ?? [], true)) fail('That detail doesn’t go with ' . strtolower($type) . '. Choose another, or leave it as not specified.', 422, 'detail');
     $detailText = $detail === '' || LEAVE_DETAILS[$detail][2] === '' ? '' : str_in($in, 'detailText', 100, false, LEAVE_DETAILS[$detail][2]);
-    $commutation = $type === LEAVE_CDO ? '' : one_of((string) ($in['commutation'] ?? ''), ['', 'not', 'requested'], 'Commutation');
+    $commutation = in_array($type, [LEAVE_CDO, LEAVE_CTO], true) ? '' : one_of((string) ($in['commutation'] ?? ''), ['', 'not', 'requested'], 'Commutation');
     $overlap = q("SELECT COUNT(*) FROM leave_requests WHERE emp_id = ? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ?", [$emp['id'], $end, $start])->fetchColumn();
     if ($overlap) fail('These dates overlap another request for ' . $emp['first_name'] . '.');
-    $s = settings();
-    $allow = (float) ($s['allowances'][$type] ?? 0);
-    $year = substr($start, 0, 4);
-    $taken = (float) q("SELECT COALESCE(SUM(days),0) FROM leave_requests WHERE emp_id = ? AND leave_type = ? AND status IN ('pending','approved') AND YEAR(start_date) = ?", [$emp['id'], $type, $year])->fetchColumn();
-    if ($taken + $days > $allow) fail($emp['first_name'] . ' has ' . days_label(max(0, $allow - $taken)) . " of $type left this year (counting pending requests); this request needs " . days_label($days) . '.');
+    // What's left: the year's allowance, the vacation/sick leave credits earned, or the COC hours valid on the first day
+    // (api/lib/leave-credits.php), counting pending requests.
+    $rows = leave_rows_for((int) $emp['id']);
+    if ($type === LEAVE_CTO) {
+        $valid = 0.0;
+        foreach (coc_allocation((int) $emp['id'], $rows, date('Y-m-d'), true)['batches'] as $b) if ($b['from'] <= $start && $start <= $b['until']) $valid += $b['left'];
+        $need = $days * CTO_HOURS_PER_DAY;
+        if ($need > $valid + 0.001) fail($emp['first_name'] . ' has ' . leave_amount($valid, 'hours') . ' of COC valid on ' . date('M j, Y', strtotime($start)) . ' (counting pending CTO); this request needs ' . leave_amount($need, 'hours') . ' (8 a day). HR records COC on the Leave balances tab.');
+    } else {
+        $b = leave_balance_for(settings(), $rows, (int) $emp['id'], $type, substr($start, 0, 4), date('Y-m-d'));
+        $left = $b['allowance'] - $b['used'] - $b['pending'];
+        if ($days > $left + 0.0001) fail($emp['first_name'] . ' has ' . leave_amount(max(0, $left)) . " of $type left" . ($b['kind'] === 'earned' ? ' (credits earned to date, ' : ' this year (') . 'counting pending requests); this request needs ' . days_label($days) . '.');
+    }
     $status = !empty($in['approveNow']) ? 'approved' : 'pending';
     q('INSERT INTO leave_requests (emp_id,leave_type,start_date,end_date,days,status,reason,created_at,decided_at,day_length,attachment,attachment_name,attachment_type,detail,detail_text,commutation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [$emp['id'], $type, $start, $end, $days, $status, str_in($in, 'reason', 255, false), date('Y-m-d H:i:s'), $status === 'approved' ? date('Y-m-d H:i:s') : null,

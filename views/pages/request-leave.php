@@ -30,26 +30,21 @@ if ($end < $start) {
     catch (ApiError $e) { $daysNote = $e->getMessage(); }
 }
 
-// Balance for the chosen leave type: approved leave is deducted, pending is not.
+// Every type's balance (leave_balance_for: the year's allowance, vacation/sick leave credits earned to date, or COC),
+// so the card beside the form follows the leave type picked. Approved leave is deducted, pending is not. CTO is shown in
+// days of 8 COC hours, like the request.
 $year = substr($start, 0, 4);
-$allowance = (float) ($state['settings']['allowances'][$type] ?? 0);
-$approved = $pending = 0.0;
-foreach ($state['leaves'] as $l) {
-    if ($l['empId'] !== $me || $l['type'] !== $type || strpos($l['start'], $year) !== 0) continue;
-    if ($l['status'] === 'approved') $approved += $l['days'];
-    if ($l['status'] === 'pending') $pending += $l['days'];
-}
-$available = max(0, $allowance - $approved);
-$after = $available - $requested;
-// Every type's balance, so the card beside the form follows the leave type picked (approved deducted, pending not).
 $balances = [];
-foreach (LEAVE_TYPES as $t) $balances[$t] = ['available' => (float) ($state['settings']['allowances'][$t] ?? 0), 'pending' => 0.0];
-foreach ($state['leaves'] as $l) {
-    if ($l['empId'] !== $me || !isset($balances[$l['type']]) || strpos($l['start'], $year) !== 0) continue;
-    if ($l['status'] === 'approved') $balances[$l['type']]['available'] = max(0, $balances[$l['type']]['available'] - $l['days']);
-    if ($l['status'] === 'pending') $balances[$l['type']]['pending'] += $l['days'];
+foreach (LEAVE_TYPES as $t) {
+    $b = leave_balance_for($state['settings'], $state['leaves'], $me, $t, $year, $today);
+    $per = $b['unit'] === 'hours' ? CTO_HOURS_PER_DAY : 1;
+    $balances[$t] = ['available' => round($b['left'] / $per, 3), 'pending' => round($b['pending'] / $per, 3), 'allowance' => round($b['allowance'] / $per, 3),
+        'approved' => round($b['used'] / $per, 3), 'kind' => $b['kind']];
 }
-$num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(number_format($n, 1), '0'), '.'); };
+['allowance' => $allowance, 'approved' => $approved, 'pending' => $pending, 'available' => $available] = $balances[$type];
+$after = $available - $requested;
+$allowanceLabel = ['year' => 'Year allowance', 'earned' => 'Credits earned to date', 'coc' => 'COC (8 hours a day)'][$balances[$type]['kind']];
+$num = 'leave_credit_number';
 ?>
 <div class="page-head request-leave-page-head">
     <div class="request-leave-heading">
@@ -76,7 +71,7 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
             ?>
             <input type="hidden" name="detailText" value="<?= h((string) ($draft['detailText'] ?? '')) ?>">
             <div class="request-paper" data-fit-paper="always">
-            <div class="cs6 request-sheet" data-leave-paper data-cdo="<?= h(LEAVE_CDO) ?>">
+            <div class="cs6 request-sheet" data-leave-paper data-cdo="<?= h(LEAVE_CDO) ?>" data-cto="<?= h(LEAVE_CTO) ?>">
                 <header class="top">
                     <div class="form-no">Civil Service Form No. 6<br>Revised 2020</div>
                     <div class="agency">
@@ -193,7 +188,7 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
             const form = paper.closest('form');
             const balances = <?= json_encode($balances, JSON_HEX_TAG | JSON_HEX_AMP) ?>;
             const requested = <?= json_encode($daysNote === '' ? $requested : null) ?>;
-            const days = (n) => (n === 0.5 ? '½ day' : (Math.round(n * 10) / 10) + ' day' + (n === 1 ? '' : 's'));
+            const days = (n) => (n === 0.5 ? '½ day' : (Math.round(n * 1000) / 1000) + ' day' + (n === 1 ? '' : 's'));
             const forType = <?= json_encode(array_map(function ($d) { return $d[1]; }, LEAVE_DETAILS)) ?>;
             const picked = (name) => form.querySelector('input[name="' + name + '"]:checked');
             const update = () => {
@@ -205,13 +200,13 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
                 paper.querySelectorAll('[data-detail-text]').forEach((line) => { line.disabled = !picked('detail') || picked('detail').value !== line.dataset.detailText; });
                 paper.querySelector('[data-cdo-only]').hidden = type !== paper.dataset.cdo;
                 const commutation = paper.querySelector('[data-commutation]');
-                commutation.querySelectorAll('input:not([value=""])').forEach((input) => { input.disabled = type === paper.dataset.cdo; if (input.disabled) input.checked = false; });
+                commutation.querySelectorAll('input:not([value=""])').forEach((input) => { input.disabled = type === paper.dataset.cdo || type === paper.dataset.cto; if (input.disabled) input.checked = false; });
                 if (!picked('commutation')) commutation.querySelector('input[value=""]').checked = true;
                 const b = balances[type];
                 const card = document.querySelector('[data-balance-card]');
                 if (!b || !card) return;
                 card.querySelector('[data-bal-type]').textContent = type;
-                card.querySelector('[data-bal-available]').textContent = Math.round(b.available * 10) / 10;
+                card.querySelector('[data-bal-available]').textContent = Math.round(b.available * 1000) / 1000;
                 card.querySelector('[data-bal-unit]').textContent = b.available === 1 ? 'day available' : 'days available';
                 card.querySelector('[data-bal-pending]').textContent = days(b.pending);
                 if (requested !== null) card.querySelector('[data-bal-after]').textContent = days(Math.max(0, b.available - requested));
@@ -247,7 +242,7 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
                 <div class="self-leave-value"><span class="kpi-value" data-bal-available><?= h($num($available)) ?></span><span class="muted" data-bal-unit>day<?= $available == 1 ? '' : 's' ?> available</span></div>
                 <dl class="self-today-facts">
                     <dt>Requested</dt><dd><?= h(days_label($requested)) ?></dd>
-                    <dt>Balance after approval</dt><dd data-bal-after><?= h(days_label(max(0, $after))) ?></dd>
+                    <dt>Balance after approval</dt><dd data-bal-after><?= h(leave_amount(max(0, $after))) ?></dd>
                     <dt>Other pending requests</dt><dd data-bal-pending><?= h(days_label($pending)) ?></dd>
                 </dl>
                 <p class="request-warn" data-bal-warn<?= $after - $pending < 0 ? '' : ' hidden' ?>>Not enough <span><?= h($type) ?></span> left for this request once your pending requests are counted.</p>
@@ -294,11 +289,11 @@ $num = function ($n) { return $n == floor($n) ? (string) (int) $n : rtrim(rtrim(
                 <dt>Dates</dt><dd><?= h($dateRange) ?></dd>
                 <dt>Day length</dt><dd><?= h($dayLengthLabels[$dayLength]) ?></dd>
                 <dt>Working days requested</dt><dd><?= $daysNote !== '' ? 'Not calculated' : h(days_label($requested)) ?></dd>
-                <dt>Year allowance</dt><dd><?= h(days_label($allowance)) ?></dd>
-                <dt>Already approved</dt><dd><?= h(days_label($approved)) ?></dd>
-                <dt>Available before request</dt><dd><?= h(days_label($available)) ?></dd>
+                <dt><?= h($allowanceLabel) ?></dt><dd><?= h(leave_amount($allowance)) ?></dd>
+                <dt>Already approved</dt><dd><?= h(leave_amount($approved)) ?></dd>
+                <dt>Available before request</dt><dd><?= h(leave_amount($available)) ?></dd>
                 <dt>Other pending requests</dt><dd><?= h(days_label($pending)) ?></dd>
-                <dt>Balance after approval</dt><dd><?= $daysNote !== '' ? 'Not calculated' : h(days_label(max(0, $after))) ?></dd>
+                <dt>Balance after approval</dt><dd><?= $daysNote !== '' ? 'Not calculated' : h(leave_amount(max(0, $after))) ?></dd>
             </dl>
             <p class="request-note"><strong>Pending requests are not deducted</strong> until approved. Weekends, holidays and no-work days are excluded from working-day totals.</p>
             <?php if ($daysNote === '' && $after - $pending < 0): ?>

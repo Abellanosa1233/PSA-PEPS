@@ -305,24 +305,29 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
     <?php
 }
 
-/* One person's leave for a year, per leave type: the allowance, the approved days (used), the days still waiting
-   for a decision (pending, not deducted) and what is left. 'level' is 'out' (nothing left), 'low' (a fifth of the
-   allowance or less) or ''. A request counts in the year it starts, as when it is filed (act_leave_create). */
+/* One person's leave per leave type (leave_balance_for): the allowance or credits, the approved days (used), the days
+   still waiting for a decision (pending, not deducted) and what is left. 'level' is 'out' (nothing left), 'low' or ''.
+   Yearly allowances are for $year (a request counts in the year it starts, as when it is filed); vacation and sick
+   leave credits and COC hours are as of today. */
 function leave_year_balances(array $state, int $employeeId, string $year): array
 {
     $balances = [];
-    foreach (LEAVE_TYPES as $type) $balances[$type] = ['allowance' => (float) ($state['settings']['allowances'][$type] ?? 0), 'used' => 0.0, 'pending' => 0.0];
-    foreach ($state['leaves'] as $l) {
-        if ($l['empId'] !== $employeeId || substr($l['start'], 0, 4) !== $year || !isset($balances[$l['type']])) continue;
-        if ($l['status'] === 'approved') $balances[$l['type']]['used'] += $l['days'];
-        elseif ($l['status'] === 'pending') $balances[$l['type']]['pending'] += $l['days'];
-    }
-    foreach ($balances as $type => $b) {
-        $left = $b['allowance'] - $b['used'];
-        $level = $b['allowance'] <= 0 && $b['used'] <= 0 ? '' : ($left <= 0 ? 'out' : ($left <= $b['allowance'] / 5 ? 'low' : ''));
-        $balances[$type] += ['left' => max(0, $left), 'over' => max(0, -$left), 'level' => $level];
-    }
+    foreach (LEAVE_TYPES as $type) $balances[$type] = leave_balance_for($state['settings'], $state['leaves'], $employeeId, $type, $year, $state['today']);
     return $balances;
+}
+
+/* "94.34 of 95.34", "5 of 6", "24 of 32 hrs": what's left of a balance. */
+function leave_left_text(array $b): string
+{
+    return leave_credit_number($b['left']) . ' of ' . leave_credit_number($b['allowance']) . ($b['unit'] === 'hours' ? ' hrs' : '');
+}
+
+/* Under a balance: what it is made of, when it isn't a plain yearly allowance. */
+function leave_balance_note(array $b): string
+{
+    if ($b['kind'] === 'earned') return 'Earned to date (as of ' . date('M j, Y', strtotime($b['asOf'])) . ' + 1.25 a month)';
+    if ($b['kind'] === 'coc') return 'COC hours' . ($b['expired'] > 0 ? ' · ' . leave_amount($b['expired'], 'hours') . ' expired' : '');
+    return '';
 }
 
 /* 4, 4.5 or ½: a number of days without the word. */
@@ -335,9 +340,12 @@ function leave_balances(array $state, int $employeeId): void
 {
     $rows = [];
     foreach (leave_year_balances($state, $employeeId, substr($state['today'], 0, 4)) as $type => $b) {
-        $rows[] = [$type, leave_number($b['allowance']), leave_number($b['used']), leave_number($b['pending']), leave_number($b['left'])];
+        if ($b['kind'] === 'coc' && $b['allowance'] <= 0 && $b['used'] <= 0) continue; // no COC on record
+        $note = leave_balance_note($b);
+        $rows[] = [function () use ($type, $note) { echo h($type) . ($note !== '' ? '<span class="sub">' . h($note) . '</span>' : ''); },
+            leave_amount($b['allowance'], $b['unit']), leave_amount($b['used'], $b['unit']), leave_amount($b['pending'], $b['unit']), leave_amount($b['left'], $b['unit'])];
     }
-    web_table(['Type', 'Allowance', 'Used', 'Pending', 'Remaining'], $rows);
+    web_table(['Type', 'Allowance or credits', 'Used', 'Pending', 'Remaining'], $rows);
 }
 
 /* Time off → Leave balances: what the address bar asks for, and the active employees that match, each with their
@@ -374,7 +382,7 @@ function leave_monitor_tab(array $state): void
     $page = paginate($monitor['rows'], 'balPage', 15);
     ?>
     <div class="card-head">
-        <div><h3>Leave balances</h3><p>Days left in <?= h($filters['balYear']) ?>: the yearly allowance less approved leave. Pending requests aren’t deducted.</p></div>
+        <div><h3>Leave balances</h3><p>Days left in <?= h($filters['balYear']) ?>: the yearly allowance less approved leave. Vacation and sick leave with credits on record show the credits earned to date, and CTO the COC hours. Pending requests aren’t deducted.</p></div>
         <a class="btn sm" href="<?= h(page_url('time-off', $query + ['export' => '1'])) ?>"><?= icon('download') ?> Export CSV</a>
     </div>
     <div class="card-body timeoff-filter-toolbar">
@@ -409,12 +417,14 @@ function leave_monitor_tab(array $state): void
                 <td data-label="Employee"><button type="button" class="leave-row-open" data-leave-balance="<?= h($dialog) ?>" aria-haspopup="dialog"><?= h(employee_name($e)) ?></button><span class="sub"><?= h($e['type']) ?></span></td>
                 <?php foreach ($row['balances'] as $type => $b): ?>
                     <td class="num" data-label="<?= h($type) ?>">
-                        <span class="leave-left<?= $b['level'] !== '' ? ' is-' . $b['level'] : '' ?>"><strong><?= h(leave_number($b['left'])) ?></strong> of <?= h(leave_number($b['allowance'])) ?></span>
+                        <span class="leave-left<?= $b['level'] !== '' ? ' is-' . $b['level'] : '' ?>"<?= $b['kind'] !== 'year' ? ' title="' . h(leave_balance_note($b)) . '"' : '' ?>><strong><?= h(leave_credit_number($b['left'])) ?></strong> of <?= h(leave_credit_number($b['allowance']) . ($b['unit'] === 'hours' ? ' hrs' : '')) ?></span>
                         <?php
                         $notes = [];
-                        if ($b['over'] > 0) $notes[] = leave_number($b['over']) . ' over';
+                        if ($b['over'] > 0) $notes[] = leave_credit_number($b['over']) . ' over';
                         elseif ($b['level'] !== '') $notes[] = $b['level'] === 'out' ? 'Used up' : 'Low';
-                        if ($b['pending'] > 0) $notes[] = leave_number($b['pending']) . ' pending';
+                        if ($b['pending'] > 0) $notes[] = leave_credit_number($b['pending']) . ' pending';
+                        if ($b['kind'] === 'earned') $notes[] = 'Credits';
+                        if ($b['expired'] > 0) $notes[] = leave_credit_number($b['expired']) . ' expired';
                         if ($notes) echo '<span class="sub">' . h(implode(' · ', $notes)) . '</span>';
                         ?>
                     </td>
@@ -429,11 +439,13 @@ function leave_monitor_tab(array $state): void
     ?>
     <script>
         (function () {
+            var reopen = new URLSearchParams(location.search).get('leaveOpen'); // after HR changed their credits
             document.querySelectorAll('[data-leave-balance]').forEach(function (button) {
                 var dialog = document.getElementById(button.dataset.leaveBalance);
                 button.closest('tr').addEventListener('click', function () { dialog.showModal(); });
                 dialog.addEventListener('close', function () { button.focus(); });
                 dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
+                if (reopen && button.dataset.leaveBalance === 'leave-balance-' + reopen) dialog.showModal();
             });
         }());
     </script>
@@ -453,9 +465,13 @@ function leave_balance_dialog(array $state, array $row, string $year): void
             <form method="dialog"><button class="icon-btn" type="submit" aria-label="Close"><?= icon('x', 16) ?></button></form>
         </div>
         <div class="modal-body">
-            <?php web_table(['Leave type', 'Allowance', 'Used', 'Pending', 'Left'], array_map(function ($type, $b) {
-                return [$type, leave_number($b['allowance']), leave_number($b['used']), leave_number($b['pending']), leave_number($b['left']) . ($b['over'] > 0 ? ' (' . leave_number($b['over']) . ' over)' : '')];
+            <?php web_table(['Leave type', 'Allowance or credits', 'Used', 'Pending', 'Left'], array_map(function ($type, $b) {
+                $note = leave_balance_note($b);
+                return [function () use ($type, $note) { echo h($type) . ($note !== '' ? '<span class="sub">' . h($note) . '</span>' : ''); },
+                    leave_amount($b['allowance'], $b['unit']), leave_amount($b['used'], $b['unit']), leave_amount($b['pending'], $b['unit']),
+                    leave_amount($b['left'], $b['unit']) . ($b['over'] > 0 ? ' (' . leave_credit_number($b['over']) . ' over)' : '')];
             }, array_keys($row['balances']), $row['balances'])); ?>
+            <?php leave_credits_section($state, $e, $row['balances'][LEAVE_CTO]); ?>
             <h3>Requests in <?= h($year) ?></h3>
             <?php if (!$requests): ?><p class="muted">No leave requests this year.</p>
             <?php else: web_table(['Type', 'Dates', 'Days', 'Status', 'Form'], array_map(function ($l) {
@@ -469,4 +485,56 @@ function leave_balance_dialog(array $state, array $row, string $year): void
         </div>
     </dialog>
     <?php
+}
+
+/* In an employee's leave dialog: their vacation and sick leave credits and their COC batches, with HR's forms to set
+   them (not on HR's own record: another administrator does that, see block_own_request_decision). */
+function leave_credits_section(array $state, array $e, array $cto): void
+{
+    $credit = leave_credit_records()[$e['id']] ?? null;
+    $own = (int) ($state['user']['selfEmployeeId'] ?? 0) === (int) $e['id'] && staff_level($state['user']) !== 'super';
+    echo '<h3>Vacation and sick leave credits</h3>';
+    if ($credit) {
+        $now = leave_credits_earned($credit, $state['today']);
+        echo '<p class="muted leave-credit-summary">Earned as of ' . h(date('M j, Y', strtotime($credit['asOf']))) . ': vacation ' . h(leave_credit_number($credit['vl']))
+            . ', sick ' . h(leave_credit_number($credit['sl'])) . '. Plus 1.25 each at every month end since (' . $now['months'] . ' so far), less leave taken from '
+            . h(date('M j, Y', strtotime($credit['usedSince']))) . ' on.' . ($credit['updatedBy'] !== '' ? ' Set by ' . h($credit['updatedBy']) . '.' : '') . '</p>';
+    } else {
+        echo '<p class="muted leave-credit-summary">None on record, so vacation and sick leave use the yearly allowance. Enter the credits from the leave card, or import the leave monitoring workbook in Settings › Admin tools.</p>';
+    }
+    if (!$own) {
+        echo '<details class="form-disclosure" data-form-dialog="form"><summary class="btn sm">' . ($credit ? 'Change credits' : 'Enter credits') . '</summary>';
+        post_form('leave.credits.save', ['empId' => $e['id']]);
+        field('asOf', 'Balance as of', $credit['asOf'] ?? date('Y-m-t', strtotime($state['today'] . ' -1 month')), 'date');
+        field('vl', 'Vacation leave earned (days)', $credit ? leave_credit_number($credit['vl']) : '', 'number', true, '', ['min' => '0', 'step' => '0.001']);
+        field('sl', 'Sick leave earned (days)', $credit ? leave_credit_number($credit['sl']) : '', 'number', true, '', ['min' => '0', 'step' => '0.001']);
+        echo '<p class="muted">Leave taken from January 1 of that year on is deducted, as on the leave card. 1.25 days of each are added at every month end after the date.</p>';
+        end_form('Save credits');
+        echo '</details>';
+        if ($credit) confirm_action('leave.credits.save', 'Remove credits', 'Remove ' . employee_name($e) . '’s leave credits? Vacation and sick leave go back to the yearly allowance.', ['empId' => $e['id'], 'remove' => '1']);
+    }
+
+    echo '<h3>COC for compensatory time off</h3>';
+    if ($cto['batches']) {
+        web_table(['Earned', 'Valid', 'Used', 'Left', 'Status', ''], array_map(function ($b) use ($own) {
+            return [leave_amount($b['hours'], 'hours'), self_date_range($b['from'], $b['until']) . ($b['note'] !== '' ? ' · ' . $b['note'] : ''),
+                leave_amount($b['used'], 'hours'), leave_amount($b['left'], 'hours'),
+                function () use ($b) { echo $b['expired'] ? '<span class="badge plain">' . ($b['left'] > 0 ? 'Expired' : 'Used up') . '</span>' : '<span class="badge ok">Active</span>'; },
+                function () use ($b, $own) { if (!$own) confirm_action('coc.delete', 'Remove', 'Remove this batch of ' . leave_amount($b['hours'], 'hours') . ' of COC? CTO already taken from it will count against the other batches.', ['id' => $b['id']]); }];
+        }, $cto['batches']));
+        if ($cto['over'] > 0) echo '<p class="leave-coc-short">' . h(leave_amount($cto['over'], 'hours')) . ' of CTO taken has no valid COC to cover it. Check the dates of the batches.</p>';
+    } else {
+        echo '<p class="muted">No COC on record.</p>';
+    }
+    if (!$own) {
+        echo '<details class="form-disclosure" data-form-dialog="form"><summary class="btn sm">Record COC</summary>';
+        post_form('coc.add', ['empId' => $e['id']]);
+        field('hours', 'COC earned (hours)', '', 'number', true, '', ['min' => '0.5', 'step' => '0.5']);
+        field('validFrom', 'Valid from', $state['today'], 'date');
+        field('validUntil', 'Valid until', '', 'date', false);
+        field('note', 'Note', '', 'text', false, '', ['maxlength' => '160', 'placeholder' => 'e.g. Overtime for the June census']);
+        echo '<p class="muted">Leave “Valid until” empty for one year. Each CTO day uses 8 hours, from the batch that runs out first.</p>';
+        end_form('Record COC');
+        echo '</details>';
+    }
 }

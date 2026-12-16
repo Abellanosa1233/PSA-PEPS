@@ -13,6 +13,9 @@ function action_handler(string $action): string
         'coe.request' => 'act_coe_request',
         'coe.update' => 'act_coe_update',
         'leave.create' => 'act_leave_create', 'leave.decide' => 'act_leave_decide', 'leave.cancel' => 'act_leave_cancel',
+        // Vacation/sick leave credits and COC batches (api/lib/leave-credits.php); the workbook import is in index.php
+        'leave.credits.save' => 'act_leave_credits_save', 'coc.add' => 'act_coc_add', 'coc.delete' => 'act_coc_delete',
+        'leave.import.apply' => 'act_leave_import_apply', 'leave.import.cancel' => 'act_leave_import_cancel', // api/lib/leave-import.php
         'attendance.set' => 'act_attendance_set', 'attendance.fill' => 'act_attendance_fill', 'attendance.clock' => 'act_attendance_clock',
         'event.save' => 'act_event_save', 'event.delete' => 'act_event_delete',
         'position.save' => 'act_position_save', 'position.status' => 'act_position_status', 'position.delete' => 'act_position_delete',
