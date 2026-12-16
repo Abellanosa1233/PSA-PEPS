@@ -177,6 +177,18 @@ function ensure_employee_branch(): void
     $checked = true;
 }
 
+/* Positions HR added in Settings (the built-in list is in employee_position_options), for the list there. */
+function employee_custom_positions(): array
+{
+    $list = [];
+    foreach (q("SELECT k, v FROM settings WHERE k LIKE 'employee-position:%'")->fetchAll() as $row) {
+        $entry = json_decode((string) $row['v'], true);
+        if (!empty($entry['name'])) $list[] = ['id' => $row['k'], 'type' => (string) ($entry['type'] ?? ''), 'name' => (string) $entry['name'], 'code' => (string) ($entry['code'] ?? '')];
+    }
+    usort($list, function ($a, $b) { return [$a['type'], $a['name']] <=> [$b['type'], $b['name']]; });
+    return $list;
+}
+
 function employee_position_options(): array
 {
     $positions = [
@@ -705,7 +717,7 @@ function default_settings(): array
 {
     return [
         'company' => 'Philippine Statistics Authority',
-        'workspace' => 'People workspace',
+        'workspace' => 'PSO Misamis Oriental', // office name, under the agency name in the sidebar
         'currency' => 'PHP',
         // Days a year per leave type (CSC rules; HR can change them in Settings).
         'allowances' => [
@@ -733,6 +745,8 @@ function settings(): array
         if (!array_key_exists($row['k'], $s)) continue;
         $s[$row['k']] = json_decode($row['v'], true);
     }
+    // The starting template's placeholder office name.
+    if ($s['workspace'] === 'People workspace') $s['workspace'] = default_settings()['workspace'];
     // Every leave type has an allowance, in LEAVE_TYPES order, even one added after HR last saved Settings.
     $saved = is_array($s['allowances']) ? $s['allowances'] : [];
     $s['allowances'] = [];

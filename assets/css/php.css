@@ -4923,3 +4923,12 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 
 /* PDS: the Back button above the title. */
 .pds-back { margin-bottom: 10px; gap: 6px; }
+
+/* Settings: roles list alone (staff change their password on My profile); special leaves tucked away. */
+.settings-access-grid.is-single { grid-template-columns: minmax(0, 1fr); }
+.settings-more-leave { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.settings-more-leave > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--fg); }
+.settings-more-leave > summary .muted { font-weight: 400; }
+.settings-more-leave[open] > summary { margin-bottom: 12px; }
+.settings-empty-note { margin: 12px 0 0; }
+.settings-fields > p.muted { margin: 0 0 10px; font-size: 12.5px; }

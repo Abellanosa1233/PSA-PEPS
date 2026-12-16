@@ -119,7 +119,7 @@ function self_company_updates_card(array $state): void
 {
     $items = [];
     foreach ($state['announcements'] ?? [] as $a) $items[] = [$a['title'], $a['body']];
-    echo '<section class="card"><div class="card-head"><h3>Company updates</h3></div>';
+    echo '<section class="card"><div class="card-head"><h3>Announcements</h3></div>';
     if (!$items) {
         echo '<div class="empty"><strong>No updates right now</strong><span>Announcements from HR appear here.</span></div></section>';
         return;

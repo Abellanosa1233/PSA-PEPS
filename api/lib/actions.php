@@ -819,6 +819,14 @@ function act_employee_position_add(array $in): array
     return [];
 }
 
+/* Remove a position HR added (the built-in ones stay). People who already hold it keep their title. */
+function act_employee_position_delete(array $in): array
+{
+    $deleted = q("DELETE FROM settings WHERE k = ? AND k LIKE 'employee-position:%'", [str_in($in, 'id', 80, true, 'Position')]);
+    if (!$deleted->rowCount()) fail('That position is no longer on the list.', 404);
+    return [];
+}
+
 /* Official vehicles, picked on the Special Order (Plate Number). Kept in settings like custom positions. */
 function act_vehicle_add(array $in): array
 {
@@ -839,8 +847,8 @@ function act_vehicle_delete(array $in): array
 
 function act_settings_save(array $in): array
 {
-    set_setting('company', str_in($in, 'company', 80, true, 'Company name'));
-    set_setting('workspace', str_in($in, 'workspace', 80, true, 'Workspace name'));
+    set_setting('company', str_in($in, 'company', 80, true, 'Agency name'));
+    set_setting('workspace', str_in($in, 'workspace', 80, true, 'Office name'));
     $allow = [];
     foreach (LEAVE_TYPES as $t) {
         $v = (int) ($in['allowances'][$t] ?? 0);

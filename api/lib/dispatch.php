@@ -22,7 +22,7 @@ function action_handler(string $action): string
         'account.create' => 'act_account_create', 'account.password' => 'act_account_password', 'account.remove' => 'act_account_remove',
         'admin.create' => 'act_admin_create',
         'role.set' => 'act_role_set', 'role.transfer' => 'act_role_transfer', 'role.transfer.decide' => 'act_role_transfer_decide', 'role.transfer.cancel' => 'act_role_transfer_cancel', 'role.office.handover' => 'act_office_handover', 'workspace.switch' => 'act_workspace_switch',
-        'employee.position.add' => 'act_employee_position_add',
+        'employee.position.add' => 'act_employee_position_add', 'employee.position.delete' => 'act_employee_position_delete',
         'vehicle.add' => 'act_vehicle_add', 'vehicle.delete' => 'act_vehicle_delete',
         'announcement.save' => 'act_announcement_save', 'announcement.delete' => 'act_announcement_delete',
         'correction.create' => 'act_correction_create', 'correction.cancel' => 'act_correction_cancel', 'correction.decide' => 'act_correction_decide',

@@ -147,6 +147,9 @@ function system_log_snapshot(string $action, array $in): array
             case 'vehicle.delete':
                 $v = q('SELECT v FROM settings WHERE k = ?', [(string) ($in['id'] ?? '')])->fetchColumn();
                 return ['vehicle' => $v ? json_decode((string) $v, true) : null];
+            case 'employee.position.delete':
+                $p = q('SELECT v FROM settings WHERE k = ?', [(string) ($in['id'] ?? '')])->fetchColumn();
+                return ['position' => $p ? json_decode((string) $p, true) : null];
             case 'role.set': case 'role.transfer':
                 $empId = (int) ($in['empId'] ?? 0);
                 $role = q("SELECT staff_role, staff_role_until FROM users WHERE employee_id = ? AND account_role = 'employee'", [$empId])->fetch();
@@ -265,6 +268,8 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             return ['Employees', 'Imported ' . (int) ($result['imported'] ?? 0) . ' employees from a file', null];
         case 'employee.position.add':
             return ['Employees', 'Added the position ' . ($in['name'] ?? '') . ' (' . ($in['type'] ?? '') . ')', null];
+        case 'employee.position.delete':
+            return ['Employees', 'Removed the position ' . ($before['position']['name'] ?? '') . ' (' . ($before['position']['type'] ?? '') . ')', null];
         case 'account.create': case 'account.password': case 'account.remove':
             $empId = (int) ($in['empId'] ?? 0);
             $name = system_log_name(system_log_employee($empId));
@@ -327,7 +332,7 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             return ['Documents', 'Acknowledged the document “' . ($before['document']['title'] ?? '') . '”', $self ?: null];
         case 'specialorder.numbering': return ['Special Orders', 'Set the ' . ($result['year'] ?? '') . ' SO numbering to start at ' . ($result['year'] ?? '') . '-' . str_pad((string) ($result['start'] ?? 1), 4, '0', STR_PAD_LEFT)
             . ' (was ' . str_pad((string) ($result['was'] ?? 1), 4, '0', STR_PAD_LEFT) . ')', null];
-        case 'settings.save': return ['Settings', 'Changed the organization settings (name, leave allowances or office hours)', null];
+        case 'settings.save': return ['Settings', 'Changed the office settings (names, leave allowances, signatories or office hours)', null];
         case 'vehicle.add': return ['Settings', 'Added the vehicle ' . ($in['plate'] ?? ''), null];
         case 'vehicle.delete': return ['Settings', 'Removed the vehicle ' . ($before['vehicle']['plate'] ?? ''), null];
         // Contact HR: who asked HR what, and who answered (the messages themselves stay out of the log)
@@ -347,8 +352,8 @@ function system_log_describe(string $action, array $in, array $user, array $resu
                 'withdraw' => 'Withdrew the changes to their own details'][$result['decision'] ?? ''] ?? null;
             if ($decided) return ['Employees', $decided, (int) ($result['empId'] ?? 0) ?: null];
             return ['Employees', !empty($result['selfEdit']) ? 'Reviewed the changes ' . ($result['employeeName'] ?? '') . ' made to their own details' : 'Confirmed the changes HR made to their details are correct', (int) ($result['empId'] ?? 0) ?: null];
-        case 'announcement.save': return ['Settings', 'Posted the update “' . ($in['title'] ?? '') . '”', null];
-        case 'announcement.delete': return ['Settings', 'Removed the update “' . ($before['announcement']['title'] ?? '') . '”', null];
+        case 'announcement.save': return ['Settings', 'Posted the announcement “' . ($in['title'] ?? '') . '”', null];
+        case 'announcement.delete': return ['Settings', 'Removed the announcement “' . ($before['announcement']['title'] ?? '') . '”', null];
     }
     return ['Settings', 'Did “' . $action . '”', null];
 }

@@ -254,7 +254,7 @@
                 </div>
             </header>
             <main class="content">
-                <?php if (!in_array($page, ['overview', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'messenger', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests', 'system-log', 'contact-hr', 'hr-requests', 'pds', 'attendance-calendar', 'record-change'], true) || !$state): ?>
+                <?php if (!in_array($page, ['overview', 'attendance', 'time-off', 'reports', 'work-calendar', 'special-orders', 'special-order-edit', 'special-order-request', 'my-coe', 'messages', 'message', 'messenger', 'my-time-off', 'request-leave', 'my-attendance', 'my-profile', 'coe-requests', 'system-log', 'contact-hr', 'hr-requests', 'pds', 'attendance-calendar', 'record-change', 'preferences'], true) || !$state): ?>
                     <div class="page-head"><h1><?= h($pages[$page]) ?></h1></div>
                 <?php endif; ?>
                 <?php
@@ -262,11 +262,12 @@
                     && ((int) ($_GET['id'] ?? 0) === 0 || !empty($_GET['edit']) || !empty($formError['employeeModal']));
                 web_message($hasEmployeeModal && !empty($formError['employeeModal']) ? '' : $error, '');
                 ?>
-                <?php if (!empty($user['mustChangePassword']) && $page !== ($isAdmin ? 'preferences' : 'my-profile')): ?>
+                <?php $passwordOnSettings = $isAdmin && empty($user['staffRole']); // only the built-in admin account changes its password in Settings ?>
+                <?php if (!empty($user['mustChangePassword']) && $page !== ($passwordOnSettings ? 'preferences' : 'my-profile')): ?>
                     <div class="temp-password-banner" role="status" id="password-reminder">
                         <?= icon('settings', 16) ?>
-                        <span><?= $isAdmin ? 'Security reminder: replace the default administrator password.' : 'Security reminder: update your temporary password.' ?></span>
-                        <a class="btn sm primary" href="<?= h($isAdmin ? page_url('preferences') : page_url('my-profile', ['changePassword' => 1])) ?>">Update password</a>
+                        <span><?= $passwordOnSettings ? 'Security reminder: replace the default administrator password.' : 'Security reminder: update your temporary password.' ?></span>
+                        <a class="btn sm primary" href="<?= h($passwordOnSettings ? page_url('preferences') : page_url('my-profile', ['changePassword' => 1])) ?>">Update password</a>
                         <button class="temp-password-dismiss" type="button" data-dismiss-password-reminder aria-label="Dismiss password reminder"><?= icon('x', 15) ?></button>
                     </div>
                 <?php endif; ?>

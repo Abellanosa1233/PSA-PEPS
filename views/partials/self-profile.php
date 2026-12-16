@@ -323,12 +323,12 @@ function hr_employee_documents_card(array $state, array $employee): void
     echo '</div></section>';
 }
 
-/* HR: company-wide documents for everyone (Settings). */
+/* HR: office-wide documents for everyone (Settings › Admin tools). */
 function hr_company_documents_card(array $state): void
 {
     $docs = array_values(array_filter($state['documents'] ?? [], function ($d) { return $d['empId'] === null; }));
     $active = count(array_filter($state['employees'], function ($e) { return $e['status'] === 'Active'; }));
-    card('Company documents');
+    card('Office documents');
     echo '<div class="card-body"><p class="muted">Shared with every employee on My profile, for example the employee handbook or code of conduct.</p>';
     hr_document_upload_form(null, 'Share a document with everyone');
     if ($docs) {
