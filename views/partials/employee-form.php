@@ -214,7 +214,7 @@ function employee_directory(array $state, string $page): void
                         $name = employee_name($person);
                         $profile = page_url($page, ['id' => $person['id']]);
                     ?>
-                        <tr>
+                        <tr class="is-clickable" data-row-href="<?= h($profile) ?>">
                             <td><a class="who" href="<?= h($profile) ?>"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['email']) ?></small></span></a></td>
                             <td><?= h($person['title']) ?></td>
                             <td><?= h($person['type']) ?></td>
@@ -231,5 +231,14 @@ function employee_directory(array $state, string $page): void
         </div>
     </section>
     <script src="<?= h(versioned_asset('assets/js/employee-search.js')) ?>" defer></script>
+    <script>
+        // Clicking anywhere on a person's row opens their PDS, like the other lists (links and buttons keep their own action).
+        document.addEventListener('click', function (event) {
+            var row = event.target.closest('tr[data-row-href]');
+            if (!row || event.target.closest('a, button, input, select, textarea, summary, form')) return;
+            if (window.getSelection && String(window.getSelection()).trim() !== '') return;
+            window.location.href = row.dataset.rowHref;
+        });
+    </script>
     <?php
 }
