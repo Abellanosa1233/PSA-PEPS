@@ -246,7 +246,8 @@
                         <summary class="user-btn"><?= person_avatar($user['name'], '', $user['avatarUrl'] ?? null) ?><span class="who-text"><strong><?= h($user['name']) ?></strong><span><?= h($isAdmin ? ($staffLevel === 'admin' && empty($user['staffRole']) ? 'Administrator' : STAFF_ROLE_LABELS[$staffLevel]) . ' · ' . $user['role'] : $user['role'] . ' · ' . (!empty($user['staffRole']) ? STAFF_ROLE_LABELS[$user['staffRole']] . ' (personal view)' : 'Employee')) ?></span></span><?= icon('chevDown', 14) ?></summary>
                         <div class="popover menu">
                             <?php if ($isAdmin): ?><a href="<?= h(page_url('preferences')) ?>"><?= icon('settings') ?> Settings</a><?php endif; ?>
-                            <a href="<?= h(page_url($isAdmin ? 'self-service' : 'my-profile')) ?>"><?= icon('user') ?> <?= h($isAdmin ? $pages['self-service'] : 'My profile') ?></a><hr>
+                            <?php // My profile for everyone with an employee record (an HR role opening it switches to My workspace); a bare admin account has none. ?>
+                            <?php if (!$isAdmin || !empty($user['staffRole'])): ?><a href="<?= h(page_url('my-profile')) ?>"><?= icon('user') ?> My profile</a><?php endif; ?><hr>
                             <a id="open-sign-out" href="<?= h(page_url($page, ['confirmSignOut' => 1] + $query)) ?>" aria-haspopup="dialog"><?= icon('logOut') ?> Sign out</a>
                         </div>
                     </details>

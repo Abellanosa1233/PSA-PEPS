@@ -212,16 +212,6 @@
 .supervisor-selector > .web-fields { align-items: end; gap: 12px; min-width: 0; }
 .supervisor-selector > .web-fields .field { flex: 1 1 210px; min-width: 190px; max-width: 320px; }
 .supervisor-selector > .web-fields > .btn { flex: none; }
-.employee-selector {
-  grid-template-columns: minmax(0, 1fr) minmax(320px, .9fr);
-  align-items: center;
-  gap: 20px;
-}
-.employee-selector-copy h2 { font-size: 18px; }
-.employee-selector-copy p { margin-top: 5px; color: var(--fg-3); font-size: 13px; }
-.employee-selector > .web-fields { align-items: end; gap: 12px; min-width: 0; }
-.employee-selector > .web-fields .field { flex: 1 1 210px; min-width: 190px; max-width: 320px; }
-.employee-selector > .web-fields > .btn { flex: none; }
 .supervisor-metrics,
 .employee-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .supervisor-metric,
@@ -334,9 +324,6 @@
   .supervisor-metrics,
   .employee-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .supervisor-request-grid { grid-template-columns: minmax(0, 1fr); }
-  .employee-selector { grid-template-columns: minmax(0, 1fr); }
-  .employee-selector > .web-fields { width: 100%; }
-  .employee-selector > .web-fields .field { max-width: 360px; }
   .employee-overview-grid,
   .employee-timeoff-overview { grid-template-columns: minmax(0, 1fr); }
   .employee-timeoff-action { min-height: 0; }
@@ -348,10 +335,6 @@
   .supervisor-selector > .web-fields > .btn { align-self: flex-start; }
   .supervisor-metric { padding: 14px; }
   .workspace-request-meta { grid-template-columns: minmax(0, 1fr); }
-  .employee-selector { gap: 14px; }
-  .employee-selector > .web-fields { align-items: stretch; flex-direction: column; }
-  .employee-selector > .web-fields .field { flex-basis: auto; min-width: 0; width: 100%; }
-  .employee-selector > .web-fields > .btn { align-self: flex-start; }
   .employee-metric { padding: 14px; }
   .employee-order-intro { align-items: flex-start; flex-direction: column; }
   .employee-subsection-heading { align-items: flex-start; flex-direction: column; gap: 4px; }

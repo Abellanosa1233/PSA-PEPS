@@ -32,7 +32,7 @@ $pages = [
     'special-order-file' => 'Signed Special Order', // the stored signed copy (HR, or the employee it was issued to)
     'reports' => 'Reports', 'supervisor' => 'Team',
     'system-log' => 'System log', // who changed what (Office Head, HR Head)
-    'self-service' => 'Personal', 'preferences' => 'Settings', 'help' => 'Help & resources',
+    'preferences' => 'Settings', 'help' => 'Help & resources',
     'dtr' => 'Daily Time Record',
     'attendance-calendar' => 'Attendance calendar', // a month of attendance (HR: everyone or one person; employee: their own)
     'pds' => 'Personal Data Sheet', // the employee's PDS (HR: any employee; employee: their own). Draft layout for now
@@ -66,6 +66,11 @@ if ($route === 'employees') {
     $query = $_GET;
     if (!empty($query['id']) && !isset($query['edit'])) $query['tab'] = 'record';
     header('Location: pds' . ($query ? '?' . http_build_query($query) : ''), true, 301);
+    exit;
+}
+// The old "Personal" page (pick an employee, see their attendance, leave and orders) was removed: My profile replaces it.
+if ($route === 'self-service') {
+    header('Location: my-profile', true, 301);
     exit;
 }
 $entry = $path === '' || substr($path, -1) === '/' || $route === 'index.php';
@@ -277,8 +282,8 @@ try {
         }
         $page = 'special-orders';
     } elseif ($user && in_array($page, $employeeOnlyPages, true) && !$isPost) {
-        // HR administrators use the Employee workspace view instead of these pages.
-        header('Location: ' . page_url('self-service'), true, 302);
+        // An administrator account with no employee record has no personal pages.
+        header('Location: ' . page_url('overview'), true, 302);
         exit;
     }
     if ($user && $page === 'system-log' && !can_view_system_log($user) && !$isPost) {

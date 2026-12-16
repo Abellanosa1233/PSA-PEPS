@@ -83,11 +83,7 @@ function workspace_view(array $state, bool $supervisor): void
                 : employee_name($me) . ' · ' . $me['title']) . '</p>';
         }
     } else {
-        if ($supervisor) {
-            echo '<section class="card web-card supervisor-selector"><div class="supervisor-selector-copy"><h2>Select supervisor</h2><p>Choose a profile to review their team and requests.</p></div>';
-        } else {
-            echo '<section class="card web-card employee-selector"><div class="employee-selector-copy"><h2>Select employee</h2><p>View attendance, leave, and requests for a profile.</p></div>';
-        }
+        echo '<section class="card web-card supervisor-selector"><div class="supervisor-selector-copy"><h2>Select supervisor</h2><p>Choose a profile to review their team and requests.</p></div>';
         post_form('workspace.view');
         choice($key, 'Profile', ['' => 'Select a profile'] + employee_options($selectable), $profileId);
         end_form('Open workspace');
@@ -175,13 +171,6 @@ function workspace_view(array $state, bool $supervisor): void
         }
         pagination($teamRequestPage, 'supervisor', [], 'requests', 'requestPage');
         echo '</section></div>';
-        return;
     }
-    // HR's view of one employee's workspace: the same sections the employee sees on their own pages.
-    dtr_card_form($profileId, $selfAccount);
-    if ($selfAccount) team_absence_card($state);
-    self_clock_card($state, $profileId);
-    self_time_off_section($state, $profileId, 'self-service');
-    self_orders_section($state, $profileId);
 }
 
