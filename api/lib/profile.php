@@ -131,7 +131,7 @@ function act_coe_send(array $in, array $user, ?array $file): array
 
 function coe_email_signed_copy(array $employee, array $file): ?string
 {
-    $email = trim($employee['email']);
+    $email = trim((string) ($employee['email'] ?? ''));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return 'The employee’s work email address is missing or invalid.';
     }

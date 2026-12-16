@@ -138,7 +138,7 @@ function self_employment_card(array $me, array $people): void
     $arrangement = strcasecmp(trim((string) $me['location']), 'Remote') === 0 ? 'Remote' : 'On-site';
     echo '<section class="card"><div class="card-head"><h3>Employment summary</h3></div><div class="card-body"><dl class="self-today-facts self-facts">'
         . '<dt>Employment type</dt><dd>' . h($me['type']) . '</dd>'
-        . '<dt>Start date</dt><dd>' . h((new DateTimeImmutable($me['startDate']))->format('M j, Y')) . '</dd>'
+        . '<dt>Start date</dt><dd>' . ($me['startDate'] ? h((new DateTimeImmutable($me['startDate']))->format('M j, Y')) : '<span class="muted">Not added yet</span>') . '</dd>'
         . '<dt>Work arrangement</dt><dd>' . h($arrangement) . '</dd>'
         . '<dt>Biometric ID</dt><dd>' . self_value($me['biometricId'] ?? null, 'Not set — ask HR') . '</dd>'
         . '</dl></div></section>';

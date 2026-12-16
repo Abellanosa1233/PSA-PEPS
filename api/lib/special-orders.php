@@ -1239,7 +1239,7 @@ function special_order_send(int $leadId, bool $pendingOnly): array
         $message = 'Hello ' . $p['first_name'] . ' ' . $p['last_name'] . ",\n\nAttached is the signed Special Order No. " . $doc['so_number']
             . ' for the ' . $doc['purpose'] . ' (' . special_order_dates($doc['start_date'], $doc['end_date']) . ").\n\n"
             . "You can also view it any time in PSA HRMS under Special Orders.\n\nThank you.";
-        $failed = special_order_mail($p['email'], $subject, $message, [
+        $failed = trim((string) ($p['email'] ?? '')) === '' ? 'No work email on file.' : special_order_mail((string) $p['email'], $subject, $message, [
             'name' => $doc['signed_file_name'] ?: 'special-order.pdf', 'type' => $doc['signed_file_type'], 'bytes' => $doc['signed_file'],
         ]);
         if ($failed === null) {

@@ -8,11 +8,11 @@ declare(strict_types=1);
 const EMPLOYEE_TEMPLATE_COLUMNS = [
     ['First name *', 'firstName', 20, 'text'],
     ['Last name *', 'lastName', 18, 'text'],
-    ['Email *', 'email', 30, 'text'],
+    ['Email', 'email', 30, 'text'],
     ['Position *', 'title', 32, 'text'],
-    ['Employment type *', 'type', 26, 'type'],
-    ['Start date *', 'startDate', 16, 'date'],
-    ['Annual salary *', 'salary', 18, 'money'],
+    ['Employment type', 'type', 26, 'type'],
+    ['Start date', 'startDate', 16, 'date'],
+    ['Annual salary', 'salary', 18, 'money'],
     ['Phone', 'phone', 18, 'text'],
     ['Location', 'location', 18, 'text'],
 ];
@@ -61,11 +61,11 @@ function employee_template_xlsx(array $rows = []): string
     $notes = [
         ['How to fill in the employee template', 5],
         ['One employee per row on the Employees sheet. Keep the headings in row 1.', 6],
-        ['Columns with * are required: first name, last name, email, position, employment type, start date and annual salary.', 6],
-        ['Employment type: pick Regular, Job Order, Contract of Service Worker or Co-Term from the list.', 6],
-        ['Start date: their first day in the office, typed as a date (e.g. 2024-01-15).', 6],
-        ['Annual salary: a number above 0, without the peso sign.', 6],
-        ['Email: their own address; it is how they get their sign-in details. Each email can be used once.', 6],
+        ['Columns with * are required: first name, last name and position. Anything else can be left blank and added later in each person’s Employment & sign-in.', 6],
+        ['Employment type: pick Regular, Job Order, Contract of Service Worker or Co-Term, or leave it blank to take it from the position. A position on more than one list (e.g. Statistical Analyst) is taken as Regular first, then Co-Term, Contract of Service Worker and Job Order, so pick the type for Contract of Service and Job Order staff.', 6],
+        ['Start date: their first day in the office, typed as a date (e.g. 2024-01-15). Until it is added, attendance counts them as employed on every day.', 6],
+        ['Annual salary: a number, without the peso sign.', 6],
+        ['Email: their work address, if known; each email can be used once. It can be left blank and added later in Employment & sign-in, which they need before they can sign in.', 6],
         ['Middle names, birthdays and the rest go on each person’s Personal Data Sheet after the import.', 6],
         ['Then in PEPS: Personal Data Sheet › Import Excel › choose this file. If any row has a problem, nothing is imported and the row is named.', 6],
     ];

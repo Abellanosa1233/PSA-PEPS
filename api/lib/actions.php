@@ -23,6 +23,45 @@ function ensure_employee_type_capacity(): void
     if ((int) $length < 40) q("ALTER TABLE employees MODIFY emp_type VARCHAR(40) NOT NULL DEFAULT 'Regular'");
 }
 
+/* An imported employee may have no email yet (HR adds it in Employment & sign-in before they can sign in), so the
+   column allows none. Several employees can be without one: the unique index ignores empty (NULL) values. */
+function ensure_employee_email_optional(): void
+{
+    $nullable = q("SELECT IS_NULLABLE FROM information_schema.columns
+                   WHERE table_schema = ? AND table_name = 'employees' AND column_name = 'email'", [DB_NAME])->fetchColumn();
+    if ($nullable === 'NO') q('ALTER TABLE employees MODIFY email VARCHAR(160) NULL');
+}
+
+/* An imported employee may have no start date yet either (HR adds it in Employment & sign-in). Without one they count
+   as employed on every day, the same as before anyone knew the date. */
+function ensure_employee_start_optional(): void
+{
+    $nullable = q("SELECT IS_NULLABLE FROM information_schema.columns
+                   WHERE table_schema = ? AND table_name = 'employees' AND column_name = 'start_date'", [DB_NAME])->fetchColumn();
+    if ($nullable === 'NO') q('ALTER TABLE employees MODIFY start_date DATE NULL');
+}
+
+/* The employment type for a position, for an import row that leaves the type blank: the first type in the office's
+   list (Regular, Co-Term, Contract of Service Worker, Job Order) that has the position, by name or by name plus the
+   grade in its code ("Statistical Specialist" is SS II, so "Statistical Specialist II" matches). Returns
+   [type, the position's name as listed] or null. */
+function employee_type_for_position(string $title): ?array
+{
+    $key = function (string $s): string { return preg_replace('/[^a-z0-9]+/', ' ', strtolower(trim($s))); };
+    $want = trim($key(preg_replace('/\s*\([^)]*\)\s*$/', '', $title)));
+    if ($want === '') return null;
+    foreach (employee_position_options() as $type => $positions) {
+        foreach ($positions as $name => $code) {
+            $short = trim((string) preg_split('/\s+[–-]\s+/u', (string) $code)[0]); // "ADAS III" from "ADAS III – Administrative Assistant"
+            $names = [trim($key($name))];
+            if (preg_match('/\s([IVX]+)$/', $short, $m) && !preg_match('/\s[IVX]+$/', $name)) $names[] = trim($key($name . ' ' . $m[1]));
+            if ($short !== '') $names[] = trim($key($short));
+            if (in_array($want, $names, true)) return [$type, $name];
+        }
+    }
+    return null;
+}
+
 /* Openings take PSA's employment types too; "Contract of Service Worker" needs more than the old 20 characters. */
 function ensure_position_type_capacity(): void
 {
@@ -42,13 +81,21 @@ function save_employee(array $in, bool $importing = false): array
             if (!array_key_exists($key, $in)) $in[$key] = (string) ($existing[$column] ?? '');
         }
     }
+    if ($importing && trim((string) ($in['type'] ?? '')) === '') {
+        $found = employee_type_for_position((string) ($in['title'] ?? ''));
+        if (!$found) fail('Employment type is blank and the position “' . trim((string) ($in['title'] ?? '')) . '” is not in the office’s position list. Pick the employment type for this row.', 422, 'type');
+        [$in['type'], $in['title']] = $found;
+    }
     $type = str_in($in, 'type', 40, true, 'Employment type');
     $allowedTypes = EMPLOYEE_TYPES;
     if ($existing && $type === $existing['emp_type']) $allowedTypes[] = $type;
     if (!in_array($type, $allowedTypes, true)) fail('Choose a valid employment type.', 422, 'type');
-    $email = strtolower(str_in($in, 'email', 160, true, 'Email'));
+    // An import, or an employee imported without one, may leave the email and start date blank for now.
+    $noEmailYet = $importing || ($existing && trim((string) ($existing['email'] ?? '')) === '');
+    $noStartYet = $importing || ($existing && empty($existing['start_date']));
+    $email = strtolower(str_in($in, 'email', 160, !$noEmailYet, 'Email'));
     if ($onboard && strpos($email, '@') === false) $email .= '@gmail.com';
-    $salary = $onboard ? 0 : filter_var($in['salary'] ?? $existing['salary'] ?? '', FILTER_VALIDATE_FLOAT);
+    $salary = $onboard || ($importing && trim((string) ($in['salary'] ?? '')) === '') ? 0 : filter_var($in['salary'] ?? $existing['salary'] ?? '', FILTER_VALIDATE_FLOAT);
     $title = str_in($in + ['title' => $existing['title'] ?? ''], 'title', 120, $importing, 'Position');
     $samePosition = $title === ($existing['title'] ?? '') && $type === ($existing['emp_type'] ?? '');
     if (($existing['status'] ?? 'Active') === 'Active') assert_office_head_position_free($title, $id);
@@ -81,7 +128,7 @@ function save_employee(array $in, bool $importing = false): array
         $f['branch'] = system_office();
     }
     $f += [
-        'start_date' => date_in($in, 'startDate', true, 'Start date'),
+        'start_date' => date_in($in, 'startDate', !$noStartYet, 'Start date'),
         'salary' => $salary,
         'manager_id' => $manager,
     ];
@@ -94,12 +141,13 @@ function save_employee(array $in, bool $importing = false): array
             fail('Another employee already has that biometric ID.', 422, 'biometricId');
         }
     }
-    if (strlen($email) > 160 || !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid email address, like name@company.com.', 422, 'email');
-    $minimumSalary = $importing ? 0.01 : 0;
+    if ($noEmailYet && $email === '') $f['email'] = null; // added later in Employment & sign-in
+    elseif (strlen($email) > 160 || !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid email address, like name@company.com.', 422, 'email');
+    $minimumSalary = 0; // 0 means not entered yet
     if ($salary === false || $salary < $minimumSalary || $salary > 10000000) {
         fail('Annual salary must be between ' . $minimumSalary . ' and 10,000,000.', 422, 'salary');
     }
-    $dupe = q('SELECT id FROM employees WHERE email = ? AND id <> ?', [$f['email'], $id ?? 0])->fetchColumn();
+    $dupe = $f['email'] === null ? false : q('SELECT id FROM employees WHERE email = ? AND id <> ?', [$f['email'], $id ?? 0])->fetchColumn();
     if ($dupe) fail('Another employee already uses that email address.', 422, 'email');
     if ($f['manager_id'] !== null) {
         if ($id !== null && $f['manager_id'] === $id) fail('An employee cannot be their own manager.');
@@ -255,12 +303,14 @@ function act_employee_import(array $file): array
         $key = preg_replace('/[^a-z0-9]/', '', strtolower(trim((string) $header, " \t\n\r\0\x0B\xEF\xBB\xBF")));
         if (isset($aliases[$key])) $columns[$aliases[$key]] = $index;
     }
-    foreach (['firstName', 'lastName', 'email', 'title', 'type', 'startDate', 'salary'] as $required) {
-        if (!isset($columns[$required])) fail('The file has no "' . ['firstName' => 'First name', 'lastName' => 'Last name', 'email' => 'Email', 'title' => 'Position', 'type' => 'Employment type', 'startDate' => 'Start date', 'salary' => 'Annual salary'][$required] . '" column. Use the Excel template.', 422, 'employeeCsv');
+    foreach (['firstName', 'lastName', 'title'] as $required) {
+        if (!isset($columns[$required])) fail('The file has no "' . ['firstName' => 'First name', 'lastName' => 'Last name', 'title' => 'Position'][$required] . '" column. Use the Excel template.', 422, 'employeeCsv');
     }
     $current = null; // the row being saved, for the error message
     $count = 0;
     ensure_employee_type_capacity();
+    ensure_employee_email_optional();
+    ensure_employee_start_optional();
     db()->beginTransaction();
     try {
         foreach ($records as $row => $values) {
@@ -617,7 +667,7 @@ function act_attendance_fill(array $in): array
     if ($date < today()) fail('Past attendance records are read-only.', 422, 'date');
     $n = q("INSERT IGNORE INTO attendance (work_date, emp_id, status, time_in, time_out)
             SELECT ?, e.id, 'office', '09:00', NULL FROM employees e
-            WHERE e.status = 'Active' AND e.start_date <= ?
+            WHERE e.status = 'Active' AND (e.start_date IS NULL OR e.start_date <= ?)
               AND NOT EXISTS (SELECT 1 FROM leave_requests l WHERE l.emp_id = e.id AND l.status = 'approved' AND l.start_date <= ? AND l.end_date >= ?)",
         [$date, $date, $date, $date])->rowCount();
     return ['count' => $n];

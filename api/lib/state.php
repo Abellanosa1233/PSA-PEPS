@@ -10,7 +10,7 @@ function build_state(array $user): array
     $employees = array_map(function ($e) {
         return [
             'id' => (int) $e['id'], 'firstName' => $e['first_name'], 'lastName' => $e['last_name'],
-            'email' => $e['email'], 'phone' => $e['phone'], 'title' => $e['title'], 'department' => $e['department'],
+            'email' => (string) ($e['email'] ?? ''), 'phone' => $e['phone'], 'title' => $e['title'], 'department' => $e['department'],
             'location' => $e['location'], 'type' => $e['emp_type'], 'startDate' => $e['start_date'], 'endDate' => $e['end_date'],
             'salary' => (float) $e['salary'], 'managerId' => $e['manager_id'] === null ? null : (int) $e['manager_id'], 'status' => $e['status'],
             'biometricId' => $e['biometric_id'] ?? null,

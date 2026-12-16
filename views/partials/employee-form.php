@@ -35,7 +35,8 @@ function employee_fields(array $state, array $employee, ?int $employeeId = null,
     choice('type', 'Employment type', options($types), $employee['type'] ?? '');
     employee_position_field($employee, $errors['title'] ?? '', $employeeId !== null);
     if ($employeeId === null) field('location', 'Location', $employee['location'] ?? '', 'text', false, $errors['location'] ?? '');
-    field('startDate', 'Start date', $employee['startDate'] ?? $state['today'], 'date', true, $errors['startDate'] ?? '');
+    // An imported employee may have none yet: the field stays empty for HR to fill in, never today's date.
+    field('startDate', 'Start date', $employeeId !== null ? ($employee['startDate'] ?? '') : ($employee['startDate'] ?? $state['today']), 'date', $employeeId === null || !empty($employee['startDate']), $errors['startDate'] ?? '');
     field('biometricId', 'Biometric ID', $employee['biometricId'] ?? '', 'text', false, $errors['biometricId'] ?? '', ['maxlength' => '30', 'pattern' => '[A-Za-z0-9_-]+']);
 }
 
@@ -70,7 +71,8 @@ function employee_login_fields(array $state, array $employee, array $errors = []
     echo '<fieldset class="form-grid employee-login full"><legend>Sign-in access</legend>';
     echo '<p class="full muted employee-login-help">' . ($account ? 'Their login to their own workspace. Change the username, or set a new temporary password if they forgot theirs.'
         : 'No login yet. Enter a username to give them one: a temporary password is made when you leave the field (the eye button shows it), or type your own.') . '</p>';
-    field('email', 'Sign-in email', $employee['email'] ?? '', 'email', true, $errors['email'] ?? '', ['autocomplete' => 'off']);
+    // Imported without one: it can stay blank for now, but they need it to receive sign-in details.
+    field('email', 'Sign-in email', $employee['email'] ?? '', 'email', ($employee['email'] ?? '') !== '', $errors['email'] ?? '', ['autocomplete' => 'off']);
     echo '<p class="hint employee-login-email-hint">Sign-in details and notices are sent here. It also shows on their Personal Data Sheet.</p>';
     field('loginUsername', 'Username', $username, 'text', false, $errors['loginUsername'] ?? '', ['maxlength' => '60', 'pattern' => '[A-Za-z0-9._-]+', 'autocomplete' => 'off']);
     field('loginPassword', $account ? 'New temporary password' : 'Temporary password', '', 'password', false, $errors['loginPassword'] ?? '', ['minlength' => '8', 'maxlength' => '72', 'autocomplete' => 'new-password', 'passwordToggle' => true]);
@@ -183,7 +185,7 @@ function employee_directory(array $state, string $page): void
                 <summary class="btn"><?= icon('file') ?> Import Excel</summary>
                 <div class="employee-import-panel">
                     <strong>Import employee records</strong>
-                    <p>Fill in the Excel template, one employee per row. Required: first name, last name, email, position, employment type, start date and annual salary.</p>
+                    <p>Fill in the Excel template, one employee per row. Required: first name, last name and position. Email, start date and salary can be left blank and added later; a blank employment type is taken from the position.</p>
                     <a href="<?= h(page_url($page, ['template' => 1])) ?>">Download Excel template</a>
                     <?php post_form('employee.import', [], false, 'multipart/form-data'); ?>
                     <div class="field"><label for="employeeCsv">Excel file (.xlsx)</label><input class="input" id="employeeCsv" name="employeeCsv" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.csv,text/csv" required></div>
@@ -231,7 +233,7 @@ function employee_directory(array $state, string $page): void
                             <td><?= h($person['title']) ?></td>
                             <td><?= h($person['type']) ?></td>
                             <td class="employee-role"><?php $role = employee_role_of((int) $person['id']); echo $role === 'nologin' ? '<span class="muted">No login</span>' : staff_role_badge($role); ?></td>
-                            <td class="tabular"><?= h((new DateTimeImmutable($person['startDate']))->format('M j, Y')) ?></td>
+                            <td class="tabular"><?= $person['startDate'] ? h((new DateTimeImmutable($person['startDate']))->format('M j, Y')) : '<span class="muted">Not added yet</span>' ?></td>
                             <td><?php status_badge($todayStatuses[$person['id']] ?? 'none'); ?></td>
                             <td class="actions"><a class="sq" href="<?= h(page_url($page, ['edit' => $person['id']] + array_intersect_key($_GET, ['p' => true]) + $filters)) ?>" data-edit-employee="<?= html_json($person + ['loginUsername' => $accounts[$person['id']]['username'] ?? '']) ?>" aria-label="<?= h("Edit $name") ?>" title="<?= h("Edit $name") ?>"><?= icon('edit', 14) ?></a></td>
                         </tr>
