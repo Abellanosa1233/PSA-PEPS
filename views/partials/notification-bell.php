@@ -67,14 +67,16 @@ function notification_data(array $state, array $user, bool $withOther = true): a
     })) : 0;
     $employeesById = array_column($state['employees'] ?? [], null, 'id');
     $notifications = [];
-    foreach ($pendingLeaves as $leave) $notifications[] = ['leave', $leave];
-    foreach ($pendingEmployeeRequests as $request) $notifications[] = ['request', $request];
-    foreach ($pendingCorrections as $correction) $notifications[] = ['correction', $correction + ['start' => $correction['date']]];
+    // Each with 'when' (when it was filed), so the bell lists the newest first.
+    foreach ($pendingLeaves as $leave) $notifications[] = ['leave', $leave + ['when' => (string) ($leave['createdAt'] ?? '')]];
+    foreach ($pendingEmployeeRequests as $request) $notifications[] = ['request', $request + ['when' => (string) ($request['createdAt'] ?? '')]];
+    foreach ($pendingCorrections as $correction) $notifications[] = ['correction', $correction + ['start' => $correction['date'], 'when' => (string) ($correction['createdAt'] ?? '')]];
     // An HR Head transfer waits for the Office Head.
     if ($isAdmin && in_array($staffLevel, ['super', 'office_head'], true) && ($transfer = pending_role_transfer())) {
-        array_unshift($notifications, ['transfer', ['empId' => $transfer['toEmpId'], 'start' => substr($transfer['requestedAt'], 0, 10), 'from' => $transfer['fromName']]]);
+        $notifications[] = ['transfer', ['empId' => $transfer['toEmpId'], 'start' => substr($transfer['requestedAt'], 0, 10), 'from' => $transfer['fromName'], 'when' => (string) $transfer['requestedAt']]];
         $pendingCount++;
     }
+    usort($notifications, function ($a, $b) { return strcmp($b[1]['when'], $a[1]['when']); });
     // New calendar events reach everyone (calendar_event_updates); an employee also hears of their own requests.
     $myUpdates = $isAdmin ? calendar_event_updates(true, (int) $user['id']) : employee_updates($state, (int) $user['employeeId']);
     // Contact HR: employees hear when HR replied; HR sees what's waiting for them.
@@ -83,7 +85,7 @@ function notification_data(array $state, array $user, bool $withOther = true): a
     if (!$isAdmin) {
         $hrReplied = count(hr_request_unseen((int) $user['id']));
         foreach (array_reverse(hr_request_unseen((int) $user['id'])) as $r) {
-            array_unshift($myUpdates, ['ok' => true, 'title' => 'HR replied to your request', 'detail' => $r['subject'], 'href' => page_url('contact-hr', ['id' => $r['id']]), 'icon' => 'inbox', 'key' => 'hr-reply:' . $r['id'] . ':' . $r['updated_at']]);
+            array_unshift($myUpdates, ['ok' => true, 'title' => 'HR replied to your request', 'detail' => $r['subject'], 'href' => page_url('contact-hr', ['id' => $r['id']]), 'icon' => 'inbox', 'when' => (string) $r['updated_at'], 'key' => 'hr-reply:' . $r['id'] . ':' . $r['updated_at']]);
         }
     } elseif (has_full_hr_access($user)) {
         // New requests nobody has accepted, and replies on the ones this person handles.
@@ -91,14 +93,14 @@ function notification_data(array $state, array $user, bool $withOther = true): a
         $hrWaiting = count($waiting);
         foreach (array_slice($waiting, 0, 5) as $r) {
             $mine = hr_request_assignee($r) === (int) $user['id'];
-            $myUpdates[] = ['ok' => true, 'class' => 'is-warn', 'title' => hr_request_name($r) . ' · ' . ($mine ? 'replied to your request' : 'new HR request'), 'detail' => $r['subject'], 'href' => page_url('hr-requests', ['id' => $r['id']]), 'icon' => 'inbox', 'key' => 'hr-waiting:' . $r['id'] . ':' . $r['updated_at']];
+            $myUpdates[] = ['ok' => true, 'class' => 'is-warn', 'title' => hr_request_name($r) . ' · ' . ($mine ? 'replied to your request' : 'new HR request'), 'detail' => $r['subject'], 'href' => page_url('hr-requests', ['id' => $r['id']]), 'when' => (string) ($r['updated_at'] ?? ''), 'icon' => 'inbox', 'key' => 'hr-waiting:' . $r['id'] . ':' . $r['updated_at']];
         }
         // Employees who changed their own details (api/lib/record-changes.php), with what they changed.
         foreach (record_changes_self_edits((int) $user['id'], '-14 days', 8) as $c) {
             $pending = $c['status'] === 'pending'; // waits for HR to ask the employee and confirm
             $myUpdates[] = ['ok' => true, 'class' => $c['reviewedAt'] ? 'is-ok' : 'is-warn', 'title' => $c['employeeName'] . ($pending ? ' edited their details · confirm with them' : ' updated their details'),
                 'detail' => record_change_fields_text($c) . ' · ' . date('M j', strtotime($c['createdAt'])), 'href' => page_url('record-change', ['id' => $c['id']]),
-                'icon' => 'user', 'key' => 'record-self:' . $c['id']];
+                'icon' => 'user', 'when' => (string) $c['createdAt'], 'key' => 'record-self:' . $c['id']];
         }
     }
     $reviewPage = $isAdmin ? 'time-off' : 'supervisor';
@@ -109,8 +111,10 @@ function notification_data(array $state, array $user, bool $withOther = true): a
     foreach ($myUpdates as $u) {
         $entries[] = ['title' => $u['title'], 'detail' => $u['detail'], 'href' => $u['href'] ?? page_url('my-time-off'),
             'class' => $u['class'] ?? ($u['ok'] ? 'is-ok' : 'is-bad'), 'icon' => $u['icon'] ?? ($u['ok'] ? 'check' : 'x'), 'calendar' => !empty($u['calendar']),
-            'key' => $u['key'] ?? ('update:' . md5($u['title'] . '|' . $u['detail']))];
+            'key' => $u['key'] ?? ('update:' . md5($u['title'] . '|' . $u['detail'])), 'when' => (string) ($u['when'] ?? '')];
     }
+    // Pending requests: the 8 newest (the rest are on the review page).
+    $notifications = array_slice($notifications, 0, 8);
     foreach ($notifications as [$kind, $item]) {
         $employee = $employeesById[$item['empId']] ?? null;
         $name = $employee ? employee_name($employee) : 'Former employee';
@@ -120,14 +124,15 @@ function notification_data(array $state, array $user, bool $withOther = true): a
             : ($kind === 'request' && $isAdmin && $item['type'] === 'special_order' ? special_order_link($item)
             : ($kind === 'request' && $isAdmin ? page_url('time-off', ['section' => 'employee']) : page_url($reviewPage, $reviewQuery))));
         $key = $kind === 'transfer' ? 'transfer:' . $item['empId'] . ':' . $item['start'] : 'pending:' . $kind . ':' . ($item['id'] ?? '');
-        $entries[] = ['title' => $name, 'detail' => $label . ' · ' . $item['start'], 'href' => $href, 'class' => 'is-warn', 'avatar' => initials($name), 'calendar' => false, 'key' => $key];
+        $entries[] = ['title' => $name, 'detail' => $label . ' · ' . $item['start'], 'href' => $href, 'class' => 'is-warn', 'avatar' => initials($name), 'calendar' => false, 'key' => $key, 'when' => $item['when']];
     }
+    // One list, newest first, whatever kind each item is.
+    usort($entries, function ($a, $b) { return strcmp($b['when'], $a['when']); });
     // Read or not (notification_read_keys); the bell counts the unread ones. Pending requests show the first 8.
     $read = notification_read_keys((int) $user['id']);
     foreach ($entries as &$e) $e['read'] = isset($read[$e['key']]);
     unset($e);
     $bellCount = count(array_filter($entries, function ($e) { return !$e['read']; }));
-    $entries = array_slice($entries, 0, count($myUpdates) + 8);
     $footer = $notifications ? page_url($reviewPage, $reviewQuery) : '';
 
     // The other workspace (someone with a role): their own requests and HR's replies while in HR, or HR's work
@@ -139,14 +144,15 @@ function notification_data(array $state, array $user, bool $withOther = true): a
         if ($isAdmin) {
             $mine = employee_updates($state, $selfEmp, false); // HR's state has everyone's requests, theirs included
             foreach (array_reverse(hr_request_unseen((int) $user['id'])) as $r) {
-                array_unshift($mine, ['ok' => true, 'title' => 'HR replied to your request', 'detail' => $r['subject'], 'href' => page_url('contact-hr', ['id' => $r['id']]), 'icon' => 'inbox', 'key' => 'hr-reply:' . $r['id'] . ':' . $r['updated_at']]);
+                array_unshift($mine, ['ok' => true, 'title' => 'HR replied to your request', 'detail' => $r['subject'], 'href' => page_url('contact-hr', ['id' => $r['id']]), 'icon' => 'inbox', 'when' => (string) $r['updated_at'], 'key' => 'hr-reply:' . $r['id'] . ':' . $r['updated_at']]);
             }
             foreach ($mine as $u) {
                 $k = $u['key'] ?? ('update:' . md5($u['title'] . '|' . $u['detail']));
                 $other[] = ['title' => $u['title'], 'detail' => $u['detail'], 'href' => $u['href'] ?? page_url('my-time-off'),
                     'class' => $u['class'] ?? ($u['ok'] ? 'is-ok' : 'is-bad'), 'icon' => $u['icon'] ?? ($u['ok'] ? 'check' : 'x'), 'calendar' => false,
-                    'key' => $k, 'read' => isset($read[$k])];
+                    'key' => $k, 'read' => isset($read[$k]), 'when' => (string) ($u['when'] ?? '')];
             }
+            usort($other, function ($a, $b) { return strcmp($b['when'], $a['when']); });
         } else {
             $hrUser = ['accountRole' => 'admin', 'employeeId' => null, 'workspace' => 'hr', 'hasTeam' => false] + $user;
             $hr = notification_data(build_state($hrUser), $hrUser, false);

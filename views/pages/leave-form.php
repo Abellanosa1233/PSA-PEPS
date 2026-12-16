@@ -111,6 +111,7 @@ if ($leave) {
   .toolbar .btn { height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid #b9c5d4; background: #fff; font: 600 12px/30px "Segoe UI", Arial, sans-serif; color: #1b2a3d; text-decoration: none; cursor: pointer; }
   .toolbar .btn.primary { background: #1f4e8c; border-color: #1f4e8c; color: #fff; }
   .toolbar p { flex: 1 1 320px; margin: 0; }
+  .toolbar p.cancelled { color: #8a1c1c; }
   .empty { max-width: 520px; margin: 40px auto; padding: 24px; border-radius: 8px; background: #fff; text-align: center; font: 14px/1.5 "Segoe UI", Arial, sans-serif; }
   .sheet-wrap { overflow-x: auto; padding: 16px; }
   .sheet { width: 194mm; margin: 0 auto; padding: 5mm; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); }
@@ -161,7 +162,11 @@ if ($leave) {
     <a class="btn" href="<?= h($back) ?>"><?= $isAdmin ? 'Back to Time off' : 'Back to My time off' ?></a>
     <?php if ($leave): ?>
         <button class="btn primary" type="button" onclick="window.print()"><?= $cdo ? 'Print CDO form' : 'Print leave form' ?></button>
-        <p><strong>Filled in from the request.</strong> Blank lines are for signing and for HR’s action. Use A4 paper.</p>
+        <?php if ($leave['status'] === 'cancelled'): ?>
+            <p class="cancelled"><strong>This request was cancelled<?= !empty($leave['decidedAt']) ? ' on ' . h(date('M j, Y', strtotime($leave['decidedAt']))) : '' ?>.</strong><?= trim((string) ($leave['decisionNote'] ?? '')) !== '' ? ' Reason: ' . h($leave['decisionNote']) : '' ?></p>
+        <?php else: ?>
+            <p><strong>Filled in from the request.</strong> Blank lines are for signing and for HR’s action. Use A4 paper.</p>
+        <?php endif; ?>
     <?php endif; ?>
 </div>
 <?php if (!$leave): ?>

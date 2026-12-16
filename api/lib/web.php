@@ -71,7 +71,7 @@ function action_success_message(string $action, array $input): string
         'employee.delete' => 'Employee deleted.',
         'leave.create' => empty($input['approveNow']) ? 'Leave request submitted.' : 'Leave request approved.',
         'leave.decide' => ($input['status'] ?? '') === 'approved' ? 'Leave request approved.' : 'Leave request declined.',
-        'leave.cancel' => 'Leave request canceled.',
+        'leave.cancel' => 'Leave request cancelled. It stays in the records with your reason.',
         'employee.request.create' => 'Request submitted for review.',
         'coe.request' => 'Certificate of Employment request sent to HR.',
         'coe.update' => 'COE corrections saved.',
@@ -299,7 +299,7 @@ function status_badge(string $status): void
     $badges = [
         'submitted' => ['Submitted', 'plain'],
         'sent' => ['Sent', 'ok'],
-        'approved' => ['Approved', 'ok'], 'pending' => ['Pending', 'warn'], 'rejected' => ['Declined', 'bad'],
+        'approved' => ['Approved', 'ok'], 'pending' => ['Pending', 'warn'], 'rejected' => ['Declined', 'bad'], 'cancelled' => ['Cancelled', 'plain'],
         'office' => ['In office', 'ok'], 'remote' => ['Remote', ''], 'away' => ['Away', 'warn'],
         'special_order' => ['On Special Order', ''], 'travel_order' => ['On Travel Order', ''], // out on official business
         'leave' => ['On leave', 'warn'], 'offboarded' => ['Offboarded', 'plain'],

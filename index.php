@@ -361,10 +361,12 @@ try {
             elseif ($action === 'document.upload') $result = act_document_upload($input, $user, leave_attachment_upload($_FILES['document'] ?? [], 'document'));
             elseif ($action === 'coe.send') $result = act_coe_send($input, $user, leave_attachment_upload($_FILES['certificatePdf'] ?? [], 'certificatePdf', COE_PDF_MAX_MB));
             elseif ($action === 'leave.create') {
+                ensure_request_actors();
                 $result = act_leave_create($input, $user, leave_attachment_upload($_FILES['attachment'] ?? []));
                 if ($page === 'request-leave') unset($_SESSION['leave_draft']);
             } else {
                 $handler = action_handler($action);
+                ensure_request_actors(); // before any action's transaction: the columns for who filed a request (request-actors.php)
                 $result = record_change_held($action, $user) ? record_change_hold($action, $handler, $input, $user) : $handler($input, $user); // an employee's own edit waits for HR
                 if (in_array($action, ['employee.request.create', 'specialorder.update'], true) && $page === 'special-order-request') unset($_SESSION['so_draft']);
             }

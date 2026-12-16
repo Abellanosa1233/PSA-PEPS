@@ -187,7 +187,8 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             $l = $before['leave'] ?? null;
             $what = $l ? $l['leave_type'] . ' (' . system_log_dates($l['start_date'], $l['end_date']) . ', ' . rtrim(rtrim((string) $l['days'], '0'), '.') . ' day' . ((float) $l['days'] === 1.0 ? '' : 's') . ')' : 'leave request #' . ($in['id'] ?? '?');
             $empId = $l ? (int) $l['emp_id'] : null;
-            return ['Leave', ($action === 'leave.decide' ? $verdict($in['status'] ?? '') : 'Cancelled') . ' ' . $who($empId) . ' ' . $what, $empId];
+            $why = trim((string) ($in['note'] ?? ''));
+            return ['Leave', ($action === 'leave.decide' ? $verdict($in['status'] ?? '') : 'Cancelled') . ' ' . $who($empId) . ' ' . $what . ($why !== '' ? ': ' . mb_strimwidth($why, 0, 200, '…') : ''), $empId];
 
         // Special / Travel Orders and COE
         case 'employee.request.create':

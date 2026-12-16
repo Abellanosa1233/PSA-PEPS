@@ -211,13 +211,14 @@ function hr_corrections_card(array $state): void
     $people = array_column($state['employees'], null, 'id');
     card('Attendance corrections to review');
     $correctionPage = paginate($pending, 'correctionPage', 10);
-    web_table(['Employee', 'Date', 'Requested change', 'Reason', 'Actions'], array_map(function ($c) use ($people) {
+    web_table(['Employee', 'Date', 'Requested change', 'Reason', 'Filed by', 'Actions'], array_map(function ($c) use ($people) {
         $person = $people[$c['empId']] ?? null;
         return [
             $person ? employee_name($person) : 'Former employee',
             (new DateTimeImmutable($c['date']))->format('D, M j, Y'),
             correction_asked_text($c['asked'] ?? []),
             $c['reason'],
+            function () use ($c) { echo request_actor_cell($c['filedBy'] ?? 'Not recorded'); },
             function () use ($c) {
                 if (!decision_allowed((int) $c['empId'])) { echo '<span class="muted">Your request</span>'; return; }
                 action_button('correction.decide', 'Approve', ['id' => $c['id'], 'status' => 'approved']);

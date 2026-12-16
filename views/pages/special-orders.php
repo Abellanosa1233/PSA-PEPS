@@ -38,6 +38,8 @@ $counts = ['' => count($orders)];
 foreach ($orders as $o) { $s = special_order_stage($o); $counts[$s] = ($counts[$s] ?? 0) + 1; }
 $stage = is_string($_GET['stage'] ?? null) && array_key_exists($_GET['stage'], $stages) ? $_GET['stage'] : '';
 if ($stage !== '') $orders = array_values(array_filter($orders, function ($o) use ($stage) { return special_order_stage($o) === $stage; }));
+// Newest first: open ones by when they were filed (as loaded), the archive by when each was signed or declined.
+if ($archive) usort($orders, function ($a, $b) { return [$b['signedAt'] ?: $b['decidedAt'] ?: $b['createdAt'], $b['id']] <=> [$a['signedAt'] ?: $a['decidedAt'] ?: $a['createdAt'], $a['id']]; });
 $listQuery = ($archive ? ['archive' => 1] : []) + ($stage !== '' ? ['stage' => $stage] : []) + ($search !== '' ? ['q' => $search] : []);
 $steps = [
     ['Request', $isAdmin ? 'Employees fill in the request form: persons travelling, purpose, date and place of travel.' : 'Fill in the request form: persons travelling, purpose, date and place of travel.'],
@@ -127,7 +129,7 @@ $editFields = function (array $o) {
     <?php endif; ?>
     <?php
     card($archive ? 'Archived Special Orders' : ($isAdmin ? 'Special Order requests' : 'My Special Order requests'));
-    $headers = $isAdmin ? ['Employee', 'SO No.', 'Activity', 'Dates', $archive ? 'Signed' : 'Submitted', 'Current stage'] : ['Activity', 'SO No.', 'Venue', 'Dates', $archive ? 'Signed' : 'Submitted', 'Current stage'];
+    $headers = $isAdmin ? ['Employee', 'SO No.', 'Activity', 'Dates', $archive ? 'Signed' : 'Submitted', 'Filed by', 'Current stage'] : ['Activity', 'SO No.', 'Venue', 'Dates', $archive ? 'Signed' : 'Submitted', 'Filed by', 'Current stage'];
     web_table($headers, array_map(function ($o, $index) use ($groups, $nameOf, $fmt, $archive, $isAdmin) {
         $members = $groups[$o['docId']] ?? [$o];
         $label = $isAdmin ? (count($members) > 1 ? $nameOf($o['empId']) . ' +' . (count($members) - 1) : $nameOf($o['empId'])) : $o['purpose'];
@@ -158,9 +160,10 @@ $editFields = function (array $o) {
             }
         };
         $number = special_order_plain_text((string) $o['soNumber']) ?: '—'; // the editor stores it as formatted text
+        $filedBy = function () use ($o) { echo request_actor_cell($o['filedBy'] ?? 'Not recorded'); };
         return $isAdmin
-            ? [$open, $number, $o['purpose'], special_order_dates($o['start'], $o['end']), $when, $status]
-            : [$open, $number, $o['destination'] ?: '—', special_order_dates($o['start'], $o['end']), $when, $status];
+            ? [$open, $number, $o['purpose'], special_order_dates($o['start'], $o['end']), $when, $filedBy, $status]
+            : [$open, $number, $o['destination'] ?: '—', special_order_dates($o['start'], $o['end']), $when, $filedBy, $status];
     }, $rows, array_keys($rows)));
     pagination($pageRows, 'special-orders', $listQuery, 'requests');
     echo '</section>';
@@ -208,6 +211,7 @@ $editFields = function (array $o) {
                     <?php if ($o['destination']): ?><span><strong>Venue</strong><span><?= h($o['destination']) ?></span></span><?php endif; ?>
                     <span><strong>Dates</strong><span><?= h(special_order_dates($o['start'], $o['end'])) ?></span></span>
                     <span><strong>Submitted</strong><span><?= h($fmt($o['createdAt'])) ?></span></span>
+                    <span><strong>Filed by</strong><span><?= h($o['filedBy'] ?? 'Not recorded') ?></span></span>
                     <?php if (in_array($stage, ['for_signature', 'signed'], true) && ($o['preparedBy'] ?? $o['decidedBy'])): ?>
                         <?php // Preparing the SO isn't its approval: that's the CSS's signature on the printed copy. ?>
                         <span><strong>Prepared by</strong><span><?= h((string) ($o['preparedBy'] ?? $o['decidedBy'])) ?></span></span>

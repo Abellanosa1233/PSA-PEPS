@@ -300,14 +300,15 @@ function record_changes_by_hr(int $empId, string $since = '-60 days', int $limit
         [$empId, date('Y-m-d H:i:s', strtotime($since))])->fetchAll());
 }
 
-/* Employees' own edits (what HR is told of), the ones waiting for HR first, however old; not the viewer's own. */
+/* Employees' own edits (what HR is told of): the ones waiting for HR are always included, however old; listed newest
+   first. Not the viewer's own. */
 function record_changes_self_edits(int $exceptUserId, string $since = '-60 days', int $limit = 50): array
 {
     ensure_record_changes();
-    return array_map('record_change_row', q(RECORD_CHANGE_SELECT . " WHERE c.self_edit = 1 AND e.id IS NOT NULL AND c.status NOT IN ('replaced', 'withdrawn')
+    return record_changes_newest_first(array_map('record_change_row', q(RECORD_CHANGE_SELECT . " WHERE c.self_edit = 1 AND e.id IS NOT NULL AND c.status NOT IN ('replaced', 'withdrawn')
             AND (c.status = 'pending' OR c.created_at >= ?) AND (c.actor_user_id IS NULL OR c.actor_user_id <> ?)
             ORDER BY c.status = 'pending' DESC, c.created_at DESC, c.id DESC LIMIT " . (int) $limit,
-        [date('Y-m-d H:i:s', strtotime($since)), $exceptUserId])->fetchAll());
+        [date('Y-m-d H:i:s', strtotime($since)), $exceptUserId])->fetchAll()));
 }
 
 /* This employee's own edits that went to HR, newest first. */
@@ -319,12 +320,19 @@ function record_changes_own(int $empId, string $since = '-60 days', int $limit =
         [$empId, date('Y-m-d H:i:s', strtotime($since))])->fetchAll());
 }
 
-/* Every change to this employee's details, by them or by HR, the one waiting for HR first, then newest. */
+/* Every change to this employee's details, by them or by HR, newest first (the one waiting for HR is always included). */
 function record_changes_of(int $empId, int $limit = 10): array
 {
     ensure_record_changes();
-    return array_map('record_change_row', q(RECORD_CHANGE_SELECT . " WHERE c.emp_id = ? AND c.status <> 'replaced'
-            ORDER BY c.status = 'pending' DESC, c.created_at DESC, c.id DESC LIMIT " . (int) $limit, [$empId])->fetchAll());
+    return record_changes_newest_first(array_map('record_change_row', q(RECORD_CHANGE_SELECT . " WHERE c.emp_id = ? AND c.status <> 'replaced'
+            ORDER BY c.status = 'pending' DESC, c.created_at DESC, c.id DESC LIMIT " . (int) $limit, [$empId])->fetchAll()));
+}
+
+/* The query picks pending edits first so a short list never drops one; they are shown by date like the rest. */
+function record_changes_newest_first(array $rows): array
+{
+    usort($rows, function ($a, $b) { return [$b['createdAt'], $b['id']] <=> [$a['createdAt'], $a['id']]; });
+    return $rows;
 }
 
 /* The employee's edit waiting for HR, if there is one. */

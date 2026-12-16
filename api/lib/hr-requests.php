@@ -318,7 +318,7 @@ function hr_requests_for_staff(string $topic, string $search): array
                      (SELECT COUNT(*) FROM hr_request_messages m WHERE m.request_id = r.id) AS message_count
               FROM hr_requests r LEFT JOIN employees e ON e.id = r.emp_id"
         . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
-        . " ORDER BY r.status = 'open' DESC, r.updated_at DESC, r.id DESC", $params)->fetchAll();
+        . ' ORDER BY r.updated_at DESC, r.id DESC', $params)->fetchAll(); // latest activity first, open or resolved
 }
 
 /* Requests waiting for this HR member: new ones nobody has accepted, and their own that the employee answered.
@@ -548,6 +548,7 @@ function hr_request_correction_panel(array $request, array $user, bool $asStaff,
         </div>
         <dl>
             <div><dt>Day</dt><dd><?= h((new DateTimeImmutable($c['work_date']))->format('D, M j, Y')) ?></dd></div>
+            <div><dt>Filed by</dt><dd><?= h(request_actor_label($c['filed_by_name'] ?? '', $c['filed_by_role'] ?? '')) ?></dd></div>
             <div><dt>Asked for</dt><dd><?= h(correction_asked_text(correction_asked($c))) ?><small class="muted">The other times stay as recorded.</small></dd></div>
             <div><dt><?= $c['status'] === 'approved' ? 'DTR shows' : 'DTR shows now' ?></dt><dd><?= h($now) ?></dd></div>
         </dl>

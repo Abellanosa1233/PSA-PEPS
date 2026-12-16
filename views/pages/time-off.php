@@ -4,7 +4,7 @@ $section = (string) ($_GET['section'] ?? 'leave');
 $activeSection = in_array($section, ['leave', 'balances', 'employee', 'team'], true) ? $section : 'leave';
 $type = (string) ($_GET['type'] ?? '');
 $search = trim((string) ($_GET['q'] ?? ''));
-$tabs = ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Declined', '' => 'All'];
+$tabs = ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Declined', 'cancelled' => 'Cancelled', '' => 'All'];
 $counts = array_count_values(array_column($state['leaves'], 'status'));
 $counts[''] = count($state['leaves']);
 $employees = employee_options($state['employees']);

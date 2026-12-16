@@ -29,7 +29,7 @@ $mine = array_values(array_filter($state['employeeRequests'], function ($r) use 
 // Each request opens its details (clicking the row, or View): what was asked for, as it goes on the certificate.
 $dialogs = '';
 card('My COE requests');
-web_table(['Project', 'Area of assignment', 'Period covered', 'Status', 'Actions'], array_map(function ($request) use ($me, $documents, &$dialogs) {
+web_table(['Project', 'Area of assignment', 'Period covered', 'Filed by', 'Status', 'Actions'], array_map(function ($request) use ($me, $documents, &$dialogs) {
     $document = $documents[$request['coeDocumentId'] ?? 0] ?? null;
     $hasCopy = ($document['empId'] ?? null) === $me;
     $details = json_decode((string) $request['details'], true) ?: [];
@@ -47,6 +47,7 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Status', 'Actions
         . $fact('Area of assignment', h($request['destination']))
         . $fact('Period covered', h(self_date_range($request['start'], $request['end'] ?: $request['start'])))
         . $fact('Requested on', h($date($request['createdAt'] ?? null)))
+        . $fact('Filed by', h($request['filedBy'] ?? 'Not recorded'))
         . $fact('Other activity', $activity !== '' && $activityStart !== '' ? h($activity . ' · ' . self_date_range($activityStart, $activityEnd)) : 'None', true);
     $dialogs .= '<dialog class="modal sign-out-dialog wide leave-review-dialog" id="' . h($id) . '" aria-labelledby="' . h($id) . '-title">'
         . '<div class="modal-head"><div><h2 id="' . h($id) . '-title">Certificate of Employment request</h2><p>' . h($request['purpose']) . '</p></div>'
@@ -59,6 +60,7 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Status', 'Actions
         $request['purpose'],
         $request['destination'],
         self_date_range($request['start'], $request['end'] ?: $request['start']),
+        function () use ($request) { echo request_actor_cell($request['filedBy'] ?? 'Not recorded'); },
         function () use ($hasCopy) {
             status_badge($hasCopy ? 'approved' : 'submitted');
         },

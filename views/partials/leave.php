@@ -58,6 +58,55 @@ function leave_decline_button(array $l, string $name = '', string $class = 'btn 
     echo '<button type="button" class="' . h($class) . '" data-leave-decline="' . (int) $l['id'] . '" data-leave-what="' . h(trim($name . ' · ' . $l['type'] . ' · ' . self_date_range($l['start'], $l['end']), ' ·')) . '" aria-haspopup="dialog">Decline</button>';
 }
 
+/* Cancel request: opens leave_cancel_dialog(), which asks why. The request stays in the records as Cancelled. */
+function leave_cancel_button(array $l, string $name = '', string $class = 'btn', string $label = 'Cancel request'): void
+{
+    $GLOBALS['leaveCancelUsed'] = true;
+    echo '<button type="button" class="' . h($class) . '" data-leave-cancel-open="' . (int) $l['id'] . '" data-leave-what="' . h(trim($name . ' · ' . $l['type'] . ' · ' . self_date_range($l['start'], $l['end']), ' ·')) . '"'
+        . ' data-leave-approved="' . ($l['status'] === 'approved' ? '1' : '') . '" aria-haspopup="dialog">' . h($label) . '</button>';
+}
+
+function leave_cancel_dialog(): void
+{
+    if (empty($GLOBALS['leaveCancelUsed']) || !empty($GLOBALS['leaveCancelShown'])) return;
+    $GLOBALS['leaveCancelShown'] = true;
+    ?>
+    <dialog class="modal sign-out-dialog leave-decline-dialog" id="leave-cancel-dialog" aria-labelledby="leave-cancel-title">
+        <?php post_form('leave.cancel', ['id' => '']); ?>
+            <div class="modal-head"><div><h2 id="leave-cancel-title">Cancel leave request</h2><p data-leave-cancel-what></p></div></div>
+            <div class="modal-body">
+                <div class="field">
+                    <label for="leave-cancel-note">Reason for cancelling *</label>
+                    <textarea class="input" id="leave-cancel-note" name="note" rows="4" maxlength="255" required></textarea>
+                    <small class="hint" data-leave-cancel-hint>The request stays in the records as Cancelled, with this reason. Its days are no longer held.</small>
+                </div>
+            </div>
+            <div class="modal-foot"><button class="btn" type="button" data-leave-cancel-close>Keep request</button><button class="btn danger" type="submit">Cancel request</button></div>
+        </form>
+    </dialog>
+    <script>
+        (function () {
+            var dialog = document.getElementById('leave-cancel-dialog');
+            var form = dialog.querySelector('form');
+            var hint = dialog.querySelector('[data-leave-cancel-hint]');
+            var plain = hint.textContent;
+            document.addEventListener('click', function (event) {
+                var button = event.target.closest('[data-leave-cancel-open]');
+                if (!button) return;
+                event.stopPropagation();
+                form.elements.id.value = button.dataset.leaveCancelOpen;
+                form.elements.note.value = '';
+                dialog.querySelector('[data-leave-cancel-what]').textContent = button.dataset.leaveWhat || '';
+                hint.textContent = button.dataset.leaveApproved ? plain + ' This leave was already approved: the days go back to the balance.' : plain;
+                dialog.showModal();
+                form.elements.note.focus();
+            }, true);
+            dialog.querySelector('[data-leave-cancel-close]').addEventListener('click', function () { dialog.close(); });
+        }());
+    </script>
+    <?php
+}
+
 function leave_decline_dialog(): void
 {
     if (empty($GLOBALS['leaveDeclineUsed']) || !empty($GLOBALS['leaveDeclineShown'])) return;
@@ -101,12 +150,13 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
     $names = employee_options($state['employees']);
     $employeeRecords = array_column($state['employees'], null, 'id');
     if ($employeeOnly) {
-        web_table(['Type', 'Dates', 'Days', 'Reason', 'Status', 'Actions'], array_map(function ($l) use ($state, $canDecide) {
+        web_table(['Type', 'Dates', 'Days', 'Reason', 'Filed by', 'Status', 'Actions'], array_map(function ($l) use ($state, $canDecide) {
             return [
                 $l['type'],
                 function () use ($l) { echo h($l['start'] . ' - ' . $l['end']); },
                 days_label($l['days']),
                 $l['reason'] !== '' ? $l['reason'] : '—',
+                function () use ($l) { echo request_actor_cell($l['filedBy'] ?? 'Not recorded'); },
                 function () use ($l) { return status_badge($l['status']); },
                 function () use ($l, $state, $canDecide) {
                     if ($l['status'] === 'pending' && $canDecide && decision_allowed((int) $l['empId'])) {
@@ -114,12 +164,13 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
                         leave_decline_button($l);
                     }
                     if ($l['status'] === 'pending' || ($l['status'] === 'approved' && $l['end'] >= $state['today'])) {
-                        confirm_action('leave.cancel', 'Cancel', 'Cancel this leave request?', ['id' => $l['id']]);
+                        leave_cancel_button($l, '', 'btn', 'Cancel');
                     }
                 },
             ];
         }, $leaves));
         leave_decline_dialog();
+        leave_cancel_dialog();
         return;
     }
     if ($compact) {
@@ -148,7 +199,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
     $hasActions = $showActions;
     // Time off (employee details shown): each request opens its details, where it is approved or declined (leave_review_dialogs).
     $review = $employeeDetails && !$showActions;
-    $headers = ['Employee', 'Type', 'Dates', 'Days', 'Reason', 'Status'];
+    $headers = ['Employee', 'Type', 'Dates', 'Days', 'Reason', 'Filed by', 'Status'];
     if ($hasActions || $review) $headers[] = 'Actions';
     web_table($headers, array_map(function ($l) use ($names, $employeeRecords, $employeeDetails, $canDecide, $hasActions, $canCancelLeave, $review) {
         $employeeCell = $names[$l['empId']] ?? 'Former employee';
@@ -157,7 +208,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
             $employeeCell = function () use ($employee) { employee_detail_trigger($employee); };
         }
         $row = [
-            $employeeCell, $l['type'], $l['start'] . ' – ' . $l['end'], days_label($l['days']), function () use ($l) { echo h(trim((string) $l['reason']) !== '' ? $l['reason'] : '—'); if (!empty($l['hasAttachment'])) echo '<span class="sub"><a href="' . h(page_url('leave-file', ['id' => $l['id']])) . '" target="_blank" rel="noopener">View document</a></span>'; }, function () use ($l) { return status_badge($l['status']); },
+            $employeeCell, $l['type'], self_date_range($l['start'], $l['end']), days_label($l['days']), function () use ($l) { echo h(trim((string) $l['reason']) !== '' ? $l['reason'] : '—'); if (!empty($l['hasAttachment'])) echo '<span class="sub"><a href="' . h(page_url('leave-file', ['id' => $l['id']])) . '" target="_blank" rel="noopener">View document</a></span>'; }, function () use ($l) { echo request_actor_cell($l['filedBy'] ?? 'Not recorded'); }, function () use ($l) { return status_badge($l['status']); },
         ];
         if ($hasActions) {
             $row[] = function () use ($l, $canDecide, $canCancelLeave, $names) {
@@ -165,9 +216,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
                     action_button('leave.decide', 'Approve', ['id' => $l['id'], 'status' => 'approved']);
                     leave_decline_button($l, $names[$l['empId']] ?? '');
                 }
-                if ($canCancelLeave($l)) {
-                    confirm_action('leave.cancel', 'Cancel request', 'Remove this leave request?', ['id' => $l['id']]);
-                }
+                if ($canCancelLeave($l)) leave_cancel_button($l, $names[$l['empId']] ?? '');
             };
         } elseif ($review) {
             $row[] = function () use ($l, $canDecide) {
@@ -179,6 +228,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
     }, $leaves));
     if ($review) leave_review_dialogs($state, $leaves, $canDecide, $canCancelLeave);
     leave_decline_dialog();
+    leave_cancel_dialog();
 }
 
 /* The details of each leave request on the Time off page, opened by clicking its row: everything about the
@@ -207,9 +257,11 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
                     <div><dt>Dates</dt><dd><?= h($l['start'] === $l['end'] ? $date($l['start']) : $date($l['start']) . ' – ' . $date($l['end'])) ?></dd></div>
                     <div><dt>Days</dt><dd><?= h(days_label($l['days'])) ?> · <?= h($dayLength) ?></dd></div>
                     <div><dt>Filed on</dt><dd><?= h($date($l['createdAt'] ?? null)) ?></dd></div>
-                    <?php if ($l['status'] !== 'pending' && !empty($l['decidedAt'])): ?><div><dt><?= $l['status'] === 'approved' ? 'Approved on' : 'Decided on' ?></dt><dd><?= h($date($l['decidedAt'])) ?></dd></div><?php endif; ?>
+                    <div><dt>Filed by</dt><dd><?= h($l['filedBy'] ?? 'Not recorded') ?></dd></div>
+                    <?php if ($l['status'] !== 'pending'): ?><div><dt><?= ['approved' => 'Approved by', 'cancelled' => 'Cancelled by', 'rejected' => 'Declined by'][$l['status']] ?? 'Decided by' ?></dt><dd><?= h(($l['decidedBy'] ?? '') !== '' ? $l['decidedBy'] : 'Not recorded') ?></dd></div><?php endif; ?>
+                    <?php if ($l['status'] !== 'pending' && !empty($l['decidedAt'])): ?><div><dt><?= ['approved' => 'Approved on', 'cancelled' => 'Cancelled on', 'rejected' => 'Declined on'][$l['status']] ?? 'Decided on' ?></dt><dd><?= h($date($l['decidedAt'])) ?></dd></div><?php endif; ?>
                     <div class="wide"><dt>Reason</dt><dd><?= h(trim((string) $l['reason']) !== '' ? $l['reason'] : '—') ?></dd></div>
-                    <?php if ($l['status'] === 'rejected' && ($l['decisionNote'] ?? '') !== ''): ?><div class="wide"><dt>Reason for declining</dt><dd><?= h($l['decisionNote']) ?></dd></div><?php endif; ?>
+                    <?php if (in_array($l['status'], ['rejected', 'cancelled'], true) && ($l['decisionNote'] ?? '') !== ''): ?><div class="wide"><dt><?= $l['status'] === 'cancelled' ? 'Reason for cancelling' : 'Reason for declining' ?></dt><dd><?= h($l['decisionNote']) ?></dd></div><?php endif; ?>
                     <?php if (!empty($l['hasAttachment'])): ?><div class="wide"><dt>Supporting document</dt><dd><a href="<?= h(page_url('leave-file', ['id' => $l['id']])) ?>" target="_blank" rel="noopener">View document</a></dd></div><?php endif; ?>
                 </dl>
                 <?php if ($l['status'] === 'pending' && !$decide): ?>
@@ -218,7 +270,7 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
             </div>
             <div class="modal-foot leave-review-actions">
                 <?php if ($canCancelLeave($l)): ?>
-                    <?php post_form('leave.cancel', ['id' => $l['id']], true); ?><button type="submit" class="btn" data-leave-cancel>Cancel request</button></form>
+                    <?php leave_cancel_button($l, $name); ?>
                 <?php endif; ?>
                 <a class="btn" href="<?= h(page_url('leave-form', ['id' => $l['id']])) ?>" target="_blank" rel="noopener"><?= $l['type'] === LEAVE_CDO ? 'CDO form' : 'Leave form' ?></a>
                 <span class="leave-review-spacer"></span>
@@ -247,11 +299,6 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
                 });
                 dialog.addEventListener('close', function () { button.focus(); });
                 dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
-            });
-            document.querySelectorAll('[data-leave-cancel]').forEach(function (button) {
-                button.form.addEventListener('submit', function (event) {
-                    if (!window.confirm('Remove this leave request?')) event.preventDefault();
-                });
             });
         }());
     </script>

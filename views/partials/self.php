@@ -8,6 +8,7 @@ function self_leave_status(array $leave, string $today): array
 {
     if ($leave['status'] === 'approved') return $leave['end'] < $today ? ['Taken', 'plain'] : ['Approved', 'ok'];
     if ($leave['status'] === 'rejected') return ['Declined', 'bad'];
+    if ($leave['status'] === 'cancelled') return ['Cancelled', 'plain'];
     return ['Pending', 'warn'];
 }
 
@@ -45,12 +46,7 @@ function self_leave_requests_card(array $state, int $id, int $limit = 4): void
 {
     $mine = array_values(array_filter($state['leaves'], function ($l) use ($id) { return $l['empId'] === $id; }));
     $today = $state['today'];
-    // Upcoming and pending first (soonest first), then past requests (most recent first).
-    usort($mine, function ($a, $b) use ($today) {
-        $af = $a['end'] >= $today; $bf = $b['end'] >= $today;
-        if ($af !== $bf) return $af ? -1 : 1;
-        return $af ? strcmp($a['start'], $b['start']) : strcmp($b['start'], $a['start']);
-    });
+    usort($mine, function ($a, $b) { return $b['id'] <=> $a['id']; }); // newest filed first, as on My time off
     echo '<section class="card"><div class="card-head"><h3>My leave requests</h3><a class="link-btn" href="' . h(page_url('my-time-off')) . '">View all requests ' . icon('arrowRight', 14) . '</a></div>';
     if (!$mine) {
         echo '<div class="empty"><strong>No leave requests yet</strong><span>Use Request leave to send one to HR.</span></div></section>';
@@ -341,14 +337,14 @@ function self_recent_attendance(array $state, int $id, int $days = 14): void
 function self_leave_history_card(array $state, int $id): void
 {
     $today = $state['today'];
-    $filters = ['' => 'All statuses', 'pending' => 'Pending', 'approved' => 'Approved', 'taken' => 'Taken', 'declined' => 'Declined'];
+    $filters = ['' => 'All statuses', 'pending' => 'Pending', 'approved' => 'Approved', 'taken' => 'Taken', 'declined' => 'Declined', 'cancelled' => 'Cancelled'];
     $filter = (string) ($_GET['status'] ?? '');
     if (!isset($filters[$filter])) $filter = '';
     $mine = array_values(array_filter($state['leaves'], function ($l) use ($id, $today, $filter) {
         if ($l['empId'] !== $id) return false;
         return $filter === '' || strtolower(self_leave_status($l, $today)[0]) === $filter;
     }));
-    usort($mine, function ($a, $b) { return strcmp($b['start'], $a['start']) ?: $b['id'] <=> $a['id']; });
+    usort($mine, function ($a, $b) { return $b['id'] <=> $a['id']; }); // newest filed first
     $page = paginate($mine, 'leavePage');
 
     echo '<section class="card self-leave-history"><div class="card-head"><h3>Leave request history</h3>';
@@ -360,7 +356,7 @@ function self_leave_history_card(array $state, int $id): void
         echo '<div class="empty"><strong>' . ($filter === '' ? 'No leave requests yet' : 'No ' . strtolower($filters[$filter]) . ' requests') . '</strong><span>Use Request leave to send one to HR.</span></div></section>';
         return;
     }
-    echo '<div class="table-wrap"><table class="data"><thead><tr><th>Leave type</th><th>Dates</th><th>Duration</th><th>Submitted</th><th>Status</th><th class="num"><span class="sr-only">Actions</span></th></tr></thead><tbody>';
+    echo '<div class="table-wrap"><table class="data"><thead><tr><th>Leave type</th><th>Dates</th><th>Duration</th><th>Submitted</th><th>Filed by</th><th>Status</th><th class="num"><span class="sr-only">Actions</span></th></tr></thead><tbody>';
     $dialogs = '';
     foreach ($page['rows'] as $l) {
         [$label, $style] = self_leave_status($l, $today);
@@ -370,11 +366,13 @@ function self_leave_history_card(array $state, int $id): void
             . '<td class="tabular">' . h(self_date_range($l['start'], $l['end'])) . '</td>'
             . '<td>' . h(days_label($l['days'])) . ($l['dayLength'] !== 'full' ? '<span class="sub">' . ($l['dayLength'] === 'am' ? 'Morning' : 'Afternoon') . '</span>' : '') . '</td>'
             . '<td class="tabular">' . h((new DateTimeImmutable(substr($l['createdAt'], 0, 10)))->format('M j, Y')) . '</td>'
+            . '<td>' . request_actor_cell($l['filedBy'] ?? 'Not recorded') . '</td>'
             . '<td><span class="badge ' . $style . '">' . $label . '</span></td><td class="actions">';
-        if ($l['status'] === 'pending') confirm_action('leave.cancel', 'Cancel', 'Withdraw this leave request?', ['id' => $l['id']]);
+        if ($l['status'] === 'pending') leave_cancel_button($l, '', 'btn sm', 'Cancel');
         echo '</td></tr>';
     }
     echo '</tbody></table></div>';
+    leave_cancel_dialog();
     pagination($page, 'my-time-off', $filter === '' ? [] : ['status' => $filter], 'requests', 'leavePage');
     echo $dialogs;
     // Clicking anywhere on a row (except its Cancel button) opens that request's details, as on Special Orders.
@@ -406,11 +404,13 @@ function self_leave_details_dialog(array $l, string $label, string $style): stri
         . $fact('Status', '<span class="badge ' . h($style) . '">' . h($label) . '</span>')
         . $fact('Dates', h(self_date_range($l['start'], $l['end'])))
         . $fact('Duration', $duration)
-        . $fact('Submitted', h((new DateTimeImmutable(substr($l['createdAt'], 0, 10)))->format('M j, Y'))); // stored as a date only
-    if ($l['decidedAt'] && $l['status'] !== 'pending') $facts .= $fact($l['status'] === 'rejected' ? 'Declined on' : 'Approved on', h($fmt($l['decidedAt'])));
+        . $fact('Submitted', h((new DateTimeImmutable(substr($l['createdAt'], 0, 10)))->format('M j, Y'))) // stored as a date only
+        . $fact('Filed by', h($l['filedBy'] ?? 'Not recorded'));
+    if ($l['status'] !== 'pending') $facts .= $fact(['approved' => 'Approved by', 'cancelled' => 'Cancelled by', 'rejected' => 'Declined by'][$l['status']] ?? 'Decided by', h(($l['decidedBy'] ?? '') !== '' ? $l['decidedBy'] : 'Not recorded'));
+    if ($l['decidedAt'] && $l['status'] !== 'pending') $facts .= $fact(['rejected' => 'Declined on', 'cancelled' => 'Cancelled on'][$l['status']] ?? 'Approved on', h($fmt($l['decidedAt'])));
     elseif ($l['status'] === 'pending') $facts .= $fact('Waiting for', 'A decision from HR or your supervisor');
     $facts .= $fact('Reason', $l['reason'] !== '' ? nl2br(h($l['reason'])) : '<span class="muted">No reason given</span>', true);
-    if ($l['status'] === 'rejected' && ($l['decisionNote'] ?? '') !== '') $facts .= $fact('Why it was declined', nl2br(h($l['decisionNote'])), true);
+    if (in_array($l['status'], ['rejected', 'cancelled'], true) && ($l['decisionNote'] ?? '') !== '') $facts .= $fact($l['status'] === 'cancelled' ? 'Why it was cancelled' : 'Why it was declined', nl2br(h($l['decisionNote'])), true);
     if ($l['hasAttachment']) $facts .= $fact('Supporting document', '<a href="' . h(page_url('leave-file', ['id' => $id])) . '" target="_blank" rel="noopener">Open attachment</a>', true);
     return '<dialog class="modal sign-out-dialog wide leave-details" id="leave-details-' . $id . '" aria-labelledby="leave-details-title-' . $id . '">'
         . '<div class="modal-head"><h2 id="leave-details-title-' . $id . '">Leave request</h2></div>'

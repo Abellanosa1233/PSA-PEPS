@@ -91,6 +91,7 @@ try {
     if ($method !== 'POST') fail('Use POST.', 405);
     $user = require_user();
     authorize_action($action, $in, $user);
+    ensure_request_actors(); // before any action's transaction (api/lib/request-actors.php)
     $logBefore = system_log_snapshot($action, $in);
     $changeBefore = record_change_snapshot($action, $in, $user);
     $result = record_change_held($action, $user) ? record_change_hold($action, $handler, $in, $user) : $handler($in, $user); // an employee's own edit waits for HR

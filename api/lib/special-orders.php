@@ -1001,6 +1001,7 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
                  decision_role, decided_by_user_id, decided_at, so_group_id, so_accommodation, so_travel_time, so_added_by_hr)
                VALUES (?, 'special_order', ?, ?, ?, ?, ?, 'approved', 'hr_admin', ?, NOW(), ?, ?, ?, 1)",
                 [$empId, $row['purpose'], $row['destination'], $row['start_date'], $row['end_date'], $row['details'], $user['id'], $leadId, $acc, $tt]);
+            request_actor_stamp('employee_requests', (int) db()->lastInsertId(), $user); // added to the SO by HR
         }
     }
     set_setting('soDefaults', [
@@ -1100,6 +1101,7 @@ function act_special_order_update(array $in, array $user = []): array
                      decision_role, decided_at, so_group_id, so_accommodation, so_travel_time, so_added_by_hr)
                    VALUES (?, 'special_order', ?, ?, ?, ?, ?, 'approved', 'hr_admin', NOW(), ?, 'LIVE-OUT', 'INCLUSIVE', 1)",
                     [$empId, $row['purpose'], $row['destination'], $row['start_date'], $row['end_date'], $row['details'], $row['id']]);
+                request_actor_stamp('employee_requests', (int) db()->lastInsertId(), $user); // whoever added them to the SO
             }
         }
         q('UPDATE employee_requests SET purpose=?, destination=?, start_date=?, end_date=?, details=? WHERE id=? OR so_group_id=?',

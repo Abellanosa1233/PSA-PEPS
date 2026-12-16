@@ -129,7 +129,8 @@ function authorize_action(string $action, array &$in, array $user): void
         case 'leave.cancel':
             $leave = q('SELECT emp_id, status FROM leave_requests WHERE id = ?', [(int) ($in['id'] ?? 0)])->fetch();
             if (!$leave || (int) $leave['emp_id'] !== $me) fail('You can only cancel your own requests.', 403);
-            if ($leave['status'] !== 'pending') fail('Approved time off can only be cancelled by HR. Contact your HR administrator.', 403);
+            if ($leave['status'] === 'approved') fail('Approved time off can only be cancelled by HR. Contact your HR administrator.', 403);
+            if ($leave['status'] !== 'pending') fail('This request was already ' . ($leave['status'] === 'rejected' ? 'declined' : $leave['status']) . '.');
             return;
 
         case 'leave.decide':

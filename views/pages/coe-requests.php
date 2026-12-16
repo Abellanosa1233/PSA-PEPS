@@ -71,7 +71,7 @@ $rows = array_map(function ($request) {
     <div id="coe-archive-results">
     <?php
     card($archive ? 'Archived COE requests' : 'Certificate of Employment requests');
-    $headers = ['Employee', 'Project', 'Period covered', $archive ? 'Sent' : 'Submitted', 'Status'];
+    $headers = ['Employee', 'Project', 'Period covered', $archive ? 'Sent' : 'Submitted', 'Filed by', 'Status'];
     web_table($headers, array_map(function ($request, $index) use ($archive) {
         return [
             function () use ($request, $index) {
@@ -81,6 +81,7 @@ $rows = array_map(function ($request) {
             $request['purpose'],
             $request['period'],
             $archive ? ($request['sentAt'] ? (new DateTimeImmutable($request['sentAt']))->format('M j, Y') : '—') : $request['submitted'],
+            function () use ($request) { echo request_actor_cell($request['filedBy'] ?? 'Not recorded'); },
             function () use ($request) { status_badge($request['archived'] ? 'sent' : 'submitted'); },
         ];
     }, $rows, array_keys($rows)));
@@ -105,6 +106,7 @@ $rows = array_map(function ($request) {
                     <?php employee_request_details($request, false); ?>
                     <span><strong>Period covered</strong><span><?= h($request['period']) ?></span></span>
                     <span><strong>Submitted</strong><span><?= h($request['submitted']) ?></span></span>
+                    <span><strong>Filed by</strong><span><?= h($request['filedBy'] ?? 'Not recorded') ?></span></span>
                 </div>
                 <?php if (!empty($request['coeDocumentId'])): ?><span class="muted">Soft copy sent to the requester.</span><?php endif; ?>
                 <div class="coe-upload-panel" id="coe-send-<?= $index ?>"<?= $uploadOpen ? '' : ' hidden' ?>>

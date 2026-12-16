@@ -960,12 +960,13 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
   overflow-wrap: anywhere;
 }
 .employee-time-off .data th:nth-child(n) { width: auto; }
-.employee-time-off .self-leave-history .data th:nth-child(1) { width: 24%; }
-.employee-time-off .self-leave-history .data th:nth-child(2) { width: 25%; }
-.employee-time-off .self-leave-history .data th:nth-child(3) { width: 13%; }
-.employee-time-off .self-leave-history .data th:nth-child(4) { width: 17%; }
-.employee-time-off .self-leave-history .data th:nth-child(5) { width: 13%; }
-.employee-time-off .self-leave-history .data th:nth-child(6) { width: 8%; }
+.employee-time-off .self-leave-history .data th:nth-child(1) { width: 21%; }
+.employee-time-off .self-leave-history .data th:nth-child(2) { width: 18%; }
+.employee-time-off .self-leave-history .data th:nth-child(3) { width: 10%; }
+.employee-time-off .self-leave-history .data th:nth-child(4) { width: 13%; }
+.employee-time-off .self-leave-history .data th:nth-child(5) { width: 17%; }
+.employee-time-off .self-leave-history .data th:nth-child(6) { width: 12%; }
+.employee-time-off .self-leave-history .data th:nth-child(7) { width: 9%; }
 .employee-time-off .self-leave-breakdown .data th:first-child { width: 40%; }
 .employee-time-off .self-leave-breakdown .data th:nth-child(n+2) { width: 15%; }
 .employee-time-off .self-leave-history .card-head,
@@ -3240,18 +3241,22 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
   min-width: 0;
   table-layout: fixed;
 }
-#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(1) { width: 18%; }
+/* 7 columns (Filed by added): Employee/Activity, SO No., Activity/Venue, Dates, Submitted, Filed by, Current stage. */
+#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(1) { width: 17%; }
 #so-requests-dashboard.so-admin > .web-card table.data th:nth-child(2) { width: 10%; }
-#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(3) { width: 24%; }
-#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(4) { width: 16%; }
-#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(5) { width: 13%; }
-#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(6) { width: 19%; }
-#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(1) { width: 25%; }
+#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(3) { width: 16%; }
+#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(4) { width: 14%; }
+#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(5) { width: 11%; }
+#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(6) { width: 15%; }
+#so-requests-dashboard.so-admin > .web-card table.data th:nth-child(7) { width: 17%; }
+#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(1) { width: 19%; }
 #so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(2) { width: 10%; }
-#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(3) { width: 20%; }
-#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(4) { width: 15%; }
-#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(5) { width: 13%; }
-#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(6) { width: 17%; }
+#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(3) { width: 14%; }
+#so-requests-dashboard > .web-card table.data td:nth-child(2) { white-space: nowrap; overflow-wrap: normal; }
+#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(4) { width: 14%; }
+#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(5) { width: 11%; }
+#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(6) { width: 15%; }
+#so-requests-dashboard:not(.so-admin) > .web-card table.data th:nth-child(7) { width: 17%; }
 #so-requests-dashboard > .web-card table.data :is(th, td) {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -3378,16 +3383,18 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
   #so-requests-dashboard.so-admin > .web-card table.data tbody td:nth-child(3)::before { content: "Activity"; }
   #so-requests-dashboard.so-admin > .web-card table.data tbody td:nth-child(4)::before { content: "Dates"; }
   #so-requests-dashboard.so-admin > .web-card table.data tbody td:nth-child(5)::before { content: "Submitted / signed"; }
-  #so-requests-dashboard.so-admin > .web-card table.data tbody td:nth-child(6) { grid-column: 1 / -1; }
-  #so-requests-dashboard.so-admin > .web-card table.data tbody td:nth-child(6)::before { content: "Current stage"; }
+  #so-requests-dashboard.so-admin > .web-card table.data tbody td:nth-child(6)::before { content: "Filed by"; }
+  #so-requests-dashboard.so-admin > .web-card table.data tbody td:nth-child(7) { grid-column: 1 / -1; }
+  #so-requests-dashboard.so-admin > .web-card table.data tbody td:nth-child(7)::before { content: "Current stage"; }
   #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(1) { grid-column: 1 / -1; }
   #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(1)::before { content: "Activity"; }
   #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(2)::before { content: "SO No."; }
   #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(3)::before { content: "Venue"; }
   #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(4)::before { content: "Dates"; }
   #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(5)::before { content: "Submitted / signed"; }
-  #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(6) { grid-column: 1 / -1; }
-  #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(6)::before { content: "Current stage"; }
+  #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(6)::before { content: "Filed by"; }
+  #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(7) { grid-column: 1 / -1; }
+  #so-requests-dashboard:not(.so-admin) > .web-card table.data tbody td:nth-child(7)::before { content: "Current stage"; }
   #so-requests-dashboard > .web-card table.data tbody tr td:last-child { border-bottom: 0; }
   #so-requests-dashboard > .web-card table.data tbody td[colspan] {
     grid-column: 1 / -1;
@@ -4884,3 +4891,7 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .employee-dialog-section { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--fg-2); text-transform: uppercase; letter-spacing: .04em; }
 .employee-dialog .employee-login legend { font-size: 13px; font-weight: 600; color: var(--fg-2); text-transform: uppercase; letter-spacing: .04em; }
 .employee-dialog .employee-login-email-hint { align-self: end; margin: 0 0 10px; }
+
+/* Decline / Cancel leave request: the form holds the dialog's head, body and foot, one under another. */
+.leave-decline-dialog > form { display: block; padding: 0; gap: 0; }
+.leave-decline-dialog .modal-foot { display: flex; justify-content: flex-end; gap: 8px; }

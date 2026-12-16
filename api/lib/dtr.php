@@ -689,6 +689,7 @@ function act_correction_create(array $in, array $user = [], ?array $file = null)
         q('INSERT INTO attendance_corrections (emp_id, work_date, am_in, am_out, pm_in, pm_out, reason) VALUES (?,?,?,?,?,?,?)',
             [$emp['id'], $day, $slots['amIn'], $slots['amOut'], $slots['pmIn'], $slots['pmOut'], $reason]);
         $id = (int) db()->lastInsertId();
+        request_actor_stamp('attendance_corrections', $id, $user);
         $requestId = null;
         if (!empty($user['id']) && !is_admin($user)) {
             $label = (new DateTimeImmutable($day))->format('l, F j, Y');

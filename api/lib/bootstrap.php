@@ -512,6 +512,8 @@ function ensure_leave_extras(): void
     }
     if (($cols['days'] ?? 'decimal') !== 'decimal') q('ALTER TABLE leave_requests MODIFY days DECIMAL(5,1) NOT NULL');
     if (!isset($cols['day_length'])) q("ALTER TABLE leave_requests ADD COLUMN day_length VARCHAR(10) NOT NULL DEFAULT 'full'");
+    // When it was filed, to the second (was the date only), so the newest request can be listed first.
+    if (($cols['created_at'] ?? 'datetime') === 'date') q('ALTER TABLE leave_requests MODIFY created_at DATETIME NOT NULL');
     if (!isset($cols['attachment'])) q('ALTER TABLE leave_requests ADD COLUMN attachment MEDIUMBLOB NULL, ADD COLUMN attachment_name VARCHAR(160) NULL, ADD COLUMN attachment_type VARCHAR(60) NULL');
     if (!isset($cols['detail'])) q("ALTER TABLE leave_requests ADD COLUMN detail VARCHAR(12) NOT NULL DEFAULT '', ADD COLUMN detail_text VARCHAR(100) NOT NULL DEFAULT ''");
     // 6.D Commutation ('requested', 'not' or '' when not asked), and HR's reason when it declines a request.
@@ -824,3 +826,4 @@ function period_end(string $period): string
 require_once __DIR__ . '/roles.php';
 require_once __DIR__ . '/system-log.php';
 require_once __DIR__ . '/record-changes.php';
+require_once __DIR__ . '/request-actors.php';

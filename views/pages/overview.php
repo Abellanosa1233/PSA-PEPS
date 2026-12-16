@@ -10,7 +10,7 @@ $joined = count(array_filter($active, function ($e) use ($recent, $today) { retu
 $open = array_column(array_filter($state['positions'], function ($p) { return $p['status'] === 'open'; }), null, 'id');
 $pipeline = array_filter($state['candidates'], function ($c) use ($open) { return isset($open[$c['positionId']]) && !in_array($c['stage'], ['Rejected', 'Hired'], true); });
 $pending = array_values(array_filter($state['leaves'], function ($l) { return $l['status'] === 'pending'; }));
-usort($pending, function ($a, $b) { return $a['start'] <=> $b['start']; });
+usort($pending, function ($a, $b) { return $b['id'] <=> $a['id']; }); // newest filed first
 $present = $out = 0;
 $records = attendance_records($state, $today);
 foreach ($records as [, $record, $onLeave]) {

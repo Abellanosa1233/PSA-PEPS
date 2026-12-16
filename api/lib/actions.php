@@ -317,9 +317,12 @@ function act_leave_create(array $in, array $user = [], ?array $attachment = null
     if ($taken + $days > $allow) fail($emp['first_name'] . ' has ' . days_label(max(0, $allow - $taken)) . " of $type left this year (counting pending requests); this request needs " . days_label($days) . '.');
     $status = !empty($in['approveNow']) ? 'approved' : 'pending';
     q('INSERT INTO leave_requests (emp_id,leave_type,start_date,end_date,days,status,reason,created_at,decided_at,day_length,attachment,attachment_name,attachment_type,detail,detail_text,commutation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [$emp['id'], $type, $start, $end, $days, $status, str_in($in, 'reason', 255, false), today(), $status === 'approved' ? date('Y-m-d H:i:s') : null,
+        [$emp['id'], $type, $start, $end, $days, $status, str_in($in, 'reason', 255, false), date('Y-m-d H:i:s'), $status === 'approved' ? date('Y-m-d H:i:s') : null,
          $dayLength, $attachment['bytes'] ?? null, $attachment['name'] ?? null, $attachment['type'] ?? null, $detail, $detailText, $commutation]);
-    return ['id' => (int) db()->lastInsertId()];
+    $id = (int) db()->lastInsertId();
+    request_actor_stamp('leave_requests', $id, $user); // the employee, or HR filing for them
+    if ($status === 'approved') request_actor_stamp('leave_requests', $id, $user, 'decided_by'); // approved at once
+    return ['id' => $id];
 }
 
 /* A leave request's supporting document, if this user may open it: HR, or the employee who
@@ -357,7 +360,7 @@ function leave_attachment_upload(array $file, string $field = 'attachment', int 
     return ['bytes' => $bytes, 'type' => $type, 'name' => mb_substr($name !== '' ? $name : 'document', 0, 160)];
 }
 
-function act_leave_decide(array $in): array
+function act_leave_decide(array $in, array $user = []): array
 {
     $id = int_in($in, 'id');
     $status = one_of((string) ($in['status'] ?? ''), ['approved', 'rejected'], 'Decision');
@@ -367,20 +370,25 @@ function act_leave_decide(array $in): array
     // Declining needs a reason: the employee sees it, and it prints under 7.B and 7.D of the leave form.
     $note = $status === 'rejected' ? str_in($in, 'note', 255, true, 'The reason for declining') : '';
     q('UPDATE leave_requests SET status = ?, decided_at = NOW(), decision_note = ? WHERE id = ?', [$status, $note, $id]);
+    request_actor_stamp('leave_requests', $id, $user, 'decided_by');
     return [];
 }
 
-function act_leave_cancel(array $in): array
+function act_leave_cancel(array $in, array $user = []): array
 {
     $id = int_in($in, 'id');
     $l = q('SELECT status, end_date FROM leave_requests WHERE id = ?', [$id])->fetch();
     if (!$l) fail('That request no longer exists.', 404);
+    if (!in_array($l['status'], ['pending', 'approved'], true)) fail('This request was already ' . ($l['status'] === 'rejected' ? 'declined' : $l['status']) . '.');
     if ($l['status'] === 'approved' && $l['end_date'] < today()) fail('Past time off cannot be cancelled.');
-    q('DELETE FROM leave_requests WHERE id = ?', [$id]);
+    // Kept, marked cancelled, with the reason: it stays in the records and frees the days it held.
+    $note = str_in($in, 'note', 255, true, 'The reason for cancelling');
+    q("UPDATE leave_requests SET status = 'cancelled', decided_at = NOW(), decision_note = ? WHERE id = ?", [$note, $id]);
+    request_actor_stamp('leave_requests', $id, $user, 'decided_by'); // who cancelled it
     return [];
 }
 
-function act_coe_request(array $in): array
+function act_coe_request(array $in, array $user = []): array
 {
     ensure_employee_requests_table();
     $employee = employee_exists(int_in($in, 'empId'));
@@ -388,7 +396,9 @@ function act_coe_request(array $in): array
     $values = coe_request_values($in, $employee);
     q("INSERT INTO employee_requests (emp_id, request_type, status, purpose, destination, start_date, end_date, details)
        VALUES (?, 'coe', 'submitted', ?, ?, ?, ?, ?)", array_merge([$employee['id']], $values));
-    return ['id' => (int) db()->lastInsertId()];
+    $id = (int) db()->lastInsertId();
+    request_actor_stamp('employee_requests', $id, $user);
+    return ['id' => $id];
 }
 
 function act_coe_update(array $in, array $user): array
@@ -479,13 +489,16 @@ function act_employee_request_create(array $in, array $user = []): array
             [$employee['id'], $type, $purpose, $destination, $start, $end, $details, null, $draft['office'], $draft['body'],
              json_encode($draft['meta'], JSON_UNESCAPED_UNICODE), $draft['signatoryName'], $draft['signatoryTitle']]);
         $id = (int) db()->lastInsertId();
+        request_actor_stamp('employee_requests', $id, $user);
         special_order_record_revision($id, $user, 'request'); // the SO's history starts with what the employee asked for
         return ['id' => $id];
     } else {
         q('INSERT INTO employee_requests (emp_id, request_type, purpose, destination, start_date, end_date, details) VALUES (?,?,?,?,?,?,?)',
             [$employee['id'], $type, $purpose, $destination, $start, $end, $details]);
     }
-    return ['id' => (int) db()->lastInsertId()];
+    $id = (int) db()->lastInsertId();
+    request_actor_stamp('employee_requests', $id, $user);
+    return ['id' => $id];
 }
 
 function act_employee_request_decide(array $in, array $user): array

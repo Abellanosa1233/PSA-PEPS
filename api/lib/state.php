@@ -21,6 +21,7 @@ function build_state(array $user): array
     }, q('SELECT * FROM employees ORDER BY first_name, last_name')->fetchAll());
 
     ensure_leave_extras();
+    ensure_request_actors(); // who filed each request (api/lib/request-actors.php)
     $leaves = array_map(function ($l) {
         $days = (float) $l['days'];
         return [
@@ -28,10 +29,12 @@ function build_state(array $user): array
             'end' => $l['end_date'], 'days' => $days == floor($days) ? (int) $days : $days, 'status' => $l['status'], 'reason' => $l['reason'], 'createdAt' => $l['created_at'],
             'dayLength' => $l['day_length'], 'hasAttachment' => (bool) $l['has_attachment'], 'decidedAt' => $l['decided_at'],
             'detail' => $l['detail'], 'detailText' => $l['detail_text'], 'commutation' => $l['commutation'], // for the printed leave form
-            'decisionNote' => $l['decision_note'], // why HR declined it
+            'decisionNote' => $l['decision_note'], // why HR declined or someone cancelled it
+            'filedBy' => request_actor_label($l['filed_by_name'], $l['filed_by_role']),
+            'decidedBy' => $l['status'] === 'pending' ? '' : request_actor_label($l['decided_by_name'], $l['decided_by_role']),
         ];
-    }, q('SELECT id, emp_id, leave_type, start_date, end_date, days, status, reason, created_at, decided_at, day_length, detail, detail_text, commutation, decision_note, attachment IS NOT NULL AS has_attachment
-          FROM leave_requests ORDER BY start_date DESC, id DESC')->fetchAll()); // the document itself is never loaded here
+    }, q('SELECT id, emp_id, leave_type, start_date, end_date, days, status, reason, created_at, decided_at, day_length, detail, detail_text, commutation, decision_note, filed_by_name, filed_by_role, decided_by_name, decided_by_role, attachment IS NOT NULL AS has_attachment
+          FROM leave_requests ORDER BY created_at DESC, id DESC')->fetchAll()); // newest filed first; the document itself is never loaded here
 
     ensure_special_orders();
     $employeeRequests = array_map(function ($r) {
@@ -43,6 +46,7 @@ function build_state(array $user): array
             'coeDocumentId' => isset($r['coe_document_id']) ? (int) $r['coe_document_id'] : null,
             'decisionRole' => $r['decision_role'], 'decidedBy' => $decidedBy, 'decidedAt' => $r['decided_at'],
             'createdAt' => $r['created_at'],
+            'filedBy' => request_actor_label($r['filed_by_name'], $r['filed_by_role']),
             // Special Order document (see special-orders.php); the signed file itself is never loaded here
             'soNumber' => $r['so_number'], 'soTitle' => $r['so_title'], 'soOffice' => $r['so_office'], 'soBody' => $r['so_body'], 'soMeta' => special_order_meta($r['so_meta']),
             'signatoryName' => $r['signatory_name'], 'signatoryTitle' => $r['signatory_title'],
@@ -55,7 +59,7 @@ function build_state(array $user): array
     }, q('SELECT r.id, r.emp_id, r.request_type, r.purpose, r.destination, r.start_date, r.end_date, r.details, r.status, r.coe_document_id,
                  r.decision_role, r.decided_at, r.created_at, r.so_number, r.so_title, r.so_office, r.so_body, r.so_meta, r.signatory_name, r.signatory_title,
                  r.generated_at, r.signed_at, r.signed_file IS NOT NULL AS has_signed_file, r.emailed_at, r.email_error, r.calendar_added,
-                 r.so_group_id, r.so_accommodation, r.so_travel_time,
+                 r.so_group_id, r.so_accommodation, r.so_travel_time, r.filed_by_name, r.filed_by_role,
                  u.display_name AS reviewer_user_name, e.first_name AS reviewer_first_name, e.last_name AS reviewer_last_name,
                  g.display_name AS preparer_name
           FROM employee_requests r LEFT JOIN users u ON u.id=r.decided_by_user_id LEFT JOIN users g ON g.id=r.generated_by
@@ -118,7 +122,8 @@ function build_state(array $user): array
     $state['corrections'] = array_map(function ($c) use ($hmOrNull) {
         return ['id' => (int) $c['id'], 'empId' => (int) $c['emp_id'], 'date' => $c['work_date'], 'in' => $hmOrNull($c['time_in']), 'out' => $hmOrNull($c['time_out']), 'asked' => correction_asked($c),
             'reason' => $c['reason'], 'status' => $c['status'], 'createdAt' => $c['created_at'], 'decidedAt' => $c['decided_at'],
-            'requestId' => isset($c['hr_request_id']) ? ((int) $c['hr_request_id'] ?: null) : null];
+            'requestId' => isset($c['hr_request_id']) ? ((int) $c['hr_request_id'] ?: null) : null,
+            'filedBy' => request_actor_label($c['filed_by_name'] ?? '', $c['filed_by_role'] ?? '')];
     }, q("SELECT * FROM attendance_corrections WHERE status = 'pending' OR decided_at >= NOW() - INTERVAL 60 DAY ORDER BY created_at DESC, id DESC")->fetchAll());
     $state['documents'] = documents_state($user); // already limited to what this account may see
     if (!is_admin($user)) return scope_state_to_employee($state, (int) $user['employeeId']);
@@ -147,14 +152,16 @@ function coe_requests_for_staff(array $user, ?int $id = null): array
     if (!is_admin($user)) fail('You do not have access to the COE requests dashboard.', 403);
     ensure_employee_requests_table();
     ensure_profile_details();
+    ensure_request_actors();
     $filter = $id === null ? '' : ' AND r.id = ?';
-    return q("SELECT r.id, CONCAT(e.first_name, ' ', e.last_name) AS employeeName, e.emp_type AS employmentType,
+    return array_map(function ($r) { return $r + ['filedBy' => request_actor_label($r['filed_by_name'], $r['filed_by_role'])]; }, q("SELECT r.id, CONCAT(e.first_name, ' ', e.last_name) AS employeeName, e.emp_type AS employmentType,
                      r.request_type AS type, r.purpose, r.destination, r.details,
                      r.start_date AS start, r.end_date AS end, r.status, r.created_at AS createdAt,
-                     r.coe_document_id IS NOT NULL AS archived, d.id AS coeDocumentId, d.created_at AS sentAt
+                     r.coe_document_id IS NOT NULL AS archived, d.id AS coeDocumentId, d.created_at AS sentAt,
+                     r.filed_by_name, r.filed_by_role
               FROM employee_requests r JOIN employees e ON e.id = r.emp_id
               LEFT JOIN employee_documents d ON d.id = r.coe_document_id AND d.emp_id = r.emp_id
-              WHERE r.request_type = 'coe'$filter ORDER BY r.created_at DESC, r.id DESC", $id === null ? [] : [$id])->fetchAll();
+              WHERE r.request_type = 'coe'$filter ORDER BY r.created_at DESC, r.id DESC", $id === null ? [] : [$id])->fetchAll());
 }
 
 /* What an employee account may see: their own records and, if they supervise people,
