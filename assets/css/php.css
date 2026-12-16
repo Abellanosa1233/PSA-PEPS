@@ -2092,9 +2092,7 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .employee-dialog { position: fixed; inset: 0; margin: auto; padding: 0; color: var(--fg); }
 .employee-dialog:not([open]) { display: none; }
 .employee-dialog .modal-foot [hidden] { display: none; }
-.employee-dialog [data-employee-location][hidden],
 .employee-dialog .field[hidden] { display: none; }
-.employee-dialog [data-location-message][data-error] { color: var(--bad); }
 .employee-dialog::backdrop { background: var(--scrim); }
 .employee-dialog[open]:not(:modal) { z-index: 60; box-shadow: 0 0 0 100vmax var(--scrim); }
 .leave-request-dialog { position: fixed; inset: 0; margin: auto; padding: 0; color: var(--fg); }

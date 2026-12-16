@@ -9,8 +9,6 @@ if (employeeDialog && typeof employeeDialog.showModal === 'function') {
   const editableFields = ['firstName', 'lastName', 'email', 'phone', 'title', 'department', 'type', 'location', 'startDate', 'salary', 'managerId', 'biometricId', 'loginUsername', 'loginPassword']
     .filter((name) => form.elements.namedItem(name));
   const lengthLimits = { firstName: 80, lastName: 80, email: 160, phone: 40, title: 120, location: 80, loginUsername: 60, loginPassword: 72 };
-  const locationPicker = typeof employeeLocationPicker === 'function' && form.querySelector('[data-employee-location]')
-    ? employeeLocationPicker(form, syncEmployeeButtons) : null;
   const validatedFields = Array.from(form.querySelectorAll('.field:not([hidden]) input[name]'));
   const fieldErrors = new Map(validatedFields.map((field) => {
     const wrapper = field.closest('.field');
@@ -47,7 +45,7 @@ if (employeeDialog && typeof employeeDialog.showModal === 'function') {
   }
 
   function syncEmployeeButtons() {
-    const unchanged = original !== null && !locationPicker?.changing && !form.elements.removeAccess?.checked && editableFields.every((name) => {
+    const unchanged = original !== null && !form.elements.removeAccess?.checked && editableFields.every((name) => {
       const value = form.elements[name].value.trim();
       const saved = original[name] ?? '';
       return name === 'salary' && value !== '' ? Number(value) === Number(saved) : value === String(saved);
@@ -74,7 +72,6 @@ if (employeeDialog && typeof employeeDialog.showModal === 'function') {
 
   syncEmployeeButtons();
   if (employeeDialog.hasAttribute('data-reopen')) {
-    locationPicker?.reset();
     if (!employeeDialog.open) employeeDialog.showModal();
     form.querySelector('.field:not([hidden]) [aria-invalid="true"]')?.focus();
   }
@@ -91,7 +88,6 @@ if (employeeDialog && typeof employeeDialog.showModal === 'function') {
       form.elements[name].value = defaults[name] ?? '';
     }
     form.elements.type.dispatchEvent(new Event('change'));
-    locationPicker?.reset();
     syncEmployeeButtons();
     title.textContent = 'Add employee';
     form.querySelector('[role="alert"]')?.remove();
@@ -213,8 +209,7 @@ if (employeeDialog && typeof employeeDialog.showModal === 'function') {
   form.noValidate = true;
   function firstInvalidField() {
     const invalidFields = validatedFields.filter((field) => !validateEmployeeField(field));
-    const invalidLocation = locationPicker?.validate();
-    return invalidFields[0] ?? invalidLocation;
+    return invalidFields[0];
   }
 
   form.addEventListener('submit', (event) => {

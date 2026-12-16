@@ -34,7 +34,6 @@ function employee_fields(array $state, array $employee, ?int $employeeId = null,
     if ($employeeId !== null && !empty($employee['type']) && !in_array($employee['type'], $types, true)) $types[] = $employee['type'];
     choice('type', 'Employment type', options($types), $employee['type'] ?? '');
     employee_position_field($employee, $errors['title'] ?? '', $employeeId !== null);
-    if ($employeeId === null) field('location', 'Location', $employee['location'] ?? '', 'text', false, $errors['location'] ?? '');
     // An imported employee may have none yet: the field stays empty for HR to fill in, never today's date.
     field('startDate', 'Start date', $employeeId !== null ? ($employee['startDate'] ?? '') : ($employee['startDate'] ?? $state['today']), 'date', $employeeId === null || !empty($employee['startDate']), $errors['startDate'] ?? '');
     field('biometricId', 'Biometric ID', $employee['biometricId'] ?? '', 'text', false, $errors['biometricId'] ?? '', ['maxlength' => '30', 'pattern' => '[A-Za-z0-9_-]+']);
@@ -120,18 +119,6 @@ function add_employee_modal(array $state, string $page, array $formError): void
                     <h3 class="employee-dialog-section">Employment</h3>
                 <?php endif; ?>
                 <div class="form-grid"><?php employee_fields($state, $values, $editing['id'] ?? null, $errors); ?></div>
-                <?php if (!$editing): ?>
-                <div class="form-grid" data-employee-location hidden>
-                    <p class="full muted" data-current-location hidden></p>
-                    <label class="field"><span>Province</span><select class="input" data-province aria-describedby="employee-location-message"></select></label>
-                    <label class="field"><span>City or municipality</span><select class="input" data-city aria-describedby="employee-location-message" disabled></select></label>
-                    <label class="field"><span>Barangay</span><select class="input" data-barangay aria-describedby="employee-location-message" disabled></select></label>
-                    <div class="full">
-                        <span id="employee-location-message" data-location-message aria-live="polite"></span>
-                        <button class="btn" type="button" data-location-retry hidden>Retry loading locations</button>
-                    </div>
-                </div>
-                <?php endif; ?>
                 <?php if ($editing): ?>
                     <div class="form-grid"><?php employee_login_fields($state, $values, $errors, null); ?></div>
                 <?php else: ?>
@@ -148,7 +135,6 @@ function add_employee_modal(array $state, string $page, array $formError): void
             </div>
         </form>
     </dialog>
-    <script src="<?= h(versioned_asset('assets/js/employee-location.js')) ?>" defer></script>
     <script src="<?= h(versioned_asset('assets/js/employee-dialog.js')) ?>" defer></script>
     <?php
 }

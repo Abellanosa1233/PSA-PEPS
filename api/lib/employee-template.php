@@ -14,7 +14,6 @@ const EMPLOYEE_TEMPLATE_COLUMNS = [
     ['Start date', 'startDate', 16, 'date'],
     ['Annual salary', 'salary', 18, 'money'],
     ['Phone', 'phone', 18, 'text'],
-    ['Location', 'location', 18, 'text'],
 ];
 
 /* The .xlsx file: an "Employees" sheet with the headings (and $rows, each [key => value]), and a "How to fill in" sheet. */
