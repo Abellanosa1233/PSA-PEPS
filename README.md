@@ -23,26 +23,27 @@ Where the system stands against the client's requirements (the five modules and 
 | SO | Up to 3 personnel named per SO | Done | With 4 or more, "All concerned PSA Misamis Oriental officials and personnel". |
 | Leave | Employment types: Regular, Job Order, Contract of Service Worker, Co-Term | Done | |
 | Leave | Filing (by the employee) and approval; credits and balance; calendar of filed and approved leave | Done | |
-| Leave | Credits by employment type: Wellness Leave by type, contract-based credits for COSW and JO, 5 credits for Regular | Not yet | Allowances are set per leave type in **Settings**, the same for everyone. Still to clarify: whether Regular's 5 credits are per month, per year or per leave type. |
-| Leave | CTO (compensatory time-off) earned through overtime | Not yet | The DTR already records overtime. |
-| Leave | Printing leave forms | Done | CS Form No. 6 (Revised 2020), filled in from the request. |
-| Leave | Monitoring of leave balances | Done | **Time off → Leave balances**, with CSV export. |
+| Leave | Leave credits as the office keeps them | Done | Vacation and sick leave are earned credits (1.25 days each a month, carried over); the other types have yearly allowances in **Settings**. Follows the office's leave monitoring workbook. |
+| Leave | Credits by employment type: Wellness Leave by type, contract-based credits for COSW and JO | Not yet | Allowances are the same for everyone for now. |
+| Leave | CTO (compensatory time-off) earned through overtime | Partial | COC batches (valid a year) are recorded by HR or imported from the workbook, and CTO is paid from them. They aren't computed from the DTR's overtime yet. |
+| Leave | Printing leave forms | Done | CS Form No. 6 (Revised 2020) and the USE CDO form, filled in from the request. |
+| Leave | Monitoring of leave balances | Done | **Time off → Leave balances**, grouped like the workbook, with Excel export and import of the whole workbook. |
 | PDS | PDS profiles (CS Form 212), including COSW and JO employees | Done | Printable, laid out like the form. |
-| PDS | Authorized users view and update; the admin adds employees; all records centralized | Done | Employees edit their own PDS too; HR confirms each edit before it's saved. CSV import and Excel export. |
+| PDS | Authorized users view and update; the admin adds employees; all records centralized | Done | Employees edit their own PDS too; HR confirms each edit before it's saved. Excel import and export (with dropdowns; people already on record are skipped). |
 | Attendance | Biometric records brought in and converted to the DTR | Done | Import the device's attendance log. |
 | Attendance | DTR generated and monitored per employee | Done | CS Form No. 48, printed two to a page with a cut line. |
 | Attendance | DTR editable by authorized users | Done | From the DTR or the **Attendance** daily register; the employee is notified, and every version of an edited day is kept. |
 | Attendance | Attendance monitoring with a calendar view | Done | **Calendar view**, for HR (everyone or one employee) and for each employee. |
 | Attendance | Office breaks and holidays aren't counted as absences | Done | HR marks a **no-work day** (whole, morning or afternoon) on the Work calendar; national holidays are built in. |
-| Attendance | Details to agree with the client | Partial | Undertime follows the fixed office hours in **Settings** (8:00–5:00). To confirm: whether the office uses flexible time. |
+| Attendance | Details to agree with the client | Partial | One general shift for everyone: 8:00–12:00 and 1:00–5:00, late from 8:01 and 1:01. To come: shifts per employment type. |
 | Users | Employee, HR admin, Secretary, plus Office Head, HR Head and Temporary access | Done | See **Roles and access**. The Focal Person role isn't separate (see COE). |
 
 ## The five modules
 
 ### 1. Certificate of Employment (COE)
 
-1. The employee requests a COE (**Certificate of Employment** in their workspace) with their position, name of project, area of assignment, training dates and the period to certify.
-2. HR reviews it in **Certificate of Employment** and edits the certificate itself: name, designation, assigned location, project, trainings and date issued.
+1. The employee requests a COE (**Certificate of Employment** in their workspace) with their position, name of project, area of assignment, the period to certify and any **other activity covered** (training, pre-test, listing, enumeration, data processing or other, with its own dates). MR. or MS., and his or her, follow the sex at birth in the PDS.
+2. HR reviews it in **Certificate of Employment** and edits the certificate itself: name, designation, assigned location, project, activity and date issued.
 3. HR prints it for signature, then attaches the signed copy with **Choose PDF** or **Scan with phone** (below) and chooses **Send to employee**. The employee gets it by email and can open the signed copy in the system.
 
 **Scan with phone.** Open a COE request and choose **Scan with phone**. The QR code expires after 10 minutes and works for one upload. On the phone, sign in with the same staff account as on the desktop and take a JPG photo of the signed page. It becomes a one-page PDF. On the desktop, preview it and choose **Send to employee**. For a certificate with several pages, or an existing PDF, use **Choose PDF**.
@@ -63,23 +64,36 @@ Every change is recorded in the **System log**.
 ### 3. Leave management
 
 * **Employment types:** Regular, Job Order, Contract of Service Worker and Co-Term.
-* **Leave types:** Annual, Personal, Sick, Parental and Unpaid leave. Allowances per year are set in **Settings**.
-* Employees file their own leave (**Request leave**): full or half day, a reason, and an optional supporting document (PDF/JPG/PNG, up to 5 MB). **Check days & balance** recounts working days and the remaining balance.
+* **Leave types:** those of CS Form No. 6 (Revised 2020): vacation, mandatory/forced, sick, maternity, paternity, special privilege, solo parent, study, 10-day VAWC, rehabilitation, special leave benefits for women, special emergency (calamity) and adoption leave, plus wellness leave, compensatory day off (CDO), compensatory time off (CTO) and leave without pay.
+* **Credits, as in the office's leave monitoring workbook:**
+  * **Vacation and sick leave** are earned credits that carry over: an opening balance as of a date, plus 1.25 days each at every month end after it, less the approved leave taken since January 1 of that year (Earned / Used / Balance).
+  * **Mandatory/forced leave** has its own 5 days a year and doesn't come out of vacation leave. CDO is 6 days a year. The other types have yearly allowances set in **Settings → Office**.
+  * **CTO** is paid with COC hours: batches of overtime credits, each valid for a year. A CTO day uses 8 hours from the batch that runs out first; what a batch has left after its last day expires.
+  * HR enters an employee's credits and records COC batches from that employee's leave dialog (not their own).
+* **Request leave** is the Application for Leave itself: the employee ticks the type (6.A), the details (6.B) and commutation (6.D) and types on its lines, full or half day, with an optional supporting document (PDF/JPG/PNG, up to 5 MB). **Check days & balance** recounts working days and the remaining balance. CDO is filed on the USE Application/Request for Compensatory Day Off.
 * Weekends, national holidays and no-work days aren't charged to leave. If HR adds, changes or removes a no-work day, requests covering it are counted again.
-* HR approves or declines in **Time off**, which checks the balance and overlapping requests. Approved leave updates the balance and shows on the work calendar. Pending requests aren't deducted until approved.
-* **Printable leave form.** Open a request and choose **Leave form** (HR) or **Print leave form** (the employee) for the Application for Leave, CS Form No. 6 (Revised 2020), on one A4 page. The request's details, the credits, the HR Head's and the CSS's names, and HR's decision are filled in. Annual leave is ticked as Vacation Leave and Personal leave as Special Privilege Leave. Boxes and lines can be changed before printing, for that printout only. When filing, the place (within the Philippines or abroad) or the illness (in hospital or out patient) can be added for the form.
-* **Leave balances.** **Time off → Leave balances** lists every active employee's days left per leave type for a year, and marks who is running low (a fifth of the allowance or less) or has used everything up. Filter by name, employment type and year; click a row for that person's balances and requests; **Export CSV** downloads the list.
+* HR approves or declines in **Time off**, which checks the balance and overlapping requests. Declining asks for a reason, which the employee sees and which prints under 7.B and 7.D. Cancelling also needs a reason, and the request is kept as **Cancelled**. Approved leave updates the balance and shows on the work calendar. Pending requests aren't deducted until approved. Every request records who filed it (the employee or HR on their behalf) and who decided it.
+* **Printable leave form.** Open a request and choose **Leave form** (HR) or **Print leave form** (the employee) for CS Form No. 6 (Revised 2020), laid out like the office's template (ANNEX A, PSA Misamis Oriental, page 2 instructions). The request's details, the credits (7.A), the signatories from **Settings** (7.B recommender, the HR Head and the CSS) and HR's decision are filled in. The printout is read-only: it shows only what the system holds.
+* **Time off page.** Summary tiles at the top (pending requests, out today, out this week, balances running low), then four tabs:
+  * **Leave requests:** filter by status, name and type; review, approve or decline.
+  * **Leave balances:** every active employee's balances for a year, grouped like the workbook: **Monetized** (vacation and sick leave: earned, used, pending, balance), **Non-monetized** (forced, special privilege, CDO, wellness), **One-time** (maternity, paternity, solo parent and the rest), **COC** (CTO hours: earned, used, expired, left) and **Other** (leave without pay). Marks who is running low (a fifth of the allowance or less) or has used everything up. Click a row for that person's balances and requests. **Export CSV** downloads the list.
+  * **Employee requests:** COE and Special Order requests at a glance.
+  * **Team & policy:** who is out today, this week and coming up, and the leave policy by category.
+* **The leave monitoring workbook (Excel).** On **Leave balances**, **Export Excel** downloads the office's workbook, filled in from the system: the summaries of monetized, non-monetized and one-time leave, the COC batches, and a log sheet per leave type with dropdowns. Edit it in Excel (add leave on the log sheets, COC batches, credits) and bring it back with **Import Excel**, so HR can work in the system or in the workbook. The office's own workbook can be imported the same way.
+  * Before anything is saved, the import shows a check: the file's version (its "As of" date) beside the system's, how many people were matched to employees (pick or skip the rest), and what importing will add or change. Leave already on record isn't added twice.
+  * It warns, in amber and in a pop-up, when it's the same file again, when nothing in it is new, or when it's an older version than the system has. An older file is only imported with **Import this older version anyway**, since it would put credits saved since then back to the older balances.
+  * The same import is in **Settings → Admin tools**.
 * **Leave is HR-only.** Supervisors don't see their team's leave, so nobody learns of a colleague's time off before HR does.
 
 ### 4. Employee database (PDS)
 
-* **Employees:** search and filter, add, edit, offboard, delete. Import from CSV (with a downloadable template) and export to Excel.
-* Each employee has a profile with their information, employment details, leave balance and history, attendance, documents and their sign-in access.
+* **The PDS list is the employee list:** search and filter, add, offboard, delete. Each employee's PDS has a second tab, **Employment & access**: roles, employment status, DTR, documents, emergency contact, leave balance and history, and **Employment & sign-in** (type, position, start date, biometric ID, sign-in email, username and password). Name, phone and address are edited in the PDS. Every employee belongs to PSO Misamis Oriental, so there is no location or branch to pick.
+* **Excel import and export.** **Export Excel** downloads the employee list, and **Import Excel** reads it back (or the blank template). Position and employment type are dropdowns, and the export adds empty rows for new people. Only first name, last name and position are required: email and start date can be added later, and a blank employment type is taken from the position. Importing adds only people not yet on record (same ID, email, or first and last name are skipped), so an export can be edited and imported again without duplicates. A row that can't be read is named. Salary isn't kept here (accounting keeps it).
 * Employees edit their own details in **My profile** (name, work and personal email, phone, home address and emergency contact) and in their **Personal Data Sheet**. Personal and emergency details are visible only to the employee and HR.
 * **HR confirms employees' edits.** An employee's edit is sent to HR and isn't saved yet. HR sees every field before and after, asks the employee in person whether they made the change and whether it's correct, then confirms it or declines it with a reason. The employee can withdraw it while it waits.
 * **Employees proofread HR's edits.** When HR changes an employee's details, the change is saved and the employee is notified, with a before-and-after preview. They mark it as reviewed or report a mistake.
 * **Changes to details**, the card below the PDS and below HR's PDS list, shows these edits; click a row to open one.
-* HR shares documents with one employee from their profile, or with everyone under **Settings → Company documents**, and sees who has acknowledged them.
+* HR shares documents with one employee from their PDS (**Employment & access**), or with everyone under **Settings → Admin tools → Office documents**, and sees who has acknowledged them.
 
 ### 5. Attendance and the Daily Time Record (DTR)
 
@@ -91,32 +105,33 @@ Time in and out comes from the office biometric device:
 
 The **DTR** (`/dtr`) uses **CS Form No. 48**: Morning IN/OUT, Afternoon IN/OUT, Overtime IN/OUT and the daily total, for days 1–15, 16–end, or the whole month, with the certification line and signatures. Days on a signed SO or a Travel Order show the order number instead of times, leave days show the leave type, and holidays and no-work days show their name. Punches are placed in order: the first morning punch is Morning IN, the lunch punches are Morning OUT and Afternoon IN, the next is Afternoon OUT, and any later ones are Overtime. Scans within 2 minutes count once. An in/out-only day has the lunch hour deducted.
 
-Undertime (CS Form 48) counts only time inside office hours (from **Settings**, 8:00–12:00 and 1:00–5:00): arriving early doesn't make up for arriving late, leaving early or a missing half day. A half day on approved leave or without work isn't undertime; only the other half is required.
+Office hours are one general shift: 8:00–12:00 and 1:00–5:00, with lunch from 12:00 to 1:00 (shown in **Settings**, on the printed DTR and on each employee's Today's attendance). Undertime (CS Form 48) counts only time inside office hours: arriving early doesn't make up for arriving late, leaving early or a missing half day. A half day on approved leave or without work isn't undertime; only the other half is required.
 
+* **Late arrivals show in red.** Arriving at 8:01 or later, or returning from lunch at 1:01 or later, is red on the DTR (on screen; the printed form stays black), in the **Attendance** register and on the employee's Today's attendance. Days off, no-work halves and leave don't count.
 * **Early time-outs show in red.** Timing out during duty hours (before 12:00 noon, or before the end of office hours in the afternoon) is red on the DTR, in the **Attendance** register and in **My attendance**, with how early it was. The printed DTR stays black. Weekends, holidays, no-work days, approved leave and days on an order don't count.
 * **No-work days.** For a sudden break or an office event without duty, such as a Christmas party, HR adds an event on the **Work calendar** and sets **Work on this day** to no work for the whole day, the morning or the afternoon. Past dates work too. Nobody is counted absent, late or undertime for the time off, and times people did record are kept. With half a day off, only the other half is required. National holidays work the same way as whole days.
 * **The DTR stays editable.** Authorized HR users edit a day's four times (with a reason) from the DTR or from the **Attendance** daily register, and can remove the edit to bring back the recorded times. HR can't edit their own attendance. The employee is notified when HR changes their attendance.
 * **Recent time changes**, the card below the register, lists the days HR edited in the last 60 days. Click a row to see every version of that day: the times before and after, who changed them, when and why.
 * **Attendance corrections.** From **My attendance**, an employee asks to correct any of the four times (morning in/out, afternoon in/out) and explains what happened, with an optional supporting file. It opens a request in **Contact HR**, where HR can ask questions and approves or declines it. Approving changes only the times asked for, so the morning and the afternoon can be corrected separately.
 * **Calendar view.** **Attendance → Calendar view** shows a month at a glance for everyone or one employee (present, late, left early, incomplete, absent, on leave, on an order, holidays, no-work days), in the work calendar's colours. Employees have the same for themselves.
-* Employees print their own DTR from **My attendance**. HR prints one from an employee's profile, or everyone's with **Attendance → Print DTRs**. Two DTRs fit on one A4 page, with a cut line between them.
-* Web clock-ins also count as punches. During approved leave they're blocked, except for the half that is worked on half-day leave. **Attendance** shows each day's status (office, remote, away, on SO/TO, on leave) with CSV import and export.
+* Employees print their own DTR from **My attendance**. HR prints one from an employee's PDS (**Employment & access**), or everyone's with **Attendance → Print DTRs**. Two DTRs fit on one A4 page, with a cut line between them.
+* Web clock-ins also count as punches. The afternoon clock-in opens 2 minutes after the lunch clock-out (or at 12:01 PM with no morning punch), so nobody has to wait for 1:00. During approved leave clock-ins are blocked, except for the half that is worked on half-day leave. **Attendance** shows each day's status (office, remote, away, on SO/TO, on leave), with CSV import and Excel export.
 
 ## More in the system
 
 | Page | What it does |
 | --- | --- |
-| Overview | KPIs, weekly attendance chart, calendar with events, pending requests and who is out on official business today. Employees get their own: leave balances, today's attendance and clock in/out, schedule and company updates. |
+| Overview | KPIs, weekly attendance chart, calendar with events, pending requests and who is out on official business today. Employees get their own: leave balances, today's attendance and clock in/out, schedule and announcements. |
 | Work calendar | Signed SOs, approved Travel Orders and leave, released COEs, company events and Philippine holidays, by month. HR can mark an event as a no-work day, which attendance and the DTR follow. |
 | Contact HR / HR requests | Employees send HR a request (topic, subject, message, attachment) and follow the replies. Attendance corrections arrive here too, and HR decides them inside the request. In **HR requests**, one HR member accepts a request; from then on only they can open and work on it, and they can pass it on to another HR member with a reason. The HR Head, Office Head and Super Admin can reassign any request or take it over. The employee always just sees "HR", and internal notes stay hidden from them. |
 | Mail | Internal mail between HR and employees with subjects, attachments, replies and an optional email alert. |
 | Chat | Instant messenger: one-to-one and group chats, pictures and files, emoji, GIFs, reactions, replies, edit/delete, "typing…" and "Seen". Chat stays inside the system; formal messages go through Mail. |
 | Recruitment | Roles, candidate pipeline (Applied → Hired), convert a hire into an employee. |
-| Reports | Headcount, turnover, attendance rate, leave by type and other summaries by employment type. |
+| Reports | Headcount (with each employment type's share), turnover, attendance rate, leave by type and other summaries by employment type. |
 | Supervisor workspace | For anyone someone reports to: their team's attendance today, and the team's Special/Travel Order requests to approve or decline. Teammates also see who is out (on leave, on an SO or TO) without the details. |
-| System log | Every change: who made it, with which role, to whom and when. Filter by area, employee, result and dates; download as CSV. Entries can't be edited or deleted. Message contents are never logged. |
+| System log | Every change: who made it, with which role, to whom and when. Filter by area, employee, result and dates; download as CSV. Entries can't be edited or deleted. Message contents are never logged. Open to everyone with full HR access (Office Head, HR Head, Admin / HR). |
 | Notifications | The bell lists what needs attention (requests to decide, decisions on your requests, HR replies, changes to personal details, attendance changes, new calendar events) and updates by itself. Opening one marks it read; **Mark all as read** clears them; the number counts only unread ones. Someone with a role sees the notifications of both workspaces in either one. The grid menu (Mail, Chat, HR requests / Contact HR) shows live counts, each in its own colour, as does the sidebar. |
-| Settings | Company details, office hours, leave allowances, company updates and documents, profile photo, password and theme (light/dark). |
+| Settings | Tabs by role. **Office:** agency and office name, office hours, leave allowances (everyday leave first, special leaves apart) and the leave form signatories. **Roles & access.** **Admin tools:** Special Orders (vehicles, SO numbering), the employee positions list, announcements, office documents and the leave workbook import. Profile photo and password are on **My profile**; theme (light/dark) is in the header. |
 | Help & resources | How-tos for each workspace. Employees reach HR from **Contact HR**. |
 
 ## Roles and access
@@ -128,21 +143,21 @@ Everyone signs in with their own account. Someone who holds a role switches betw
 | Super Admin | The system's default `admin` account (belongs to no employee) | Everything, including every role below. A fail-safe: it stays out of the lists, role histories and System log that others see. |
 | Office Head | Whoever holds the **Chief Statistical Specialist** position (one person) | Full HR access. Gives or removes every role below, including HR Head, and approves HR Head transfers. Hands the role to a successor with **Hand over Office Head**. |
 | HR Head | One employee at a time | Full HR access. Gives or removes the Admin, Secretary and Temporary roles. Hands the role over with **Transfer** (approved by the Office Head). |
-| Admin / HR | HR staff | Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Can't change roles. |
+| Admin / HR | HR staff | Full HR access: employees, attendance, time off, COE, Special Orders, reports, settings and the System log. Can't change roles. |
 | Secretary | e.g. the office secretary | Prepares COEs and Special Orders: generate, print, upload the signed copy and send. No approvals. |
 | Temporary | e.g. OJT trainees in HR | Same as Secretary, until an end date; switches off by itself. |
 | Employee | Everyone else | Only their own records (edits to their details wait for HR's confirmation): overview, time off, COE, Special Orders, attendance and DTR, profile, Contact HR, Mail and Chat. |
 
 Nobody can approve, decide or issue their own requests, except the **Office Head**: with nobody above them in the office, they decide their own leave, Special and Travel Orders, attendance corrections and COEs (and are notified of them), and edit their own employee record (their CSS position still changes only with **Hand over Office Head**). Nobody can change their own role, attendance or employment status, and nobody else in HR can edit their own employee record. The rules are enforced on the server (`authorize_action()` in `api/lib/dispatch.php`, `api/lib/roles.php` and `scope_state_to_employee()` in `api/lib/state.php`), not only hidden in the menus. Offboarding or deleting an employee stops their sign-in immediately.
 
-Employee logins are created by HR in the **Add employee** / **Edit employee** form, under **Sign-in access**: a username and a temporary password, which the employee changes after signing in. Roles are given on the **Employees** page.
+Employee logins are created by HR in the **Add employee** / **Edit employee** form, under **Sign-in access**: a username and a temporary password, which the employee changes after signing in. Roles are given on each employee's PDS, under **Employment & access**.
 
 ## Run it locally (XAMPP)
 
 1. Put the project in `C:\xampp\htdocs\PSA-PEPS` and start **Apache** and **MySQL** in the XAMPP Control Panel. XAMPP 8.2.12 (64-bit) matches the tested setup. PHP 7.2 also works.
 2. Open phpMyAdmin (`http://localhost/phpmyadmin/`) and create an empty database named `horizon_hrms`.
 3. On localhost without an `api/config.php` file, the system uses MySQL user `root` with a blank password on port `3306`. If yours differ, or to set up email, copy `api/config.example.php` to `api/config.php` and fill it in.
-4. Open `http://localhost/PSA-PEPS/` and click **Install**. This creates the tables (`api/lib/schema.sql`) and the default administrator account. Add employees in **Employees**, one by one or with **Import CSV**.
+4. Open `http://localhost/PSA-PEPS/` and click **Install**. This creates the tables (`api/lib/schema.sql`) and the default administrator account. Add employees in **Personal Data Sheet**, one by one or with **Import Excel**.
 
 `horizon_hrms.sql` is a database dump for restoring an existing snapshot. For a fresh installation, start with an empty database and let the system create the tables. Each machine uses its own database credentials; keep passwords out of Git (`api/config.php` is git-ignored).
 
@@ -197,6 +212,12 @@ PSA-PEPS/
     hr-requests.php             Contact HR / HR requests
     messages.php, chat.php      Mail and Chat
     system-log.php              System log
+    leave-credits.php           earned VL/SL credits, COC batches and CTO
+    leave-import.php            leave monitoring workbook import: matching, version check, warnings
+    leave-workbook.php          leave monitoring workbook export
+    employee-template.php       employee Excel template and export (with dropdowns)
+    employee-workbook.php, attendance-workbook.php   Excel exports
+    request-actors.php          who filed and decided each request
     state.php, web.php          data for the pages, shared page helpers
     schema.sql                  database tables
   storage/                Mail and Chat attachments (git-ignored, never served directly)
@@ -207,5 +228,5 @@ To change a screen, edit its template in `views/pages/` and refresh the browser.
 ## Database
 
 * Database `horizon_hrms`. Credentials are in `api/config.php`.
-* Main tables: `users`, `employees`, `positions`, `settings`, `leave_requests`, `employee_requests` (COE, Special Order and Travel Order requests), `attendance`, `attendance_punches`, `attendance_corrections`, `dtr_edits` (the current edit of a day), `dtr_edit_log` (every version), `record_changes` (edits to employees' details), `events`, `announcements`, `employee_documents`, `document_acknowledgements`, `candidates`, `role_changes`, `role_transfer_requests`, `system_log`, `hr_requests` and `hr_request_messages`, `messages`, the `chat_*` tables, `coe_scans`, `so_branding` and `notification_reads`. Newer tables and columns are added automatically on first use.
+* Main tables: `users`, `employees`, `positions`, `settings`, `leave_requests`, `employee_requests` (COE, Special Order and Travel Order requests), `attendance`, `attendance_punches`, `attendance_corrections`, `dtr_edits` (the current edit of a day), `dtr_edit_log` (every version), `leave_credits` and `coc_batches` (leave credits and COC), `record_changes` (edits to employees' details), `events`, `announcements`, `employee_documents`, `document_acknowledgements`, `candidates`, `role_changes`, `role_transfer_requests`, `system_log`, `hr_requests` and `hr_request_messages`, `messages`, the `chat_*` tables, `coe_scans`, `so_branding` and `notification_reads`. Newer tables and columns are added automatically on first use.
 * Back up with phpMyAdmin (**Export**).
