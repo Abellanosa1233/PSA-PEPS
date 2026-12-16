@@ -500,36 +500,34 @@ function report_range(array $state): array
 
 function descriptive_report_data(array $state, string $type, string $from, string $to): array
 {
-    $money = function ($amount) use ($state) { return money($amount, $state); };
     if ($type === 'headcount') {
         $groups = array_fill_keys(EMPLOYEE_TYPES, []);
         foreach ($state['employees'] as $employee) {
             if ($employee['startDate'] <= $to && (!$employee['endDate'] || $employee['endDate'] >= $to)) {
-                $groups[$employee['type'] ?: 'Not set'][] = $employee['salary'];
+                $groups[$employee['type'] ?: 'Not set'][] = $employee['id'];
             }
         }
+        $total = array_sum(array_map('count', $groups));
         $rows = [];
-        $totalSalary = 0;
-        $total = 0;
         $chart = [];
-        foreach ($groups as $group => $salaries) {
-            $count = count($salaries);
-            $average = $count ? round(array_sum($salaries) / $count, 2) : 0;
-            $rows[] = [$group, $count, $average];
+        foreach ($groups as $group => $members) {
+            $count = count($members);
+            $rows[] = [$group, $count, $total ? round($count / $total * 100) . '%' : '0%'];
             $chart[] = [$group, $count];
-            $total += $count;
-            $totalSalary += array_sum($salaries);
         }
-        $represented = count(array_filter($groups, function ($salaries) { return count($salaries) > 0; }));
+        $represented = count(array_filter($groups));
+        $sizes = array_map('count', $groups);
+        arsort($sizes);
+        $largest = $total ? array_key_first($sizes) : '—';
         return [
             'title' => 'Headcount by employment type',
-            'description' => 'Employees with an active employment period on ' . $to . ', grouped by employment type. Salary figures show average annual base salary.',
-            'headers' => ['Employment type', 'Employees', 'Average annual base salary'],
+            'description' => 'Employees with an active employment period on ' . $to . ', grouped by employment type.',
+            'headers' => ['Employment type', 'Employees', 'Share of employees'],
             'rows' => $rows, 'chartTitle' => 'Employees by employment type', 'chart' => $chart, 'chartType' => 'bar', 'chartFormat' => 'count',
             'metrics' => [
                 ['Employees at period end', $total, 'As of ' . $to],
                 ['Employment types represented', $represented, 'With at least one active employee'],
-                ['Average annual base salary', $money($total ? $totalSalary / $total : 0), 'Across active employees'],
+                ['Largest group', $largest, $total ? $sizes[$largest] . ' of ' . $total . ' employees' : 'No active employees'],
             ],
         ];
     }
@@ -661,10 +659,10 @@ function export_page(string $page, array $state): void
             }
             break;
         case 'pds': // the employee list
-            $names = employee_options($state['employees']);
-            $rows = [['ID', 'First name', 'Last name', 'Email', 'Phone', 'Job title', 'Type', 'Location', 'Start date', 'End date', 'Annual salary', 'Manager', 'Status']];
+            // Salary is kept by the accounting office, outside the HRMS; location and supervisor aren't used.
+            $rows = [['ID', 'First name', 'Last name', 'Email', 'Phone', 'Position', 'Employment type', 'Start date', 'End date', 'Status']];
             foreach (employee_list($state) as $e) {
-                $rows[] = [$e['id'], $e['firstName'], $e['lastName'], $e['email'], $e['phone'], $e['title'], $e['type'], $e['location'], $e['startDate'], $e['endDate'], $e['salary'], $names[$e['managerId']] ?? '', $e['status']];
+                $rows[] = [$e['id'], $e['firstName'], $e['lastName'], $e['email'], $e['phone'], $e['title'], $e['type'], $e['startDate'], $e['endDate'], $e['status']];
             }
             if (($_GET['export'] ?? '') === 'xlsx') {
                 require_once __DIR__ . '/employee-workbook.php';

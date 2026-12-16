@@ -268,7 +268,8 @@ function system_log_describe(string $action, array $in, array $user, array $resu
         case 'employee.delete':
             return ['Employees', 'Deleted the employee record of ' . system_log_name($emp) . ($emp ? ' (' . $emp['title'] . ')' : ''), $emp ? (int) $emp['id'] : null];
         case 'employee.import':
-            return ['Employees', 'Imported ' . (int) ($result['imported'] ?? 0) . ' employees from a file', null];
+            return ['Employees', 'Imported ' . (int) ($result['imported'] ?? 0) . ' new employee' . ((int) ($result['imported'] ?? 0) === 1 ? '' : 's') . ' from a file'
+                . (!empty($result['skipped']) ? ' (' . (int) $result['skipped'] . ' already on record, left as they were)' : ''), null];
         case 'leave.credits.save':
             $empId = (int) ($in['empId'] ?? 0);
             $name = system_log_name(system_log_employee($empId));

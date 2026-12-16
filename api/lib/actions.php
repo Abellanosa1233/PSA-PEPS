@@ -293,11 +293,10 @@ function act_employee_import(array $file): array
     if (!is_uploaded_file($tmp)) fail('The uploaded file could not be verified.', 422, 'employeeCsv');
     [$records, $headers] = employee_import_rows($tmp);
     $aliases = [
-        'firstname' => 'firstName', 'lastname' => 'lastName', 'email' => 'email', 'phone' => 'phone',
+        'id' => 'id', 'firstname' => 'firstName', 'lastname' => 'lastName', 'email' => 'email', 'phone' => 'phone',
         'jobtitle' => 'title', 'title' => 'title', 'position' => 'title', 'department' => 'department', 'type' => 'type',
-        'employmenttype' => 'type', 'location' => 'location', 'startdate' => 'startDate',
-        'annualsalary' => 'salary', 'salary' => 'salary', 'enddate' => 'endDate', 'status' => 'status',
-    ];
+        'employmenttype' => 'type', 'startdate' => 'startDate', 'enddate' => 'endDate', 'status' => 'status',
+    ]; // salary (kept by the accounting office) and location aren't taken from the file
     $columns = [];
     foreach ($headers as $index => $header) {
         $key = preg_replace('/[^a-z0-9]/', '', strtolower(trim((string) $header, " \t\n\r\0\x0B\xEF\xBB\xBF")));
@@ -308,6 +307,16 @@ function act_employee_import(array $file): array
     }
     $current = null; // the row being saved, for the error message
     $count = 0;
+    // Only people not on record yet are added, so an exported directory can be imported back with new rows added to it.
+    // A row is someone on record when its ID is theirs, or its email, or its first and last name together (any status).
+    $nameKey = function (string $first, string $last): string { return mb_strtolower(preg_replace('/\s+/u', ' ', trim($first)) . '|' . preg_replace('/\s+/u', ' ', trim($last)), 'UTF-8'); };
+    $knownIds = $knownEmails = $knownNames = [];
+    foreach (q('SELECT id, email, first_name, last_name FROM employees')->fetchAll() as $e) {
+        $knownIds[(int) $e['id']] = true;
+        if (trim((string) $e['email']) !== '') $knownEmails[strtolower(trim((string) $e['email']))] = true;
+        $knownNames[$nameKey((string) $e['first_name'], (string) $e['last_name'])] = true;
+    }
+    $skipped = 0;
     ensure_employee_type_capacity();
     ensure_employee_email_optional();
     ensure_employee_start_optional();
@@ -318,6 +327,12 @@ function act_employee_import(array $file): array
             $current = $row;
             if ($count >= 500) fail('An import can contain at most 500 employees.', 422, 'employeeCsv');
             $value = function ($key) use ($columns, $values) { return isset($columns[$key]) ? trim((string) ($values[$columns[$key]] ?? '')) : ''; };
+            $email = strtolower($value('email'));
+            $name = $nameKey($value('firstName'), $value('lastName'));
+            if ((ctype_digit($value('id')) && isset($knownIds[(int) $value('id')])) || ($email !== '' && isset($knownEmails[$email])) || isset($knownNames[$name])) {
+                $skipped++;
+                continue;
+            }
             $result = save_employee([
                 'firstName' => $value('firstName'), 'lastName' => $value('lastName'), 'email' => $value('email'),
                 'phone' => $value('phone'), 'title' => $value('title'), 'department' => $value('department'),
@@ -325,10 +340,13 @@ function act_employee_import(array $file): array
             ], true);
             $status = $value('status') ?: 'Active';
             if ($status !== 'Active' || $value('endDate') !== '') act_employee_status(['id' => $result['id'], 'status' => $status, 'endDate' => $value('endDate')]);
+            $knownIds[(int) $result['id']] = true; // a row repeated further down the file isn't added twice
+            if ($email !== '') $knownEmails[$email] = true;
+            $knownNames[$name] = true;
             $count++;
         }
         $current = null;
-        if (!$count) fail('The file has no employee rows. Fill in the template from row 2.', 422, 'employeeCsv');
+        if (!$count && !$skipped) fail('The file has no employee rows. Fill in the template from row 2.', 422, 'employeeCsv');
         db()->commit();
     } catch (ApiError $e) {
         if (db()->inTransaction()) db()->rollBack();
@@ -337,7 +355,7 @@ function act_employee_import(array $file): array
         if (db()->inTransaction()) db()->rollBack();
         throw $e;
     }
-    return ['imported' => $count];
+    return ['imported' => $count, 'skipped' => $skipped];
 }
 
 function act_employee_status(array $in): array

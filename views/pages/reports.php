@@ -203,7 +203,6 @@ function reports_view(array $state): void
                         <tr>
                             <?php foreach ($row as $index => $value):
                                 if ($value === null) $display = '—';
-                                elseif ($type === 'headcount' && $index === 2) $display = money($value, $state);
                                 elseif ($type === 'attendance' && $index === 5) $display = number_format((float) $value, 1) . '%';
                                 elseif ($type === 'leave' && $index === 2) $display = days_label($value);
                                 else $display = (string) $value;

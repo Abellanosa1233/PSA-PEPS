@@ -15,8 +15,9 @@ function employee_workbook_cell(string $address, $value, int $style): string
 function download_employee_workbook(array $rows): void
 {
     $headers = array_shift($rows);
-    if (!is_array($headers) || count($headers) !== 13) {
-        throw new InvalidArgumentException('Employee workbook data must contain 13 columns.');
+    // Columns: ID, First name, Last name, Email, Phone, Position, Employment type, Start date, End date, Status.
+    if (!is_array($headers) || count($headers) !== 10) {
+        throw new InvalidArgumentException('Employee workbook data must contain 10 columns.');
     }
     foreach ($rows as $row) {
         if (!is_array($row) || count($row) !== count($headers)) {
@@ -31,7 +32,7 @@ function download_employee_workbook(array $rows): void
     $sheetRows = '';
     $sheetRows .= '<row r="1" ht="38" customHeight="1">' . employee_workbook_cell('A1', 'EMPLOYEE DIRECTORY', 1) . '</row>';
     $sheetRows .= '<row r="2" ht="24" customHeight="1">' . employee_workbook_cell('A2', 'Human Resource Management System', 2) . '</row>';
-    $sheetRows .= '<row r="3" ht="22" customHeight="1">' . employee_workbook_cell('A3', $recordCount . ' employee' . ($recordCount === 1 ? '' : 's') . ' | Generated ' . $now->format('F j, Y g:i A'), 3) . '</row>';
+    $sheetRows .= '<row r="3" ht="22" customHeight="1">' . employee_workbook_cell('A3', $recordCount . ' employee' . ($recordCount === 1 ? '' : 's') . ' | Generated ' . $now->format('F j, Y g:i A') . ' | To add people, fill in the empty rows below the list and use Import Excel: only those not on record yet are added.', 3) . '</row>';
     $sheetRows .= '<row r="4" ht="10" customHeight="1"></row>';
     $sheetRows .= '<row r="5" ht="32" customHeight="1">';
     foreach ($headers as $column => $heading) {
@@ -45,17 +46,16 @@ function download_employee_workbook(array $rows): void
         $sheetRows .= '<row r="' . $rowNumber . '" ht="26" customHeight="1">';
         foreach ($values as $column => $value) {
             $cellAddress = chr(65 + $column) . $rowNumber;
-            if (($column === 8 || $column === 9) && $value !== '' && $value !== null) {
+            if (($column === 7 || $column === 8) && $value !== '' && $value !== null) {
                 $day = new DateTimeImmutable((string) $value, new DateTimeZone('UTC'));
                 $value = (int) (25569 + $day->getTimestamp() / 86400);
                 $style = $banded ? 10 : 9;
-            } elseif ($column === 10 && $value !== '' && $value !== null) {
-                $value = (float) $value;
-                $style = $banded ? 8 : 7;
+            } elseif ($column === 7 || $column === 8) {
+                $style = $banded ? 12 : 11; // no date yet: centred like the dates
             } elseif ($column === 0 && $value !== '' && $value !== null) {
                 $value = (int) $value;
                 $style = $banded ? 12 : 11;
-            } elseif ($column === 12) {
+            } elseif ($column === 9) {
                 $style = $value === 'Active' ? 13 : 14;
             } else {
                 $style = $banded ? 6 : 5;
@@ -65,7 +65,20 @@ function download_employee_workbook(array $rows): void
         $sheetRows .= '</row>';
     }
 
-    $widths = [9, 20, 20, 34, 21, 28, 16, 22, 17, 17, 21, 25, 16];
+    // Empty rows below the list to add new people in, then import the file back (act_employee_import skips everyone on record).
+    $blankRows = 100;
+    $lastBlank = count($rows) + 5 + $blankRows;
+    for ($rowNumber = count($rows) + 6; $rowNumber <= $lastBlank; $rowNumber++) {
+        $sheetRows .= '<row r="' . $rowNumber . '" ht="22" customHeight="1">';
+        for ($column = 0; $column < $columnCount; $column++) {
+            $style = $column === 7 || $column === 8 ? 9 : ($column === 0 || $column === 9 ? 11 : 5);
+            $sheetRows .= '<c r="' . chr(65 + $column) . $rowNumber . '" s="' . $style . '"/>';
+        }
+        $sheetRows .= '</row>';
+    }
+    $positions = employee_position_names();
+
+    $widths = [8, 22, 20, 32, 19, 34, 28, 15, 15, 13];
     $columns = '';
     foreach ($widths as $index => $width) {
         $column = $index + 1;
@@ -91,20 +104,23 @@ function download_employee_workbook(array $rows): void
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>
 XML
         ,
         '_rels/.rels' => $relationship([['officeDocument', 'xl/workbook.xml']]),
-        'xl/workbook.xml' => '<workbook xmlns="' . $main . '" xmlns:r="' . $office . '"><bookViews><workbookView/></bookViews><sheets><sheet name="Employees" sheetId="1" r:id="rId1"/></sheets></workbook>',
-        'xl/_rels/workbook.xml.rels' => $relationship([['worksheet', 'worksheets/sheet1.xml'], ['styles', 'styles.xml']]),
+        'xl/workbook.xml' => '<workbook xmlns="' . $main . '" xmlns:r="' . $office . '"><bookViews><workbookView/></bookViews><sheets><sheet name="Employees" sheetId="1" r:id="rId1"/><sheet name="Lists" sheetId="2" state="hidden" r:id="rId3"/></sheets></workbook>',
+        'xl/_rels/workbook.xml.rels' => $relationship([['worksheet', 'worksheets/sheet1.xml'], ['styles', 'styles.xml'], ['worksheet', 'worksheets/sheet2.xml']]),
+        'xl/worksheets/sheet2.xml' => employee_lists_sheet($positions),
         'xl/worksheets/sheet1.xml' => '<worksheet xmlns="' . $main . '">'
             . '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
-            . '<dimension ref="A1:' . $lastColumn . $lastRow . '"/>'
+            . '<dimension ref="A1:' . $lastColumn . $lastBlank . '"/>'
             . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A6" sqref="A6"/></sheetView></sheetViews>'
             . '<sheetFormatPr defaultRowHeight="26"/><cols>' . $columns . '</cols><sheetData>' . $sheetRows . '</sheetData>'
             . '<autoFilter ref="A5:' . $lastColumn . $lastRow . '"/>'
             . '<mergeCells count="3"><mergeCell ref="A1:' . $lastColumn . '1"/><mergeCell ref="A2:' . $lastColumn . '2"/><mergeCell ref="A3:' . $lastColumn . '3"/></mergeCells>'
+            . '<dataValidations count="2">' . employee_dropdown_rules('F', 'G', 6, $lastBlank, count($positions)) . '</dataValidations>'
             . '<pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="0"/></worksheet>',
         'xl/styles.xml' => <<<'XML'
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -153,23 +169,12 @@ XML
         ,
     ];
 
-    $temp = tempnam(sys_get_temp_dir(), 'psa-employees-');
-    if ($temp === false) throw new RuntimeException('Could not create the employee workbook.');
-    $zip = $temp . '.zip';
-    try {
-        $archive = new PharData($zip, 0, null, Phar::ZIP);
-        $archive->startBuffering();
-        foreach ($parts as $path => $xml) {
-            $archive->addFromString($path, '<?xml version="1.0" encoding="UTF-8"?>' . $xml);
-        }
-        $archive->stopBuffering();
-        unset($archive);
-        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        header('Content-Disposition: attachment; filename="PSA-Employee-Directory-' . $now->format('Y-m-d') . '.xlsx"');
-        readfile($zip);
-    } finally {
-        if (is_file($zip)) unlink($zip);
-        unlink($temp);
-    }
+    // zip_build (employee-template.php), not PharData: Phar's zip entries (version 0, its own extra field) made Excel
+    // open the file only after "repairing" it.
+    $file = zip_build(array_map(function ($xml) { return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . $xml; }, $parts));
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="PSA-Employee-Directory-' . $now->format('Y-m-d') . '.xlsx"');
+    header('Content-Length: ' . strlen($file));
+    echo $file;
     exit;
 }

@@ -124,24 +124,13 @@ XML
         ,
     ];
 
-    $temp = tempnam(sys_get_temp_dir(), 'psa-attendance-');
-    if ($temp === false) throw new RuntimeException('Could not create the attendance workbook.');
-    $zip = $temp . '.zip';
-    try {
-        $archive = new PharData($zip, 0, null, Phar::ZIP);
-        $archive->startBuffering();
-        foreach ($parts as $path => $xml) {
-            $archive->addFromString($path, '<?xml version="1.0" encoding="UTF-8"?>' . $xml);
-        }
-        $archive->addFile(__DIR__ . '/../../assets/psa-logo-excel.png', 'xl/media/psa-logo.png');
-        $archive->stopBuffering();
-        unset($archive);
-        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        header('Content-Disposition: attachment; filename="PSA-Attendance-' . $date . '.xlsx"');
-        readfile($zip);
-    } finally {
-        if (is_file($zip)) unlink($zip);
-        unlink($temp);
-    }
+    // zip_build (employee-template.php), not PharData, whose zip entries made Excel "repair" the file on opening.
+    $files = array_map(function ($xml) { return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . $xml; }, $parts);
+    $files['xl/media/psa-logo.png'] = (string) file_get_contents(__DIR__ . '/../../assets/psa-logo-excel.png');
+    $file = zip_build($files);
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="PSA-Attendance-' . $date . '.xlsx"');
+    header('Content-Length: ' . strlen($file));
+    echo $file;
     exit;
 }

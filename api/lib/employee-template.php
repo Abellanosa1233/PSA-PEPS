@@ -12,7 +12,6 @@ const EMPLOYEE_TEMPLATE_COLUMNS = [
     ['Position *', 'title', 32, 'text'],
     ['Employment type', 'type', 26, 'type'],
     ['Start date', 'startDate', 16, 'date'],
-    ['Annual salary', 'salary', 18, 'money'],
     ['Phone', 'phone', 18, 'text'],
 ];
 
@@ -46,13 +45,16 @@ function employee_template_xlsx(array $rows = []): string
     $widths = '';
     foreach ($cols as $i => $c) $widths .= '<col min="' . ($i + 1) . '" max="' . ($i + 1) . '" width="' . $c[2] . '" customWidth="1"/>';
     $typeCol = $letter(array_search('type', array_column($cols, 1), true));
+    $titleCol = $letter(array_search('title', array_column($cols, 1), true));
+    $positions = employee_position_names();
+    $lists = employee_lists_sheet($positions);
     $dateCol = $letter(array_search('startDate', array_column($cols, 1), true));
     $lastCol = $letter(count($cols) - 1);
     $sheet = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
         . '<sheetFormatPr defaultRowHeight="18"/><cols>' . $widths . '</cols><sheetData>' . $xml . '</sheetData>'
-        . '<dataValidations count="2">'
-        . '<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Employment type" error="Pick one from the list." sqref="' . $typeCol . '2:' . $typeCol . $last . '"><formula1>"' . implode(',', EMPLOYEE_TYPES) . '"</formula1></dataValidation>'
+        . '<dataValidations count="3">'
+        . employee_dropdown_rules($titleCol, $typeCol, 2, $last, count($positions))
         . '<dataValidation type="date" operator="greaterThan" allowBlank="1" showErrorMessage="1" errorTitle="Start date" error="Type a date, like 2024-01-15." sqref="' . $dateCol . '2:' . $dateCol . $last . '"><formula1>1</formula1></dataValidation>'
         . '</dataValidations>'
         . '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>';
@@ -61,9 +63,9 @@ function employee_template_xlsx(array $rows = []): string
         ['How to fill in the employee template', 5],
         ['One employee per row on the Employees sheet. Keep the headings in row 1.', 6],
         ['Columns with * are required: first name, last name and position. Anything else can be left blank and added later in each person’s Employment & sign-in.', 6],
+        ['Position: pick it from the list in the cell, so it is spelled the way PEPS has it. A position that isn’t listed can be added in Settings first, then download the template again.', 6],
         ['Employment type: pick Regular, Job Order, Contract of Service Worker or Co-Term, or leave it blank to take it from the position. A position on more than one list (e.g. Statistical Analyst) is taken as Regular first, then Co-Term, Contract of Service Worker and Job Order, so pick the type for Contract of Service and Job Order staff.', 6],
         ['Start date: their first day in the office, typed as a date (e.g. 2024-01-15). Until it is added, attendance counts them as employed on every day.', 6],
-        ['Annual salary: a number, without the peso sign.', 6],
         ['Email: their work address, if known; each email can be used once. It can be left blank and added later in Employment & sign-in, which they need before they can sign in.', 6],
         ['Middle names, birthdays and the rest go on each person’s Personal Data Sheet after the import.', 6],
         ['Then in PEPS: Personal Data Sheet › Import Excel › choose this file. If any row has a problem, nothing is imported and the row is named.', 6],
@@ -81,14 +83,16 @@ function employee_template_xlsx(array $rows = []): string
             . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
             . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
             . '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            . '<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
             . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
         '_rels/.rels' => $head . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' . $office . '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-        'xl/workbook.xml' => $head . '<workbook xmlns="' . $main . '" xmlns:r="' . $office . '"><sheets><sheet name="Employees" sheetId="1" r:id="rId1"/><sheet name="How to fill in" sheetId="2" r:id="rId2"/></sheets></workbook>',
+        'xl/workbook.xml' => $head . '<workbook xmlns="' . $main . '" xmlns:r="' . $office . '"><sheets><sheet name="Employees" sheetId="1" r:id="rId1"/><sheet name="How to fill in" sheetId="2" r:id="rId2"/><sheet name="Lists" sheetId="3" state="hidden" r:id="rId4"/></sheets></workbook>',
         'xl/_rels/workbook.xml.rels' => $head . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             . '<Relationship Id="rId1" Type="' . $office . '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' . $office . '/worksheet" Target="worksheets/sheet2.xml"/>'
-            . '<Relationship Id="rId3" Type="' . $office . '/styles" Target="styles.xml"/></Relationships>',
+            . '<Relationship Id="rId3" Type="' . $office . '/styles" Target="styles.xml"/><Relationship Id="rId4" Type="' . $office . '/worksheet" Target="worksheets/sheet3.xml"/></Relationships>',
         'xl/worksheets/sheet1.xml' => $head . $sheet,
         'xl/worksheets/sheet2.xml' => $head . $help,
+        'xl/worksheets/sheet3.xml' => $head . $lists,
         'xl/styles.xml' => $head . '<styleSheet xmlns="' . $main . '">'
             . '<numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts>'
             . '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>'
@@ -104,6 +108,35 @@ function employee_template_xlsx(array $rows = []): string
             . '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1"/></xf>'
             . '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
     ]);
+}
+
+/* Every position on the office's lists (Settings positions included), once each, A to Z: the Position dropdown in the
+   import template and the exported directory. */
+function employee_position_names(): array
+{
+    $positions = [];
+    foreach (employee_position_options() as $names) foreach (array_keys($names) as $name) $positions[$name] = true;
+    $positions = array_keys($positions);
+    sort($positions, SORT_NATURAL | SORT_FLAG_CASE);
+    return $positions;
+}
+
+/* The hidden "Lists" sheet the Position dropdown reads from (Lists!A1:A…): a list typed into the rule itself can't hold
+   more than 255 characters. */
+function employee_lists_sheet(array $positions): string
+{
+    $rows = '';
+    foreach ($positions as $i => $name) {
+        $rows .= '<row r="' . ($i + 1) . '"><c r="A' . ($i + 1) . '" t="inlineStr"><is><t xml:space="preserve">' . htmlspecialchars($name, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</t></is></c></row>';
+    }
+    return '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="40" customWidth="1"/></cols><sheetData>' . $rows . '</sheetData></worksheet>';
+}
+
+/* The dropdown rules for a Position and an Employment type column, rows $from to $to. */
+function employee_dropdown_rules(string $positionCol, string $typeCol, int $from, int $to, int $positionCount): string
+{
+    return '<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Position" error="Pick a position from the list. A position that isn’t listed can be added in Settings first." sqref="' . $positionCol . $from . ':' . $positionCol . $to . '"><formula1>Lists!$A$1:$A$' . max(1, $positionCount) . '</formula1></dataValidation>'
+        . '<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Employment type" error="Pick one from the list." sqref="' . $typeCol . $from . ':' . $typeCol . $to . '"><formula1>"' . implode(',', EMPLOYEE_TYPES) . '"</formula1></dataValidation>';
 }
 
 /* A zip archive of [name => contents], deflated when zlib is there and stored otherwise. */

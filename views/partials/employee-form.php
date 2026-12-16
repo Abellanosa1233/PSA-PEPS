@@ -171,7 +171,7 @@ function employee_directory(array $state, string $page): void
                 <summary class="btn"><?= icon('file') ?> Import Excel</summary>
                 <div class="employee-import-panel">
                     <strong>Import employee records</strong>
-                    <p>Fill in the Excel template, one employee per row. Required: first name, last name and position. Email, start date and salary can be left blank and added later; a blank employment type is taken from the position.</p>
+                    <p>Fill in the Excel template, one employee per row. Required: first name, last name and position. Email and start date can be left blank and added later; a blank employment type is taken from the position.</p>
                     <a href="<?= h(page_url($page, ['template' => 1])) ?>">Download Excel template</a>
                     <?php post_form('employee.import', [], false, 'multipart/form-data'); ?>
                     <div class="field"><label for="employeeCsv">Excel file (.xlsx)</label><input class="input" id="employeeCsv" name="employeeCsv" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.csv,text/csv" required></div>

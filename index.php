@@ -382,7 +382,8 @@ try {
         }
         if ($action !== 'theme' && ($result['changed'] ?? true) !== false) {
             if ($action === 'logout') unset($_SESSION['web_notice']);
-            elseif ($action === 'employee.import') $_SESSION['web_notice'] = $result['imported'] . ' employee' . ($result['imported'] === 1 ? '' : 's') . ' imported successfully.';
+            elseif ($action === 'employee.import') $_SESSION['web_notice'] = ($result['imported'] ? $result['imported'] . ' new employee' . ($result['imported'] === 1 ? '' : 's') . ' added.' : 'No new employees to add.')
+                . ($result['skipped'] ? ' ' . $result['skipped'] . ' ' . ($result['skipped'] === 1 ? 'was' : 'were') . ' already on record and left as ' . ($result['skipped'] === 1 ? 'it was' : 'they were') . '.' : '');
             elseif ($action === 'attendance.import') $_SESSION['web_notice'] = $result['imported'] . ' attendance record' . ($result['imported'] === 1 ? '' : 's') . ' imported successfully.';
             elseif ($action === 'attendance.biometrics') $_SESSION['web_notice'] = biometric_import_message($result);
             elseif ($action === 'leave.import.preview') $_SESSION['web_notice'] = 'Workbook read: ' . $result['people'] . ' people, ' . $result['matched'] . ' matched to employees. Check the matches below, then import.';
