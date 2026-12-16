@@ -333,7 +333,12 @@ function attendance_clock_windows(array $slots, bool $automatic = false, string 
         $windows['amOut'] = ['12:01', '13:00', null, 'Clock out for lunch'];
     }
     if (!$slots['pmIn'] && !$slots['pmOut']) {
-        $windows['pmIn'] = [$pmStart, $nextMinute($workEnd), $pmLate, 'Clock in'];
+        // Back from lunch: they can clock in before 1:00 instead of waiting for it (after 1:00 is still late). It opens
+        // once the lunch clock-out can't be taken for a double scan, or at noon for someone who skipped the morning.
+        $pmFrom = $pmStart;
+        if ($slots['amOut']) $pmFrom = min($pmStart, str_pad(dtr_hm(dtr_minutes($slots['amOut']) + DTR_DUPLICATE_MINUTES), 5, '0', STR_PAD_LEFT));
+        elseif (!$slots['amIn'] && $workEnd > DTR_NOON) $pmFrom = min($pmStart, $nextMinute(DTR_NOON));
+        $windows['pmIn'] = [$pmFrom, $nextMinute($workEnd), $pmLate, 'Clock in'];
     }
     if (($slots['pmIn'] || ($slots['amIn'] && !$slots['amOut'])) && !$slots['pmOut']) {
         $pmUndertimeFrom = max($pmStart, $nextMinute($slots['pmIn'] ?? $slots['amIn']));
