@@ -40,7 +40,7 @@ $upcoming = array_slice(array_filter($approved, function ($l) use ($friday) { re
         </button>
     </nav>
     <div class="timeoff-tab-panels">
-        <section class="timeoff-tab-panel" id="timeoff-panel-leave" role="tabpanel" aria-labelledby="timeoff-tab-leave" tabindex="0" data-timeoff-panel<?= $activeSection !== 'leave' ? ' hidden' : '' ?>>
+        <section class="timeoff-tab-panel phone-cards" id="timeoff-panel-leave" role="tabpanel" aria-labelledby="timeoff-tab-leave" tabindex="0" data-timeoff-panel<?= $activeSection !== 'leave' ? ' hidden' : '' ?>>
         <div class="card-head"><h3>Leave requests</h3></div>
         <div class="card-body timeoff-filter-toolbar">
             <div class="timeoff-status-tabs" role="navigation" aria-label="Leave request status">
@@ -69,7 +69,7 @@ $upcoming = array_slice(array_filter($approved, function ($l) use ($friday) { re
             <div class="empty"><strong>No matching requests</strong><?php link_to('time-off', 'Clear filters', ['status' => ''], 'btn sm'); ?></div>
         <?php endif; ?>
         </section>
-        <section class="timeoff-tab-panel" id="timeoff-panel-balances" role="tabpanel" aria-labelledby="timeoff-tab-balances" tabindex="0" data-timeoff-panel<?= $activeSection !== 'balances' ? ' hidden' : '' ?>>
+        <section class="timeoff-tab-panel phone-cards" id="timeoff-panel-balances" role="tabpanel" aria-labelledby="timeoff-tab-balances" tabindex="0" data-timeoff-panel<?= $activeSection !== 'balances' ? ' hidden' : '' ?>>
             <?php leave_monitor_tab($state); ?>
         </section>
         <section class="timeoff-tab-panel" id="timeoff-panel-employee" role="tabpanel" aria-labelledby="timeoff-tab-employee" tabindex="0" data-timeoff-panel<?= $activeSection !== 'employee' ? ' hidden' : '' ?>>

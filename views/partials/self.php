@@ -347,7 +347,7 @@ function self_leave_history_card(array $state, int $id): void
     usort($mine, function ($a, $b) { return $b['id'] <=> $a['id']; }); // newest filed first
     $page = paginate($mine, 'leavePage');
 
-    echo '<section class="card self-leave-history"><div class="card-head"><h3>Leave request history</h3>';
+    echo '<section class="card self-leave-history phone-cards"><div class="card-head"><h3>Leave request history</h3>';
     echo '<form method="get" action="' . h(page_url('my-time-off')) . '" class="toolbar self-filter">'
         . '<select class="input sm" name="status" aria-label="Filter by status">';
     foreach ($filters as $value => $label) echo '<option value="' . h($value) . '"' . ($value === $filter ? ' selected' : '') . '>' . h($label) . '</option>';
@@ -361,13 +361,13 @@ function self_leave_history_card(array $state, int $id): void
     foreach ($page['rows'] as $l) {
         [$label, $style] = self_leave_status($l, $today);
         $dialogs .= self_leave_details_dialog($l, $label, $style);
-        echo '<tr><td><button type="button" class="leave-row-open" data-leave-details="leave-details-' . (int) $l['id'] . '" aria-haspopup="dialog">' . h($l['type']) . '</button>'
+        echo '<tr><td data-label="Leave type"><button type="button" class="leave-row-open" data-leave-details="leave-details-' . (int) $l['id'] . '" aria-haspopup="dialog">' . h($l['type']) . '</button>'
             . ($l['reason'] !== '' ? '<span class="sub">' . h($l['reason']) . '</span>' : '') . '</td>'
-            . '<td class="tabular">' . h(self_date_range($l['start'], $l['end'])) . '</td>'
-            . '<td>' . h(days_label($l['days'])) . ($l['dayLength'] !== 'full' ? '<span class="sub">' . ($l['dayLength'] === 'am' ? 'Morning' : 'Afternoon') . '</span>' : '') . '</td>'
-            . '<td class="tabular">' . h((new DateTimeImmutable(substr($l['createdAt'], 0, 10)))->format('M j, Y')) . '</td>'
-            . '<td>' . request_actor_cell($l['filedBy'] ?? 'Not recorded') . '</td>'
-            . '<td><span class="badge ' . $style . '">' . $label . '</span></td><td class="actions">';
+            . '<td class="tabular" data-label="Dates">' . h(self_date_range($l['start'], $l['end'])) . '</td>'
+            . '<td data-label="Duration">' . h(days_label($l['days'])) . ($l['dayLength'] !== 'full' ? '<span class="sub">' . ($l['dayLength'] === 'am' ? 'Morning' : 'Afternoon') . '</span>' : '') . '</td>'
+            . '<td class="tabular" data-label="Submitted">' . h((new DateTimeImmutable(substr($l['createdAt'], 0, 10)))->format('M j, Y')) . '</td>'
+            . '<td data-label="Filed by">' . request_actor_cell($l['filedBy'] ?? 'Not recorded') . '</td>'
+            . '<td data-label="Status"><span class="badge ' . $style . '">' . $label . '</span></td><td class="actions">';
         if ($l['status'] === 'pending') leave_cancel_button($l, '', 'btn sm', 'Cancel');
         echo '</td></tr>';
     }
@@ -430,13 +430,13 @@ function self_leave_breakdown_card(array $state, int $id): void
         if ($l['end'] < $today) $taken[$l['type']] = ($taken[$l['type']] ?? 0) + $l['days'];
         else $upcoming[$l['type']] = ($upcoming[$l['type']] ?? 0) + $l['days'];
     }
-    echo '<section class="card self-leave-breakdown"><div class="card-head"><h3>Your leave breakdown</h3><span class="pill">' . h($year) . '</span></div>';
+    echo '<section class="card self-leave-breakdown phone-cards"><div class="card-head"><h3>Your leave breakdown</h3><span class="pill">' . h($year) . '</span></div>';
     echo '<div class="table-wrap"><table class="data"><thead><tr><th>Leave type</th><th class="num">Entitlement</th><th class="num">Taken</th><th class="num">Approved</th><th class="num">Remaining</th></tr></thead><tbody>';
     foreach (['Vacation leave', 'Sick leave', 'Special privilege leave', 'Wellness leave', LEAVE_CDO] as $type) {
         $entitlement = (int) ($state['settings']['allowances'][$type] ?? 0);
         $t = $taken[$type] ?? 0;
         $a = $upcoming[$type] ?? 0;
-        echo '<tr><td>' . h($type) . '</td><td class="num">' . $entitlement . '</td><td class="num">' . $t . '</td><td class="num">' . $a . '</td><td class="num"><strong>' . max(0, $entitlement - $t - $a) . '</strong></td></tr>';
+        echo '<tr><td data-label="Leave type">' . h($type) . '</td><td class="num" data-label="Entitled">' . $entitlement . '</td><td class="num" data-label="Taken">' . $t . '</td><td class="num" data-label="Approved">' . $a . '</td><td class="num" data-label="Remaining"><strong>' . max(0, $entitlement - $t - $a) . '</strong></td></tr>';
     }
     echo '</tbody></table></div></section>';
 }
