@@ -269,18 +269,27 @@ function settings_leave_import_panel(array $state, bool $importing): void
         foreach ($import['notes'] as $note) echo '<li>' . h($note) . '</li>';
         echo '</ul></details>';
     }
+    $newer = !empty($import['asOf']) ? leave_import_newer_credits($import['rows'], array_column($import['rows'], 'empId'), $import['asOf']) : [];
     post_form('leave.import.apply');
+    if ($newer) {
+        $latest = max(array_column($newer, 'asOf'));
+        echo '<div class="settings-import-warning" role="alert"><strong>This workbook is older than the credits already saved for ' . count($newer) . ' employee' . (count($newer) === 1 ? '' : 's') . '.</strong>'
+            . '<p>Their saved credits are as of a later date than this file’s ' . h(date('M j, Y', strtotime($import['asOf']))) . ' (up to ' . h(date('M j, Y', strtotime($latest))) . '). Importing would replace them with this file’s older balances, and any credits entered by hand since would be lost. Their rows are marked below. '
+            . 'Leave records and COC batches not yet on record are still added either way.</p>'
+            . '<label class="check"><input type="checkbox" name="replaceNewer" value="1"> Replace their newer credits with this workbook’s</label></div>';
+    }
     field('asOf', 'Vacation and sick leave earned as of', $import['asOf'] ?? '', 'date', true, '', []);
     echo '<p class="muted settings-shift-note">From the workbook’s “As of” date. Leave in the logs from January 1 of that year on is deducted from it, and 1.25 days each are added at every month end after it.</p>';
     echo '<div class="table-wrap"><table class="data settings-import-table"><thead><tr><th scope="col">In the workbook</th><th scope="col">Employee</th>'
         . '<th scope="col" class="num">Vacation earned</th><th scope="col" class="num">Sick earned</th><th scope="col" class="num">Leave records</th><th scope="col" class="num">COC</th></tr></thead><tbody>';
     foreach ($import['rows'] as $i => $row) {
-        echo '<tr' . ($row['empId'] ? '' : ' class="is-unmatched"') . '><td data-label="In the workbook"><strong>' . h($row['name']) . '</strong>' . ($row['position'] !== '' ? '<span class="sub">' . h($row['position']) . '</span>' : '') . '</td>';
+        echo '<tr' . ($row['empId'] && !isset($newer[$i]) ? '' : ' class="is-unmatched"') . '><td data-label="In the workbook"><strong>' . h($row['name']) . '</strong>' . ($row['position'] !== '' ? '<span class="sub">' . h($row['position']) . '</span>' : '') . '</td>';
         echo '<td data-label="Employee"><select class="input sm" name="map[' . $i . ']" aria-label="' . h('Employee for ' . $row['name']) . '"><option value="0">Skip</option>';
         foreach ($employees as $e) {
             echo '<option value="' . (int) $e['id'] . '"' . ((int) $e['id'] === (int) $row['empId'] ? ' selected' : '') . '>' . h($e['lastName'] . ', ' . $e['firstName'] . ($e['status'] !== 'Active' ? ' (' . $e['status'] . ')' : '')) . '</option>';
         }
-        echo '</select>' . ($row['empId'] ? '' : '<span class="sub settings-import-unmatched">No employee with this name</span>') . '</td>';
+        echo '</select>' . ($row['empId'] ? '' : '<span class="sub settings-import-unmatched">No employee with this name</span>')
+            . (isset($newer[$i]) ? '<span class="sub settings-import-unmatched">Saved credits are newer: as of ' . h(date('M j, Y', strtotime($newer[$i]['asOf']))) . '</span>' : '') . '</td>';
         echo '<td class="num" data-label="Vacation earned">' . ($row['vl'] === null ? '—' : h(leave_credit_number($row['vl']))) . '</td>';
         echo '<td class="num" data-label="Sick earned">' . ($row['sl'] === null ? '—' : h(leave_credit_number($row['sl']))) . '</td>';
         echo '<td class="num" data-label="Leave records">' . count($row['leaves']) . '</td>';

@@ -243,6 +243,20 @@ function act_leave_import_cancel(): array
 }
 
 /* Step 2: write it, for the people HR matched (map[i] => employee id, 0 to skip). */
+/* Workbook rows whose employee already has credits saved as of a later date than $asOf: [['name', 'asOf'], ...]. $map
+   is [row => employee id]; rows without vacation or sick figures don't touch credits and are left out. */
+function leave_import_newer_credits(array $rows, array $map, string $asOf): array
+{
+    $saved = leave_credit_records();
+    $newer = [];
+    foreach ($rows as $i => $row) {
+        $empId = (int) ($map[$i] ?? 0);
+        if (!$empId || ($row['vl'] === null && $row['sl'] === null)) continue;
+        if (isset($saved[$empId]) && $saved[$empId]['asOf'] > $asOf) $newer[$i] = ['name' => $row['name'], 'asOf' => $saved[$empId]['asOf']];
+    }
+    return $newer;
+}
+
 function act_leave_import_apply(array $in, array $user = []): array
 {
     $import = $_SESSION['leave_import'] ?? null;
@@ -259,6 +273,14 @@ function act_leave_import_apply(array $in, array $user = []): array
         if (!isset($valid[$empId])) fail('One of the employees chosen is no longer on record. Upload the workbook again.', 422);
         if (isset($seen[$empId])) fail('Two workbook names are matched to the same employee (' . $row['name'] . ' and ' . $seen[$empId] . '). Choose another, or Skip one.', 422);
         $seen[$empId] = $row['name'];
+    }
+    // A workbook older than the credits already saved would put those employees back to older balances: only on purpose.
+    $newer = leave_import_newer_credits($import['rows'], $map, $asOf);
+    if ($newer && ($in['replaceNewer'] ?? '') !== '1') {
+        $names = array_map(function ($n) { return $n['name'] . ' (' . date('M j, Y', strtotime($n['asOf'])) . ')'; }, $newer);
+        fail(count($newer) . ' employee' . (count($newer) === 1 ? ' has' : 's have') . ' credits saved as of a later date than this workbook ('
+            . date('M j, Y', strtotime($asOf)) . '): ' . implode(', ', array_slice($names, 0, 5)) . (count($names) > 5 ? ' and ' . (count($names) - 5) . ' more' : '')
+            . '. Importing would replace them with the workbook’s older balances. Use the newer workbook, or tick “Replace their newer credits” to import anyway.', 422, 'replaceNewer');
     }
     $by = (string) ($user['name'] ?? '');
     $now = date('Y-m-d H:i:s');

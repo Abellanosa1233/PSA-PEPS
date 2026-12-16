@@ -4946,3 +4946,6 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .settings-import-table select { min-width: 200px; max-width: 100%; }
 .settings-import-table tr.is-unmatched td { background: var(--important-bg, #fff7e6); }
 .settings-import-unmatched { color: var(--important, #a15c00); }
+.settings-import-warning { margin: 0 0 14px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--important-bg, #fff7e6); color: var(--important, #a15c00); }
+.settings-import-warning p { margin: 4px 0 8px; color: var(--fg); }
+.settings-import-warning .check { display: inline-flex; gap: 8px; align-items: center; color: var(--fg); font-weight: 500; }
