@@ -11,6 +11,10 @@ declare(strict_types=1);
    Overtime IN/OUT, like the printed time card. */
 
 const DTR_NOON = '12:00';          // Morning arrivals are before this
+// The general shift's lunch break (8:00–12:00, 1:00–5:00). Fixed for now; the attendance rules below assume it.
+// Shifts for other employment types will make it a setting.
+const OFFICE_LUNCH_START = '12:00';
+const OFFICE_LUNCH_END = '13:00';
 const DTR_LUNCH_END = '13:30';     // A punch before this, after arrival, is the lunch-out
 const DTR_PM_IN_FROM = '11:30';    // Earliest afternoon arrival (lunch-back)
 const DTR_PM_IN_UNTIL = '14:00';   // Latest punch treated as afternoon arrival
@@ -501,6 +505,24 @@ function dtr_clock(?string $hm): string
 function dtr_clock24(?string $hm): string
 {
     return $hm === null ? '' : ((int) substr($hm, 0, 2)) . ':' . substr($hm, 3, 2);
+}
+
+/* Office hours as the morning and afternoon around the lunch break: [['08:00', '12:00'], ['13:00', '17:00']]. */
+function office_hours_parts(array $settings): array
+{
+    $start = $settings['workStart'] ?? '08:00';
+    $end = $settings['workEnd'] ?? '17:00';
+    $parts = [];
+    if ($start < OFFICE_LUNCH_START) $parts[] = [$start, min(OFFICE_LUNCH_START, $end)];
+    if ($end > OFFICE_LUNCH_END) $parts[] = [max(OFFICE_LUNCH_END, $start), $end];
+    return $parts ?: [[$start, $end]];
+}
+
+/* "8:00 AM – 12:00 PM, 1:00 PM – 5:00 PM", or 24-hour "8:00 – 12:00, 13:00 – 17:00" like the biometric log. */
+function office_hours_text(array $settings, bool $clock24 = false): string
+{
+    $format = $clock24 ? 'dtr_clock24' : function (string $hm) { return (new DateTimeImmutable('2000-01-01 ' . $hm))->format('g:i A'); };
+    return implode(', ', array_map(function ($part) use ($format) { return $format($part[0]) . ' – ' . $format($part[1]); }, office_hours_parts($settings)));
 }
 
 /* Approved Special/Travel Orders covering part of a date range, with the label the DTR shows

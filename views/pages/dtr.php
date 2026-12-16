@@ -30,7 +30,8 @@ foreach ($selected as $p) $cards[] = dtr_card($p, $from, $to, $state['today']);
 $sheets = array_chunk($cards, 2);
 $monthDays = (int) $from->format('t');
 $monthLabel = mb_strtoupper($half === 'month' ? $from->format('F Y') : $from->format('F j') . '–' . $to->format('j, Y'));
-$officeHours = dtr_clock24($state['settings']['workStart'] ?? '08:00') . ' – ' . dtr_clock24($state['settings']['workEnd'] ?? '17:00'); // 24-hour, like the biometric log
+// 24-hour, like the biometric log; morning and afternoon on their own lines: 8:00–12:00 / 13:00–17:00
+$officeHours = implode('<br>', array_map(function ($part) { return h(dtr_clock24($part[0]) . '–' . dtr_clock24($part[1])); }, office_hours_parts($state['settings'])));
 $inCharge = special_order_plain_text((string) (special_order_defaults()['signatoryName'] ?? '')); // the SO editor stores it as formatted text
 $utSplit = function (int $minutes): array { return $minutes > 0 ? [(string) intdiv($minutes, 60), (string) ($minutes % 60)] : ['', '']; };
 $periodLabel = $from->format('F j') . '–' . $to->format('j, Y');
@@ -235,7 +236,7 @@ $back = $isAdmin ? ($choice !== '' && $choice !== 'all' ? page_url('pds', ['id' 
             <div class="form-line"><span>For the month of</span><b><?= h($monthLabel) ?></b></div>
             <div class="form-hours">
                 <span class="lbl">Official hours for<br>arrival and departure</span>
-                <span class="k">Regular days</span><b><?= h($officeHours) ?></b>
+                <span class="k">Regular days</span><b><?= $officeHours /* escaped above */ ?></b>
                 <span class="k">Saturdays</span><b></b>
             </div>
             <table class="days">

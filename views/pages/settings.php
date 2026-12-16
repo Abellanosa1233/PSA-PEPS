@@ -120,14 +120,14 @@ function settings_view(array $state): void
                             </div>
                         </fieldset>
                         <fieldset class="settings-fields">
-                            <legend>Office hours</legend>
-                            <p class="muted">Everyone’s schedule, used for lates, undertime and half days.</p>
-                            <div class="settings-fields-grid">
-                                <?php
-                                field('workStart', 'Starts', $settings['workStart'] ?? '08:00', 'time');
-                                field('workEnd', 'Ends', $settings['workEnd'] ?? '17:00', 'time');
-                                ?>
+                            <legend>Office hours — general shift</legend>
+                            <p class="muted">Everyone’s schedule, used for lates, undertime and half days. Now: <strong><?= h(office_hours_text($settings)) ?></strong>.</p>
+                            <div class="settings-fields-grid settings-shift-grid">
+                                <?php field('workStart', 'Morning starts', $settings['workStart'] ?? '08:00', 'time'); ?>
+                                <div class="field settings-lunch"><span>Lunch break</span><strong><?= h((new DateTimeImmutable('2000-01-01 ' . OFFICE_LUNCH_START))->format('g:i A') . ' – ' . (new DateTimeImmutable('2000-01-01 ' . OFFICE_LUNCH_END))->format('g:i A')) ?></strong><small class="hint">Fixed for now.</small></div>
+                                <?php field('workEnd', 'Afternoon ends', $settings['workEnd'] ?? '17:00', 'time'); ?>
                             </div>
+                            <p class="muted settings-shift-note">Shifts for other employment types can be added here once their hours are known.</p>
                         </fieldset>
                         <div class="settings-actions"><button type="submit" class="btn primary">Save office settings</button></div>
                         </form>

@@ -4932,3 +4932,9 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .settings-more-leave[open] > summary { margin-bottom: 12px; }
 .settings-empty-note { margin: 12px 0 0; }
 .settings-fields > p.muted { margin: 0 0 10px; font-size: 12.5px; }
+.settings-shift-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.settings-lunch { display: grid; gap: 6px; }
+.settings-lunch > span { font-size: 12px; font-weight: 600; color: var(--fg-2); }
+.settings-lunch > strong { display: flex; align-items: center; min-height: 38px; padding: 0 12px; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--surface-2); font-size: 13px; font-weight: 500; }
+.settings-shift-note { margin: 10px 0 0 !important; }
+@media (max-width: 640px) { .settings-shift-grid { grid-template-columns: minmax(0, 1fr); } }
