@@ -232,7 +232,8 @@ $orderLabel = function (int $empId) use ($date): string {
                         <?php foreach (['amIn' => ATTENDANCE_AM_LATE, 'amOut' => null, 'pmIn' => ATTENDANCE_PM_LATE, 'pmOut' => null] as $key => $lateFrom): ?>
                             <td>
                                 <?php if ($slots[$key]): ?>
-                                    <time<?= isset($early[$key]) ? ' class="attendance-early-out"' : '' ?> datetime="<?= h($slots[$key]) ?>"><?= h(date('g:i A', strtotime($slots[$key]))) ?></time>
+                                    <?php $lateIn = $lateFrom !== null && !$onLeave && !$dayOff && ($halfOff['part'] ?? '') !== substr($key, 0, 2) && $slots[$key] >= $lateFrom; ?>
+                                    <time<?= isset($early[$key]) ? ' class="attendance-early-out"' : ($lateIn ? ' class="attendance-log-late"' : '') ?> datetime="<?= h($slots[$key]) ?>"><?= h(date('g:i A', strtotime($slots[$key]))) ?></time>
                                     <?php if (isset($early[$key])): // timed out while still on duty ?>
                                         <div class="attendance-punctuality"><span class="badge bad" title="<?= h('Timed out during duty hours, ' . dtr_early_text($slots[$key], $early[$key])) ?>">Left early</span><small class="attendance-early-note"><?= h(dtr_early_text($slots[$key], $early[$key])) ?></small></div>
                                     <?php endif; ?>

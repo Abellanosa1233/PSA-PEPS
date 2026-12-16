@@ -36,8 +36,8 @@ $dayStatus = function (array $row, array $p) use ($today): array {
     $outside = $row['date'] < $p['startDate'] || ($p['endDate'] && $row['date'] > $p['endDate']);
     if ($outside) return ['outside', '', ''];
     if ($arrive !== null || $leave !== null) {
-        $half = $row['halfOff']['part'] ?? ''; // no duty in that half, so nobody is late for it
-        $late = $row['dayOff'] === null && (($half !== 'am' && $s['amIn'] !== null && $s['amIn'] >= ATTENDANCE_AM_LATE) || ($half !== 'pm' && $s['amIn'] === null && $s['pmIn'] !== null && $s['pmIn'] >= ATTENDANCE_PM_LATE));
+        // Late in the morning (after 8:00) or back late from lunch (after 1:00); attendance_late skips days off and halves with no duty.
+        $late = attendance_late('amIn', $s['amIn'], $row) || attendance_late('pmIn', $s['pmIn'], $row);
         if ($row['date'] < $today && ($leave === null || $leave === $arrive)) return ['incomplete', 'No time-out', $times];
         if ($row['early']) return [$late ? 'late' : 'early', $late ? 'Late · left early' : 'Left early', $times]; // timed out during duty hours
         return [$late ? 'late' : 'present', $late ? 'Late' : 'On time', $times];

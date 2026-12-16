@@ -81,7 +81,10 @@ function self_today_attendance_card(array $state, int $id, bool $withClock = tru
     $assignment = attendance_assignments($state, $today)[$id] ?? null; // out on an approved SO/TO
     if ($assignment) $where = $assignment === 'travel_order' ? 'On Travel Order' : 'On Special Order';
     echo '<section class="card self-today"><div class="card-head"><h3>Today’s attendance</h3><span class="badge ' . $style . '">' . $state1 . '</span></div><div class="card-body">';
-    echo '<div class="self-today-primary"><div class="self-today-time">' . h($in ? $fmt($in) : '—') . '</div><p class="muted">' . h((new DateTimeImmutable($today))->format('l, M j, Y')) . ($in ? ' · time in' : '') . ($out ? ' · out at ' . h($fmt($out)) : '') . '</p></div>';
+    // Late (after 8:00 AM, or after 1:00 PM for someone who starts in the afternoon): the time in is red.
+    $inSlot = $in !== '' && $in < DTR_NOON ? 'amIn' : 'pmIn';
+    $lateIn = $in !== '' && ($leave ?? '') !== substr($inSlot, 0, 2) && !dtr_day_off($today) && (dtr_half_off($today)['part'] ?? '') !== substr($inSlot, 0, 2) && attendance_late($inSlot, $in);
+    echo '<div class="self-today-primary"><div class="self-today-time' . ($lateIn ? ' attendance-log-late' : '') . '"' . ($lateIn ? ' title="Late"' : '') . '>' . h($in ? $fmt($in) : '—') . '</div><p class="muted">' . h((new DateTimeImmutable($today))->format('l, M j, Y')) . ($in ? ' · time in' : '') . ($out ? ' · out at ' . h($fmt($out)) : '') . '</p></div>';
     echo '<dl class="self-today-facts"><dt>Schedule</dt><dd>' . h(office_hours_text($state['settings'])) . '</dd><dt>Work location</dt><dd>' . h($onLeave ? 'On leave' : $where) . '</dd></dl>';
     if ($leave === 'am' || $leave === 'pm') echo '<p class="muted">' . ($leave === 'am'
         ? 'You’re on approved leave this morning. Clock in when you start in the afternoon, from 1:00 PM.'

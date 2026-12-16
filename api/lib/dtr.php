@@ -507,6 +507,19 @@ function dtr_clock24(?string $hm): string
     return $hm === null ? '' : ((int) substr($hm, 0, 2)) . ':' . substr($hm, 3, 2);
 }
 
+/* Late: arriving after 8:00 AM (morning) or after 1:00 PM (afternoon). Never on a day off, or for a half with no work or on
+   leave. $row is a DTR row (dtr_card) when there is one. */
+function attendance_late(string $slot, ?string $time, ?array $row = null): bool
+{
+    $from = ['amIn' => ATTENDANCE_AM_LATE, 'pmIn' => ATTENDANCE_PM_LATE][$slot] ?? null;
+    if ($from === null || $time === null || $time === '') return false;
+    if ($row !== null) {
+        if (!empty($row['dayOff'])) return false;
+        foreach (['halfOff', 'leaveHalf'] as $key) if (($row[$key]['part'] ?? '') === substr($slot, 0, 2)) return false;
+    }
+    return substr($time, 0, 5) >= $from;
+}
+
 /* Office hours as the morning and afternoon around the lunch break: [['08:00', '12:00'], ['13:00', '17:00']]. */
 function office_hours_parts(array $settings): array
 {
