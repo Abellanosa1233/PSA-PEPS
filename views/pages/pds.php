@@ -162,6 +162,12 @@ $tableBlock = function (array $table, array $section) use ($editing, $values, $p
 ?>
 <div class="page-head pds-page-head">
     <div>
+        <?php // A plain Back button above the title, for people who don't use the breadcrumbs. ?>
+        <?php if ($isAdmin && !$editing): // back to the list, keeping its search and filters ?>
+            <a class="btn sm pds-back" href="<?= h(page_url('pds', $listFilters)) ?>"><?= icon('arrowLeft', 15) ?> Back to all employees</a>
+        <?php elseif (!$isAdmin && !$editing): // an employee reaches their PDS from My profile ?>
+            <a class="btn sm pds-back" href="<?= h(page_url('my-profile') . '#pds') ?>"><?= icon('arrowLeft', 15) ?> Back to My profile</a>
+        <?php endif; ?>
         <h1>Personal Data Sheet</h1>
         <p><?= $editing ? ($isAdmin ? 'Editing this employee’s Personal Data Sheet. Save when you’re done.' : 'Editing your Personal Data Sheet. Save when you’re done.') : ($isAdmin ? 'This employee’s personal record, laid out like the CSC Personal Data Sheet.' : 'Your personal record, laid out like the CSC Personal Data Sheet.') ?></p>
     </div>
@@ -174,11 +180,6 @@ $tableBlock = function (array $table, array $section) use ($editing, $values, $p
                     <a href="<?= h(page_url('pds', $here + ['layout' => $key])) ?>"<?= $on ? ' class="active" aria-current="true"' : '' ?>><?= h($name) ?> <small><?= h($note) ?></small></a>
                 <?php endforeach; ?>
             </div>
-        <?php endif; ?>
-        <?php if ($isAdmin && !$editing): // back to the list, keeping its search and filters ?>
-            <a class="btn" href="<?= h(page_url('pds', $listFilters)) ?>"><?= icon('arrowLeft') ?> All employees</a>
-        <?php elseif (!$isAdmin && !$editing): // an employee reaches their PDS from My profile ?>
-            <a class="btn" href="<?= h(page_url('my-profile') . '#pds') ?>"><?= icon('arrowLeft') ?> My profile</a>
         <?php endif; ?>
     </div>
 </div>

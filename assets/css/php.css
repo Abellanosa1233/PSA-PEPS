@@ -4920,3 +4920,6 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
   .self-leave-breakdown.phone-cards table.data tbody td:first-child::before { content: none; }
   .self-leave-breakdown.phone-cards table.data tbody td::before { font-size: 10px; letter-spacing: 0; text-transform: none; }
 }
+
+/* PDS: the Back button above the title. */
+.pds-back { margin-bottom: 10px; gap: 6px; }
