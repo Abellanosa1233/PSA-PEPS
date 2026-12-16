@@ -311,9 +311,29 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
    leave credits and COC hours are as of today. */
 function leave_year_balances(array $state, int $employeeId, string $year): array
 {
+    static $cache = []; // the Time off summary and the Leave balances tab ask for the same people
+    $key = $employeeId . '|' . $year . '|' . $state['today'] . '|' . count($state['leaves']);
+    if (isset($cache[$key])) return $cache[$key];
     $balances = [];
     foreach (LEAVE_TYPES as $type) $balances[$type] = leave_balance_for($state['settings'], $state['leaves'], $employeeId, $type, $year, $state['today']);
-    return $balances;
+    return $cache[$key] = $balances;
+}
+
+/* The leave types in the groups of the office's leave monitoring workbook: [key => [label, hint, [types]]]. Any type
+   not named here (Leave without pay) is under "Other". */
+function leave_type_categories(): array
+{
+    $categories = [
+        'monetized' => ['Monetized', 'Vacation and sick leave credits', ['Vacation leave', 'Sick leave']],
+        'non' => ['Non-monetized', 'Forced, special privilege, CDO, wellness', ['Mandatory/forced leave', 'Special privilege leave', LEAVE_CDO, 'Wellness leave']],
+        'onetime' => ['One-time', 'Maternity, paternity, solo parent and more', ['Maternity leave', 'Paternity leave', 'Solo parent leave', 'Study leave', '10-day VAWC leave',
+            'Rehabilitation privilege', 'Special leave benefits for women', 'Special emergency (calamity) leave', 'Adoption leave']],
+        'coc' => ['COC', 'Compensatory time off, in hours', [LEAVE_CTO]],
+    ];
+    $named = array_merge(...array_values(array_column($categories, 2)));
+    $rest = array_values(array_diff(LEAVE_TYPES, $named));
+    if ($rest) $categories['other'] = ['Other', implode(', ', $rest), $rest];
+    return $categories;
 }
 
 /* "94.34 of 95.34", "5 of 6", "24 of 32 hrs": what's left of a balance. */
@@ -359,14 +379,19 @@ function leave_monitor(array $state): array
     $text = function (string $key): string { return is_string($_GET[$key] ?? null) ? trim($_GET[$key]) : ''; };
     $filters = ['balYear' => in_array($text('balYear'), $years, true) ? $text('balYear') : substr($state['today'], 0, 4), 'balName' => $text('balName'),
         'balType' => in_array($text('balType'), EMPLOYEE_TYPES, true) ? $text('balType') : '', 'balShow' => in_array($text('balShow'), ['low', 'out', 'pending'], true) ? $text('balShow') : ''];
+    // Which group of leave types the table shows; "Running low" and the others count only those types.
+    $categories = leave_type_categories();
+    $filters['balCat'] = isset($categories[$text('balCat')]) ? $text('balCat') : 'monetized';
+    $shown = array_flip($categories[$filters['balCat']][2]);
     $counts = ['' => 0, 'low' => 0, 'out' => 0, 'pending' => 0];
     $rows = [];
     foreach ($state['employees'] as $e) {
         if ($e['status'] !== 'Active' || ($filters['balType'] !== '' && $e['type'] !== $filters['balType'])
             || ($filters['balName'] !== '' && mb_stripos(employee_name($e), $filters['balName']) === false)) continue;
         $balances = leave_year_balances($state, $e['id'], $filters['balYear']);
-        $levels = array_column($balances, 'level');
-        $is = ['' => true, 'low' => in_array('low', $levels, true), 'out' => in_array('out', $levels, true), 'pending' => array_sum(array_column($balances, 'pending')) > 0];
+        $inGroup = array_intersect_key($balances, $shown);
+        $levels = array_column($inGroup, 'level');
+        $is = ['' => true, 'low' => in_array('low', $levels, true), 'out' => in_array('out', $levels, true), 'pending' => array_sum(array_column($inGroup, 'pending')) > 0];
         foreach ($is as $key => $yes) if ($yes) $counts[$key]++;
         if ($is[$filters['balShow']]) $rows[] = ['employee' => $e, 'balances' => $balances];
     }
@@ -382,7 +407,7 @@ function leave_monitor_tab(array $state): void
     $page = paginate($monitor['rows'], 'balPage', 15);
     ?>
     <div class="card-head">
-        <div><h3>Leave balances</h3><p>Days left in <?= h($filters['balYear']) ?>: the yearly allowance less approved leave. Vacation and sick leave with credits on record show the credits earned to date, and CTO the COC hours. Pending requests aren’t deducted.</p></div>
+        <div><h3>Leave balances</h3><p>What each active employee has left in <?= h($filters['balYear']) ?>. Vacation and sick leave are earned credits, CTO is COC hours; pending requests aren’t deducted until approved. Click a row for the full picture.</p></div>
         <div class="leave-workbook-actions">
             <a class="btn sm" href="<?= h(page_url('time-off', $query + ['export' => 'xlsx'])) ?>" title="The leave monitoring workbook for <?= h($filters['balYear']) ?>: monetized and non-monetized leave, COC and the leave logs"><?= icon('download') ?> Export Excel</a>
             <?php if (has_full_hr_access(current_user() ?? [])): ?>
@@ -403,20 +428,28 @@ function leave_monitor_tab(array $state): void
     </div>
     <?php if (!empty($_SESSION['leave_import']) && has_full_hr_access(current_user() ?? [])): // a workbook waiting to be checked ?>
     <div class="card-body leave-import-check" id="leave-import-check">
-        <h4>Check the workbook before importing</h4>
         <?php leave_import_review($state); ?>
     </div>
     <?php endif; ?>
-    <div class="card-body timeoff-filter-toolbar">
-        <div class="timeoff-status-tabs" role="navigation" aria-label="Which balances to show">
-            <?php foreach (['' => 'Everyone', 'low' => 'Running low', 'out' => 'Used up', 'pending' => 'With pending requests'] as $value => $label): ?>
-                <a class="chip-btn<?= $value === $filters['balShow'] ? ' on' : '' ?>" href="<?= h(page_url('time-off', ['balShow' => $value] + $query)) ?>"<?= $value === $filters['balShow'] ? ' aria-current="page"' : '' ?>><?= h($label) ?> <span class="n"><?= $monitor['counts'][$value] ?></span></a>
+    <?php $categories = leave_type_categories(); $types = $categories[$filters['balCat']][2]; ?>
+    <div class="card-body timeoff-filter-toolbar leave-balance-toolbar">
+        <nav class="leave-cat-tabs" aria-label="Leave type group">
+            <?php foreach ($categories as $key => [$label, $hint]): ?>
+                <a class="leave-cat-tab<?= $key === $filters['balCat'] ? ' on' : '' ?>" href="<?= h(page_url('time-off', ['balCat' => $key, 'balPage' => null] + $query)) ?>"<?= $key === $filters['balCat'] ? ' aria-current="page"' : '' ?>>
+                    <strong><?= h($label) ?></strong><small><?= h($hint) ?></small>
+                </a>
             <?php endforeach; ?>
-        </div>
+        </nav>
         <div class="timeoff-filter-row">
+            <div class="timeoff-status-tabs" role="navigation" aria-label="Which balances to show">
+                <?php foreach (['' => 'Everyone', 'low' => 'Running low', 'out' => 'Used up', 'pending' => 'Pending'] as $value => $label): ?>
+                    <a class="chip-btn<?= $value === $filters['balShow'] ? ' on' : '' ?>" href="<?= h(page_url('time-off', ['balShow' => $value, 'balPage' => null] + $query)) ?>"<?= $value === $filters['balShow'] ? ' aria-current="page"' : '' ?>><?= h($label) ?> <span class="n"><?= $monitor['counts'][$value] ?></span></a>
+                <?php endforeach; ?>
+            </div>
             <?php get_form('time-off'); ?>
             <input type="hidden" name="section" value="balances">
             <input type="hidden" name="balShow" value="<?= h($filters['balShow']) ?>">
+            <input type="hidden" name="balCat" value="<?= h($filters['balCat']) ?>">
             <input class="input sm timeoff-search" type="search" name="balName" value="<?= h($filters['balName']) ?>" placeholder="Find an employee" aria-label="Find an employee">
             <select class="input sm timeoff-type" name="balType" aria-label="Employment type">
                 <?php foreach (['' => 'All employment types'] + options(EMPLOYEE_TYPES) as $value => $label): ?><option value="<?= h($value) ?>"<?= $filters['balType'] === (string) $value ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?>
@@ -425,28 +458,44 @@ function leave_monitor_tab(array $state): void
                 <?php foreach ($monitor['years'] as $year): ?><option<?= $filters['balYear'] === $year ? ' selected' : '' ?>><?= h($year) ?></option><?php endforeach; ?>
             </select>
             <button class="btn sm">Filter</button></form>
-            <?php link_to('time-off', 'Clear filters', ['section' => 'balances'], 'btn ghost sm timeoff-clear'); ?>
+            <?php link_to('time-off', 'Clear', ['section' => 'balances', 'balCat' => $filters['balCat']], 'btn ghost sm timeoff-clear'); ?>
         </div>
     </div>
     <?php if (!$page['rows']): ?>
-        <div class="empty"><strong>No employees match</strong><?php link_to('time-off', 'Clear filters', ['section' => 'balances'], 'btn sm'); ?></div>
+        <div class="empty"><strong>No employees match</strong><?php link_to('time-off', 'Clear filters', ['section' => 'balances', 'balCat' => $filters['balCat']], 'btn sm'); ?></div>
         <?php return; endif; ?>
-    <div class="table-wrap"><table class="data leave-monitor">
-        <thead><tr><th scope="col">Employee</th><?php foreach (LEAVE_TYPES as $type): ?><th scope="col" class="num"><?= h($type) ?></th><?php endforeach; ?></tr></thead>
+    <div class="table-wrap leave-monitor-wrap"><table class="data leave-monitor leave-monitor-<?= h($filters['balCat']) ?>">
+        <?php
+        // Groups with one or two types (monetized, COC) show the full breakdown, like the workbook: earned, used, pending, balance.
+        $detailed = count($types) <= 2;
+        $parts = function (string $type) { return $type === LEAVE_CTO ? ['Earned', 'Used', 'Expired', 'Left'] : ['Earned', 'Used', 'Pending', 'Balance']; };
+        ?>
+        <?php if ($detailed): ?>
+        <thead><tr><th scope="col" rowspan="2">Employee</th><?php foreach ($types as $type): ?><th scope="colgroup" colspan="4" class="leave-monitor-group"><?= h($type === LEAVE_CTO ? 'Compensatory time off (CTO), hours' : $type) ?></th><?php endforeach; ?></tr>
+        <tr><?php foreach ($types as $type): foreach ($parts($type) as $i => $part): ?><th scope="col" class="num<?= $i === 0 ? ' leave-monitor-start' : '' ?>"><?= h($part) ?></th><?php endforeach; endforeach; ?></tr></thead>
+        <?php else: ?>
+        <thead><tr><th scope="col">Employee</th><?php foreach ($types as $type): ?><th scope="col" class="num"><?= h($type === LEAVE_CTO ? 'CTO (hours)' : $type) ?></th><?php endforeach; ?></tr></thead>
+        <?php endif; ?>
         <tbody>
         <?php foreach ($page['rows'] as $row): $e = $row['employee']; $dialog = 'leave-balance-' . $e['id']; ?>
             <tr class="is-clickable">
-                <td data-label="Employee"><button type="button" class="leave-row-open" data-leave-balance="<?= h($dialog) ?>" aria-haspopup="dialog"><?= h(employee_name($e)) ?></button><span class="sub"><?= h($e['type']) ?></span></td>
-                <?php foreach ($row['balances'] as $type => $b): ?>
-                    <td class="num" data-label="<?= h($type) ?>">
-                        <span class="leave-left<?= $b['level'] !== '' ? ' is-' . $b['level'] : '' ?>"<?= $b['kind'] !== 'year' ? ' title="' . h(leave_balance_note($b)) . '"' : '' ?>><strong><?= h(leave_credit_number($b['left'])) ?></strong> of <?= h(leave_credit_number($b['allowance']) . ($b['unit'] === 'hours' ? ' hrs' : '')) ?></span>
+                <td data-label="Employee"><div class="leave-monitor-person"><?= person_avatar(employee_name($e), 'sm') ?><span><button type="button" class="leave-row-open" data-leave-balance="<?= h($dialog) ?>" aria-haspopup="dialog"><?= h(employee_name($e)) ?></button><span class="sub"><?= h($e['type']) ?></span></span></div></td>
+                <?php foreach ($types as $type): $b = $row['balances'][$type]; $share = $b['allowance'] > 0 ? max(0, min(100, round($b['left'] / $b['allowance'] * 100))) : 0; ?>
+                    <?php if ($detailed): $p = $parts($type); ?>
+                        <td class="num leave-monitor-start" data-label="<?= h($type . ' · ' . $p[0]) ?>"><?= h(leave_credit_number($b['allowance'])) ?></td>
+                        <td class="num" data-label="<?= h($p[1]) ?>"><?= h(leave_credit_number($b['used'])) ?></td>
+                        <td class="num" data-label="<?= h($p[2]) ?>"><?= h(leave_credit_number($type === LEAVE_CTO ? $b['expired'] : $b['pending'])) ?></td>
+                    <?php endif; ?>
+                    <td class="num" data-label="<?= h($detailed ? $type . ' · ' . $parts($type)[3] : $type) ?>">
+                        <span class="leave-left<?= $b['level'] !== '' ? ' is-' . $b['level'] : '' ?>"<?= $b['kind'] !== 'year' ? ' title="' . h(leave_balance_note($b)) . '"' : '' ?>><strong><?= h(leave_credit_number($b['left'])) ?></strong><?php if (!$detailed): ?> <span class="of">of <?= h(leave_credit_number($b['allowance'])) ?></span><?php endif; ?></span>
+                        <?php if ($b['allowance'] > 0): ?><span class="leave-meter<?= $b['level'] !== '' ? ' is-' . $b['level'] : '' ?>" aria-hidden="true"><span style="width: <?= $share ?>%"></span></span><?php endif; ?>
                         <?php
                         $notes = [];
                         if ($b['over'] > 0) $notes[] = leave_credit_number($b['over']) . ' over';
                         elseif ($b['level'] !== '') $notes[] = $b['level'] === 'out' ? 'Used up' : 'Low';
-                        if ($b['pending'] > 0) $notes[] = leave_credit_number($b['pending']) . ' pending';
-                        if ($b['kind'] === 'earned') $notes[] = 'Credits';
-                        if ($b['expired'] > 0) $notes[] = leave_credit_number($b['expired']) . ' expired';
+                        if (!$detailed && $b['pending'] > 0) $notes[] = leave_credit_number($b['pending']) . ' pending';
+                        if (!$detailed && $b['kind'] === 'earned') $notes[] = 'Credits';
+                        if (!$detailed && $b['expired'] > 0) $notes[] = leave_credit_number($b['expired']) . ' expired';
                         if ($notes) echo '<span class="sub">' . h(implode(' · ', $notes)) . '</span>';
                         ?>
                     </td>
@@ -569,26 +618,18 @@ function leave_import_review(array $state): void
     if (!$import) return;
     $employees = $state['employees'];
     usort($employees, function ($a, $b) { return [$a['lastName'], $a['firstName']] <=> [$b['lastName'], $b['firstName']]; });
+    $people = count($import['rows']);
     $matched = count(array_filter(array_column($import['rows'], 'empId')));
-    echo '<p class="settings-card-description"><strong>' . h($import['file']) . '</strong>: ' . count($import['rows']) . ' people, ' . $matched . ' matched to employees. '
-        . 'Pick the employee for any name that wasn’t matched, or leave it on Skip. Nothing is saved until you import.</p>';
-    if ($import['notes']) {
-        echo '<details class="settings-import-notes"><summary>' . count($import['notes']) . ' row' . (count($import['notes']) === 1 ? '' : 's') . ' couldn’t be read</summary><ul>';
-        foreach ($import['notes'] as $note) echo '<li>' . h($note) . '</li>';
-        echo '</ul></details>';
-    }
     // How this file compares with what the system has: the same file again, nothing new, or an older version.
     $check = !empty($import['asOf']) ? leave_import_check($import, array_column($import['rows'], 'empId'), $import['asOf'])
         : ['credits' => 0, 'leaves' => 0, 'coc' => 0, 'missing' => 0, 'newer' => [], 'older' => null, 'sameFile' => null];
     $newer = $check['newer'];
     $latest = leave_workbook_latest();
-    $how = ['exported' => 'exported', 'imported' => 'imported', 'credits' => 'credits saved'];
+    $how = ['exported' => 'Exported', 'imported' => 'Imported', 'credits' => 'Credits saved'];
     $plural = function (int $n, string $one, string $many = '') { return $n . ' ' . ($n === 1 ? $one : ($many !== '' ? $many : $one . 's')); };
-    post_form('leave.import.apply');
-    echo '<div class="leave-import-versions"><span><strong>This file:</strong> ' . (!empty($import['asOf']) ? h(ucfirst(leave_workbook_version_label($import['asOf']))) : 'no “As of” date found') . '</span>';
-    if ($latest) echo '<span><strong>In the system:</strong> ' . h(ucfirst(leave_workbook_version_label($latest['asOf']))) . (!empty($latest['at']) ? ', ' . h($how[$latest['how']] ?? 'saved') . ' ' . h(date('M j, Y', strtotime($latest['at']))) . ($latest['by'] !== '' ? ' by ' . h(preg_replace('/ \(workbook import\)$/', '', $latest['by'])) : '') : '') . '</span>';
-    echo '</div>';
     $nothing = !$check['credits'] && !$check['leaves'] && !$check['coc'];
+    $isOlder = $check['older'] || $newer;
+
     // The warnings, shown in the page and in a pop-up when the check opens; Import asks again while any applies.
     $alerts = [];
     if ($check['sameFile']) {
@@ -599,44 +640,89 @@ function leave_import_review(array $state): void
     } elseif ($nothing && !$check['older']) {
         $alerts['nothing'] = ['info', 'Nothing new in this file', 'Everything in it is already in the system: the same credits, leave and COC. Importing it won’t change anything.'];
     }
-    if ($check['older'] || $newer) {
+    if ($isOlder) {
         $text = 'You’re importing ' . leave_workbook_version_label($import['asOf']) . ($check['older'] ? ', but the system already has ' . leave_workbook_version_label($check['older']['asOf']) : '') . '.';
         if ($check['missing']) $text .= ' The system has ' . $plural($check['missing'], 'leave record') . ' this file doesn’t; they’re kept, not removed.';
         if ($newer) $text .= ' Credits for ' . $plural(count($newer), 'employee') . ' were saved later than this file (marked below): importing would put them back to the file’s older balances, and any changes made since would be lost.';
         $alerts['older'] = ['warn', 'This file is from an older version', $text . ' Export the latest workbook and make your changes on it instead, unless you mean to use this one.'];
     }
+
+    echo '<div class="leave-import">';
+    // Header: what this is, the file, and Discard.
+    echo '<header class="leave-import-head"><span class="leave-import-head-icon">' . icon('file') . '</span><div><h4>Check the workbook before importing</h4>'
+        . '<p><strong>' . h($import['file']) . '</strong> · ' . h($plural($people, 'person', 'people')) . ' · Nothing is saved until you import.</p></div>';
+    post_form('leave.import.cancel', [], true);
+    echo '<button class="btn sm" type="submit">' . icon('x', 14) . ' Discard</button></form></header>';
+
+    // The two versions side by side.
+    $version = function (?string $asOf) { return $asOf ? ['month' => date('F Y', strtotime($asOf)), 'date' => 'As of ' . date('M j, Y', strtotime($asOf))] : ['month' => 'No date', 'date' => 'No “As of” date found in the file']; };
+    $file = $version($import['asOf'] ?? null);
+    echo '<div class="leave-import-compare">';
+    echo '<div class="leave-import-version' . ($isOlder ? ' is-older' : '') . '"><span class="leave-import-version-label">This file' . ($isOlder ? ' <em>Older</em>' : '') . '</span><strong>' . h($file['month']) . ' version</strong><small>' . h($file['date']) . '</small></div>';
+    echo '<span class="leave-import-compare-arrow" aria-hidden="true">' . icon('arrowRight') . '</span>';
+    if ($latest) {
+        $sys = $version($latest['asOf']);
+        echo '<div class="leave-import-version"><span class="leave-import-version-label">In the system</span><strong>' . h($sys['month']) . ' version</strong><small>' . h($sys['date'])
+            . (!empty($latest['at']) ? ' · ' . h($how[$latest['how']] ?? 'Saved') . ' ' . h(date('M j', strtotime($latest['at']))) . ($latest['by'] !== '' ? ' by ' . h(preg_replace('/ \(workbook import\)$/', '', $latest['by'])) : '') : '') . '</small></div>';
+    } else {
+        echo '<div class="leave-import-version"><span class="leave-import-version-label">In the system</span><strong>Nothing yet</strong><small>No workbook exported or imported before</small></div>';
+    }
+    echo '</div>';
+
+    // What importing would do, at a glance.
+    $tiles = [
+        ['Matched', $matched . ' of ' . $people, $matched < $people ? ($people - $matched) . ' to pick or skip' : 'Everyone found', $matched < $people ? 'is-warn' : 'is-ok'],
+        ['Leave to add', (string) $check['leaves'], $check['leaves'] ? 'New leave records' : 'Already on record', $check['leaves'] ? 'is-new' : ''],
+        ['COC to add', (string) $check['coc'], $check['coc'] ? 'New COC batches' : 'Already on record', $check['coc'] ? 'is-new' : ''],
+        ['Credit changes', (string) $check['credits'], $check['credits'] ? 'Vacation and sick leave' : 'Balances stay the same', $check['credits'] ? 'is-new' : ''],
+    ];
+    echo '<div class="leave-import-stats">';
+    foreach ($tiles as [$label, $value, $note, $tone]) echo '<div class="leave-import-stat' . ($tone !== '' ? ' ' . $tone : '') . '"><span>' . h($label) . '</span><strong>' . h($value) . '</strong><small>' . h($note) . '</small></div>';
+    echo '</div>';
+
+    if ($import['notes']) {
+        echo '<details class="leave-import-notes"><summary>' . icon('alert', 14) . ' ' . h($plural(count($import['notes']), 'row')) . ' in the file couldn’t be read</summary><ul>';
+        foreach ($import['notes'] as $note) echo '<li>' . h($note) . '</li>';
+        echo '</ul></details>';
+    }
+
+    post_form('leave.import.apply');
     foreach ($alerts as $key => [$level, $title, $text]) {
-        echo '<div class="settings-import-warning' . ($level === 'info' ? ' is-info' : '') . '" role="' . ($level === 'info' ? 'status' : 'alert') . '"><strong>' . h($title) . '.</strong><p>' . h($text) . '</p>';
+        echo '<div class="leave-import-warning" role="' . ($level === 'info' ? 'status' : 'alert') . '"><span class="leave-import-warning-icon">' . icon('alert') . '</span><div><strong>' . h($title) . '</strong><p>' . h($text) . '</p>';
         if ($key === 'older') echo '<label class="check"><input type="checkbox" name="replaceNewer" value="1" data-leave-import-older> Import this older version anyway</label>';
-        echo '</div>';
+        echo '</div></div>';
     }
-    if (!$nothing) {
-        $parts = [];
-        if ($check['leaves']) $parts[] = 'add ' . $plural($check['leaves'], 'leave record');
-        if ($check['coc']) $parts[] = 'add ' . $plural($check['coc'], 'COC batch', 'COC batches');
-        if ($check['credits']) $parts[] = 'change the vacation and sick leave credits of ' . $plural($check['credits'], 'employee');
-        echo '<p class="leave-import-summary"><strong>Importing will</strong> ' . h(implode(', ', $parts)) . '.</p>';
-    }
-    field('asOf', 'Vacation and sick leave earned as of', $import['asOf'] ?? '', 'date', true, '', []);
-    echo '<p class="muted settings-shift-note">From the workbook’s “As of” date. Leave in the logs from January 1 of that year on is deducted from it, and 1.25 days each are added at every month end after it.</p>';
-    echo '<div class="table-wrap"><table class="data settings-import-table"><thead><tr><th scope="col">In the workbook</th><th scope="col">Employee</th>'
+    echo '<div class="leave-import-asof"><label for="leaveImportAsOf">Credits earned as of</label><input class="input sm" id="leaveImportAsOf" type="date" name="asOf" value="' . h($import['asOf'] ?? '') . '" required>'
+        . '<p>From the workbook’s “As of” date. Leave in the logs from January 1 of that year is deducted, and 1.25 days are added at every month end after it.</p></div>';
+    echo '<div class="table-wrap leave-import-table-wrap"><table class="data leave-import-table"><thead><tr><th scope="col">In the workbook</th><th scope="col">Employee in the system</th>'
         . '<th scope="col" class="num">Vacation earned</th><th scope="col" class="num">Sick earned</th><th scope="col" class="num">Leave records</th><th scope="col" class="num">COC</th></tr></thead><tbody>';
     foreach ($import['rows'] as $i => $row) {
-        echo '<tr' . ($row['empId'] && !isset($newer[$i]) ? '' : ' class="is-unmatched"') . '><td data-label="In the workbook"><strong>' . h($row['name']) . '</strong>' . ($row['position'] !== '' ? '<span class="sub">' . h($row['position']) . '</span>' : '') . '</td>';
-        echo '<td data-label="Employee"><select class="input sm" name="map[' . $i . ']" aria-label="' . h('Employee for ' . $row['name']) . '"><option value="0">Skip</option>';
+        $match = !$row['empId'] ? 'unmatched' : (isset($newer[$i]) ? 'newer' : 'matched');
+        echo '<tr class="is-' . $match . '"><td data-label="In the workbook"><strong>' . h($row['name']) . '</strong>' . ($row['position'] !== '' ? '<span class="sub">' . h($row['position']) . '</span>' : '') . '</td>';
+        echo '<td data-label="Employee in the system"><div class="leave-import-match"><select class="input sm" name="map[' . $i . ']" aria-label="' . h('Employee for ' . $row['name']) . '"><option value="0">Skip</option>';
         foreach ($employees as $e) {
             echo '<option value="' . (int) $e['id'] . '"' . ((int) $e['id'] === (int) $row['empId'] ? ' selected' : '') . '>' . h($e['lastName'] . ', ' . $e['firstName'] . ($e['status'] !== 'Active' ? ' (' . $e['status'] . ')' : '')) . '</option>';
         }
-        echo '</select>' . ($row['empId'] ? '' : '<span class="sub settings-import-unmatched">No employee with this name</span>')
-            . (isset($newer[$i]) ? '<span class="sub settings-import-unmatched">Saved credits are newer: as of ' . h(date('M j, Y', strtotime($newer[$i]['asOf']))) . '</span>' : '') . '</td>';
+        echo '</select>';
+        if ($match === 'matched') echo '<span class="leave-import-pill is-ok">' . icon('check', 12) . ' Matched</span>';
+        elseif ($match === 'unmatched') echo '<span class="leave-import-pill is-warn">No employee with this name</span>';
+        else echo '<span class="leave-import-pill is-warn">Saved credits are newer (' . h(date('M j, Y', strtotime($newer[$i]['asOf']))) . ')</span>';
+        echo '</div></td>';
         echo '<td class="num" data-label="Vacation earned">' . ($row['vl'] === null ? '—' : h(leave_credit_number($row['vl']))) . '</td>';
         echo '<td class="num" data-label="Sick earned">' . ($row['sl'] === null ? '—' : h(leave_credit_number($row['sl']))) . '</td>';
         echo '<td class="num" data-label="Leave records">' . count($row['leaves']) . '</td>';
         echo '<td class="num" data-label="COC">' . ($row['batches'] ? h(leave_amount(array_sum(array_column($row['batches'], 'hours')), 'hours')) : '—') . '</td></tr>';
     }
     echo '</tbody></table></div>';
-    end_form('Import');
-    action_button('leave.import.cancel', 'Discard');
+    // Footer: what importing will do, and Import.
+    $parts = [];
+    if ($check['leaves']) $parts[] = 'add ' . $plural($check['leaves'], 'leave record');
+    if ($check['coc']) $parts[] = 'add ' . $plural($check['coc'], 'COC batch', 'COC batches');
+    if ($check['credits']) $parts[] = 'update the credits of ' . $plural($check['credits'], 'employee');
+    echo '<footer class="leave-import-foot"><p>' . ($parts ? '<strong>Importing will</strong> ' . h(implode(', ', $parts)) . '.' : 'Importing won’t change anything: it’s all on record already.') . '</p>'
+        . '<button class="btn primary" type="submit">' . icon('check', 14) . ' Import</button></footer></form>';
+    echo '</div>';
+
     if ($alerts) {
         $older = isset($alerts['older']);
         $title = $older ? 'This file is from an older version' : $alerts[array_key_first($alerts)][1];
