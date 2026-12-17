@@ -13,16 +13,16 @@ Where the system stands against the client's requirements (the five modules and 
 
 | Module | Requirement | Status | Notes |
 | --- | --- | --- | --- |
-| COE | Employee requests a COE through a form | Done | |
+| COE | Employee requests a COE through a form | Done | **Certificate of Employment** in their workspace: position, project, area of assignment, period, and any other activity covered (training, listing, enumeration…). They can cancel it until HR sends it. |
 | COE | Review, then edit the certificate: name, designation, assigned location, project, trainings, date issued | Done | Reviewed by HR; there's no separate **Focal Person** role yet (the Secretary role prepares and sends). |
 | COE | Generate, sign, scan or upload the signed copy, send to the employee | Done | **Choose PDF** or **Scan with phone**; the employee gets it by email and in the system. |
 | SO | Request form for Special Orders and Travel Orders | Done | Laid out like the paper form, with a printable copy. |
-| SO | The Secretary generates the SO (with the RTA and participants list) | Done | |
+| SO | The Secretary generates the SO (with the RTA and participants list) | Done | **Prepare SO** opens the three-page document on screen (SO, RTA, participants list). Required parts are checked before saving. |
 | SO | Stays editable, and every revision is recorded | Done | Editable until signed; revision history and the System log. |
-| SO | SO number and reference number; numbering restarts at No. 1 in 2027 | Done | |
+| SO | SO number and reference number; numbering restarts at No. 1 in 2027 | Done | Given automatically and in order per year (2026-0001 → 26PSO43-TO-0001). |
 | SO | Up to 3 personnel named per SO | Done | With 4 or more, "All concerned PSA Misamis Oriental officials and personnel". |
-| Leave | Employment types: Regular, Job Order, Contract of Service Worker, Co-Term | Done | |
-| Leave | Filing (by the employee) and approval; credits and balance; calendar of filed and approved leave | Done | |
+| Leave | Employment types: Regular, Job Order, Contract of Service Worker, Co-Term | Done | Set on each employee's record; the Excel import takes it from the position when left blank. |
+| Leave | Filing (by the employee) and approval; credits and balance; calendar of filed and approved leave | Done | Employees file on CS Form No. 6 in **Request leave**; HR approves or declines (with a reason) in **Time off**. Approved leave updates the balance and shows on the work calendar. |
 | Leave | Leave credits as the office keeps them | Done | Vacation and sick leave are earned credits (1.25 days each a month, carried over); the other types have yearly allowances in **Settings**. Follows the office's leave monitoring workbook. |
 | Leave | Credits by employment type: Wellness Leave by type, contract-based credits for COSW and JO | Not yet | Allowances are the same for everyone for now. |
 | Leave | CTO (compensatory time-off) earned through overtime | Partial | COC batches (valid a year) are recorded by HR or imported from the workbook, and CTO is paid from them. They aren't computed from the DTR's overtime yet. |
