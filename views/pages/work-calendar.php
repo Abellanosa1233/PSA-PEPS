@@ -233,6 +233,9 @@ $visibleCount = 2;
                                 <?= $day === $selectedDate ? 'id="calendar-selected"' : '' ?>>
                                 <?php if ($date >= $first && $date <= $last): ?>
                                     <time datetime="<?= h($day) ?>"<?= $day === $state['today'] ? ' aria-current="date"' : '' ?>><?= h($date->format('j')) ?></time>
+                                    <?php if ($entries): // On phones the day shows a dot per item instead of the items; tapping the day opens them. ?>
+                                        <span class="work-calendar-dots" aria-hidden="true"><?php foreach (array_slice($entries, 0, 3) as $item): ?><i class="work-calendar-dot<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?><?= !empty($item['noWork']) ? ' is-no-work' : '' ?>"></i><?php endforeach; ?><?php if (count($entries) > 3): ?><em>+<?= count($entries) - 3 ?></em><?php endif; ?></span>
+                                    <?php endif; ?>
                                     <?php if ($entries): ?>
                                         <ul>
                                             <?php foreach (array_slice($entries, 0, $visibleCount) as $item): ?>
@@ -256,6 +259,27 @@ $visibleCount = 2;
                 <?php endfor; ?>
             </tbody>
         </table>
+    </div>
+    <?php $agendaDays = array_filter($byDay, function ($entries, $day) use ($first, $last) { return $entries && $day >= $first->format('Y-m-d') && $day <= $last->format('Y-m-d'); }, ARRAY_FILTER_USE_BOTH); ksort($agendaDays); ?>
+    <div class="work-calendar-agenda">
+        <h4><?= h($first->format('F')) ?> schedule</h4>
+        <?php if (!$agendaDays): ?><p class="muted work-calendar-agenda-empty">Nothing scheduled this month.</p><?php endif; ?>
+        <?php $pastDays = count(array_filter(array_keys($agendaDays), function ($day) use ($state) { return $day < $state['today']; })); $shown = 0; ?>
+        <?php if ($pastDays): // Days already over fold away, so the list starts at today. ?><details class="work-calendar-agenda-past"><summary>Earlier this month (<?= $pastDays ?> day<?= $pastDays === 1 ? '' : 's' ?>)</summary><div><?php endif; ?>
+        <?php foreach ($agendaDays as $day => $entries): $date = new DateTimeImmutable($day); ?>
+            <?php if ($pastDays && $day >= $state['today'] && $shown++ === 0): ?></div></details><?php endif; ?>
+            <section class="work-calendar-agenda-day<?= $day === $state['today'] ? ' is-today' : '' ?><?= $day < $state['today'] ? ' is-past' : '' ?>"<?= $day === $state['today'] ? ' id="calendar-agenda-today"' : '' ?>>
+                <time datetime="<?= h($day) ?>"><strong><?= h($date->format('j')) ?></strong><span><?= h($day === $state['today'] ? 'Today' : $date->format('D')) ?></span></time>
+                <ul>
+                    <?php foreach ($entries as $item): ?>
+                        <li class="work-calendar-agenda-item<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?><?= !empty($item['noWork']) ? ' is-no-work' : '' ?>" role="button" tabindex="0" data-work-calendar-entry="<?= h($item['detailDialogId']) ?>" aria-haspopup="dialog" aria-controls="<?= h($item['detailDialogId']) ?>">
+                            <strong><?= h($item['label']) ?></strong><small><?= h($item['detail']) ?></small>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            </section>
+        <?php endforeach; ?>
+        <?php if ($pastDays && !$shown): ?></div></details><p class="muted work-calendar-agenda-empty">Nothing else scheduled this month.</p><?php endif; ?>
     </div>
 </section>
 <?php for ($date = $first; $date <= $last; $date = $date->modify('+1 day')):

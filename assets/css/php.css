@@ -5210,3 +5210,60 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
   .leave-import-head { flex-wrap: wrap; }
 }
 .leave-import-table td.num { white-space: nowrap; }
+
+/* ---------- Work calendar on phones: the whole month on screen with dots, and the month's schedule as a list ---------- */
+.work-calendar-dots, .work-calendar-agenda { display: none; }
+.work-calendar-dot { --dot: var(--info); width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--dot); }
+.work-calendar-dot.is-event { --dot: var(--primary); }
+.work-calendar-dot.is-event.is-important { --dot: var(--important); }
+.work-calendar-dot.is-event.is-urgent { --dot: var(--bad); }
+.work-calendar-dot.is-leave { --dot: var(--ok); }
+.work-calendar-dot.work-calendar-holiday, .work-calendar-dot.is-no-work { --dot: var(--holiday); }
+.work-calendar-agenda-item { --tone: var(--info); --tone-bg: var(--surface-2); }
+.work-calendar-agenda-item.is-event { --tone: var(--primary); --tone-bg: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
+.work-calendar-agenda-item.is-event.is-important { --tone: var(--important); --tone-bg: var(--important-bg); }
+.work-calendar-agenda-item.is-event.is-urgent { --tone: var(--bad); --tone-bg: var(--bad-bg); }
+.work-calendar-agenda-item.is-leave { --tone: var(--ok); --tone-bg: var(--ok-bg); }
+.work-calendar-agenda-item.work-calendar-holiday, .work-calendar-agenda-item.is-no-work { --tone: var(--holiday); --tone-bg: var(--holiday-bg); }
+
+@media (max-width: 720px) {
+  .work-calendar-scroll-note { display: none !important; }
+  .work-calendar-wrap { overflow: visible; padding: 0 4px 6px; }
+  .work-calendar { min-width: 0; width: 100%; }
+  .work-calendar th { height: 30px; padding: 6px 0; font-size: 9.5px; letter-spacing: .03em; text-align: center; }
+  table.data.work-calendar td { height: 52px; padding: 5px 1px; text-align: center; }
+  .work-calendar td + td { border-inline-start: 0; }
+  .work-calendar time { width: 26px; height: 26px; margin: 0 auto 4px; font-size: 12px; background: transparent; }
+  .work-calendar td[data-work-calendar-dialog]:not(.work-calendar-today):has(.work-calendar-dots) time { background: var(--surface-2); }
+  .work-calendar .work-calendar-today time { background: var(--primary); color: var(--primary-fg); }
+  .work-calendar ul, .work-calendar .work-calendar-more { display: none; }
+  .work-calendar-dots { display: flex; align-items: center; justify-content: center; gap: 3px; height: 8px; }
+  .work-calendar-dots em { color: var(--fg-3); font-size: 9px; font-style: normal; font-weight: 700; line-height: 1; }
+  .work-calendar .work-calendar-today { background: transparent; }
+  .work-calendar #calendar-selected { box-shadow: none; }
+  .work-calendar #calendar-selected time { box-shadow: 0 0 0 2px var(--primary); }
+
+  .work-calendar-agenda { display: grid; gap: 10px; padding: 12px 14px 16px; border-top: 1px solid var(--line); }
+  .work-calendar-agenda h4 { color: var(--fg-2); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .work-calendar-agenda-empty { margin: 0; font-size: 12.5px; }
+  .work-calendar-agenda-day { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 10px; align-items: start; scroll-margin-top: 80px; }
+  .work-calendar-agenda-day > time { display: grid; justify-items: center; padding: 6px 0; border-radius: 10px; background: var(--surface-2); line-height: 1.1; }
+  .work-calendar-agenda-day > time strong { font-size: 17px; }
+  .work-calendar-agenda-day > time span { color: var(--fg-3); font-size: 10px; font-weight: 600; text-transform: uppercase; }
+  .work-calendar-agenda-day.is-today > time { background: var(--primary); color: var(--primary-fg); }
+  .work-calendar-agenda-day.is-today > time span { color: inherit; }
+  .work-calendar-agenda-day.is-past { opacity: .6; }
+  .work-calendar-agenda-day ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .work-calendar-agenda-item { display: grid; gap: 2px; min-width: 0; padding: 8px 10px; border-left: 3px solid var(--tone); border-radius: 8px; background: var(--tone-bg); cursor: pointer; }
+  .work-calendar-agenda-item:active { filter: brightness(.97); }
+  .work-calendar-agenda-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .work-calendar-agenda-item strong { overflow-wrap: anywhere; color: var(--fg); font-size: 13px; font-weight: 600; }
+  .work-calendar-agenda-item small { color: var(--fg-2); font-size: 11.5px; line-height: 1.4; }
+  .work-calendar-agenda-item.is-no-work { border-left-style: double; border-left-width: 5px; }
+}
+@media (max-width: 720px) {
+  .work-calendar td.work-calendar-today time { background: var(--primary); color: var(--primary-fg); }
+  .work-calendar-agenda-past { border: 1px dashed var(--line-strong); border-radius: 10px; }
+  .work-calendar-agenda-past summary { padding: 9px 12px; color: var(--fg-2); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .work-calendar-agenda-past > div { display: grid; gap: 10px; padding: 4px 10px 12px; }
+}
