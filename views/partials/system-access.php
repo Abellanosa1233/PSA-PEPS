@@ -186,7 +186,7 @@ function roles_access_card(array $state): void
         echo '</td></tr>';
     }
     echo '</tbody></table></div>';
-    pagination($rolePage, 'preferences', array_diff_key($_GET, ['rolesPage' => true, 'page' => true]), 'people', 'rolesPage');
+    pagination($rolePage, 'preferences', ['tab' => 'access'] + array_diff_key($_GET, ['rolesPage' => true, 'page' => true, 'tab' => true]), 'people', 'rolesPage'); // stay on this tab
     echo '<p class="settings-card-description">Every approval, decline, edit and role change is recorded in the '
         . '<a href="' . h(page_url('system-log', ['category' => 'Roles'])) . '">System log</a>.</p>';
     echo '</section>';
