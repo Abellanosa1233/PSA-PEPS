@@ -423,7 +423,6 @@ function leave_monitor_tab(array $state): void
                 </div>
             </details>
             <?php endif; ?>
-            <a class="btn sm" href="<?= h(page_url('time-off', $query + ['export' => '1'])) ?>"><?= icon('download') ?> Export CSV</a>
         </div>
     </div>
     <?php if (!empty($_SESSION['leave_import']) && has_full_hr_access(current_user() ?? [])): // a workbook waiting to be checked ?>

@@ -683,20 +683,12 @@ function export_page(string $page, array $state): void
                 download_attendance_workbook($date, $rows);
             }
             break;
-        case 'time-off': // the Leave balances tab, with its filters
+        case 'time-off': // the Leave balances tab, with its filters: the leave monitoring workbook, which Import reads back
+            if (($_GET['export'] ?? '') !== 'xlsx') return;
             $monitor = leave_monitor($state);
-            if (($_GET['export'] ?? '') === 'xlsx') { // the leave monitoring workbook, which Import reads back
-                require_once __DIR__ . '/leave-workbook.php';
-                download_leave_workbook($state, array_column($monitor['rows'], 'employee'), $monitor['filters']['balYear']);
-            }
-            $rows = [['Year', 'Employee', 'Employment type', 'Leave type', 'Unit', 'Allowance or credits', 'Used', 'Pending', 'Left', 'Expired']];
-            foreach ($monitor['rows'] as $row) {
-                foreach ($row['balances'] as $leaveType => $b) {
-                    $rows[] = [$b['kind'] === 'year' ? $monitor['filters']['balYear'] : 'To date', employee_name($row['employee']), $row['employee']['type'], $leaveType, $b['unit'],
-                        leave_credit_number($b['allowance']), leave_credit_number($b['used']), leave_credit_number($b['pending']), leave_credit_number($b['left'] - $b['over']), leave_credit_number($b['expired'])];
-                }
-            }
-            break;
+            require_once __DIR__ . '/leave-workbook.php';
+            download_leave_workbook($state, array_column($monitor['rows'], 'employee'), $monitor['filters']['balYear']);
+            return;
         case 'reports':
             [$from, $to] = report_range($state);
             $report = descriptive_report_data($state, selected_report_type(), $from, $to);
