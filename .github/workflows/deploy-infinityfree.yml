@@ -16,7 +16,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check hosting credentials
         env:
@@ -32,62 +32,56 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0 # the history, to see what changed since the last deploy
 
-      - name: Package the web application
-        run: |
-          mkdir deploy
-          git archive HEAD -- .htaccess index.php views assets api ':(exclude)api/config.php' | tar -xf - -C deploy
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
+      # InfinityFree often drops FTPS connections (ECONNRESET). lftp reconnects and retries each file on its own,
+      # instead of starting the whole upload again. The server keeps the commit last deployed in full
+      # (.psa-peps-deployed); a run uploads only what changed since then, and records its own commit at the very end,
+      # so a run that fails part-way is simply caught up by the next one. With no record, everything is uploaded.
       - name: Upload changes over FTPS
-        id: upload1
-        continue-on-error: true
-        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
-        with:
-          server: ftpupload.net
-          username: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
-          password: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
-          protocol: ftps
-          security: strict
-          local-dir: ./deploy/
-          server-dir: ${{ vars.INFINITYFREE_FTP_DIRECTORY || '/htdocs/' }}
-          state-name: .psa-peps-deploy-state.json
-          timeout: 120000
+        env:
+          FTP_USERNAME: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+          FTP_DIR: ${{ vars.INFINITYFREE_FTP_DIRECTORY || '/htdocs/' }}
+        run: |
+          set -euo pipefail
+          dir="${FTP_DIR%/}"
+          paths=(.htaccess index.php views assets api ':(exclude)api/config.php')
+          settings='set cmd:fail-exit yes; set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true;
+            set ftp:passive-mode true; set net:timeout 30; set net:max-retries 10; set net:reconnect-interval-base 5;
+            set net:reconnect-interval-multiplier 1.5; set net:reconnect-interval-max 60'
+          ftp() { lftp -u "$FTP_USERNAME" --env-password -e "$settings; $1; bye" ftpupload.net; }
 
-      - name: Wait before upload try 2
-        if: steps.upload1.outcome == 'failure'
-        run: sleep 30
+          last="$(ftp "cat $dir/.psa-peps-deployed" 2>/dev/null | tr -dc '0-9a-f' || true)"
+          if [[ -n "$last" ]] && git cat-file -e "$last^{commit}" 2>/dev/null; then
+            echo "Last deployed: $last"
+            changed="$(git diff --no-renames --name-only --diff-filter=ACMT "$last" HEAD -- "${paths[@]}")"
+            deleted="$(git diff --no-renames --name-only --diff-filter=D "$last" HEAD -- "${paths[@]}")"
+          else
+            echo "No record of the last deploy: uploading every file."
+            changed="$(git ls-files -- "${paths[@]}")"
+            deleted=""
+          fi
 
-      - name: Upload changes over FTPS (try 2)
-        id: upload2
-        if: steps.upload1.outcome == 'failure'
-        continue-on-error: true
-        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
-        with:
-          server: ftpupload.net
-          username: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
-          password: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
-          protocol: ftps
-          security: strict
-          local-dir: ./deploy/
-          server-dir: ${{ vars.INFINITYFREE_FTP_DIRECTORY || '/htdocs/' }}
-          state-name: .psa-peps-deploy-state.json
-          timeout: 120000
+          script="$(mktemp)"
+          if [[ -n "$changed" ]]; then
+            echo "set cmd:fail-exit no" >> "$script" # folders that already exist are fine
+            dirname -- $changed | sort -u | grep -vx '\.' | while read -r d; do echo "mkdir -p -f \"$dir/$d\""; done >> "$script" || true
+            echo "set cmd:fail-exit yes" >> "$script"
+            for f in $changed; do echo "put \"$f\" -o \"$dir/$f\""; done >> "$script"
+          fi
+          for f in $deleted; do echo "rm -f \"$dir/$f\""; done >> "$script"
+          git rev-parse HEAD > .psa-peps-deployed
+          echo "put .psa-peps-deployed -o \"$dir/.psa-peps-deployed\"" >> "$script"
 
-      - name: Wait before upload try 3
-        if: steps.upload1.outcome == 'failure' && steps.upload2.outcome == 'failure'
-        run: sleep 30
-
-      - name: Upload changes over FTPS (try 3)
-        id: upload3
-        if: steps.upload1.outcome == 'failure' && steps.upload2.outcome == 'failure'
-        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
-        with:
-          server: ftpupload.net
-          username: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
-          password: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
-          protocol: ftps
-          security: strict
-          local-dir: ./deploy/
-          server-dir: ${{ vars.INFINITYFREE_FTP_DIRECTORY || '/htdocs/' }}
-          state-name: .psa-peps-deploy-state.json
-          timeout: 120000
+          echo "Uploading $(printf '%s\n' $changed | grep -c . || true) file(s), deleting $(printf '%s\n' $deleted | grep -c . || true)."
+          for try in 1 2 3; do
+            if ftp "source $script"; then echo "Deployed $(git rev-parse --short HEAD)."; exit 0; fi
+            echo "::warning::Upload try $try was cut off; trying again in 30 seconds."
+            sleep 30
+          done
+          echo "::error::The host kept dropping the connection. Re-run this job; it continues from the last full deploy."
+          exit 1
