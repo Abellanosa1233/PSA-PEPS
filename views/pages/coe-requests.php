@@ -73,7 +73,7 @@ $rows = array_map(function ($request) {
 <?php endif; ?>
     <div id="coe-archive-results">
     <?php
-    card($archive ? 'Archived COE requests' : 'Certificate of Employment requests');
+    card($archive ? 'Archived COE requests' : 'Certificate of Employment requests', 'phone-cards coe-request-list');
     $headers = ['Employee', 'Project', 'Period covered', $archive ? 'Sent' : 'Submitted', 'Filed by', 'Status'];
     web_table($headers, array_map(function ($request, $index) use ($archive) {
         return [
