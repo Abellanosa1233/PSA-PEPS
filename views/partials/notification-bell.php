@@ -72,7 +72,7 @@ function notification_data(array $state, array $user, bool $withOther = true): a
     foreach ($pendingEmployeeRequests as $request) $notifications[] = ['request', $request + ['when' => (string) ($request['createdAt'] ?? '')]];
     foreach ($pendingCorrections as $correction) $notifications[] = ['correction', $correction + ['start' => $correction['date'], 'when' => (string) ($correction['createdAt'] ?? '')]];
     // An HR Head transfer waits for the Office Head.
-    if ($isAdmin && in_array($staffLevel, ['super', 'office_head'], true) && ($transfer = pending_role_transfer())) {
+    if ($isAdmin && in_array($staffLevel, ['super', 'developer', 'office_head'], true) && ($transfer = pending_role_transfer())) {
         $notifications[] = ['transfer', ['empId' => $transfer['toEmpId'], 'start' => substr($transfer['requestedAt'], 0, 10), 'from' => $transfer['fromName'], 'when' => (string) $transfer['requestedAt']]];
         $pendingCount++;
     }

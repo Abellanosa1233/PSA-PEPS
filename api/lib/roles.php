@@ -6,6 +6,9 @@ declare(strict_types=1);
    Super Admin   The system's own default administrator account (users.is_super). Belongs to
                  no employee, so it outlasts any administration. Can do everything, including
                  giving or removing every role below. It can't be demoted or removed here.
+   Developer     The system's developers (e.g. while it's being built). The same clearance as the
+                 Super Admin, but only the Super Admin gives or removes it: the Office Head and HR Head
+                 can't. Like everyone else, developers don't decide their own requests or change their own role.
    Office Head   Whoever holds the Chief Statistical Specialist (CSS) position: one person. Full HR
                  work, and gives or removes every role below, including HR Head. Hands the role to a
                  successor with "Hand over Office Head".
@@ -27,12 +30,13 @@ declare(strict_types=1);
 /* The Office Head role isn't given by hand: it belongs to whoever holds this position (one person). */
 const OFFICE_HEAD_POSITION = 'Chief Statistical Specialist';
 
-const STAFF_ROLES = ['office_head', 'hr_head', 'admin', 'secretary', 'temporary'];
+const STAFF_ROLES = ['developer', 'office_head', 'hr_head', 'admin', 'secretary', 'temporary'];
 const STAFF_ROLE_LABELS = [
-    'super' => 'Super Admin', 'office_head' => 'Office Head', 'hr_head' => 'HR Head', 'admin' => 'Admin / HR',
+    'super' => 'Super Admin', 'developer' => 'Developer', 'office_head' => 'Office Head', 'hr_head' => 'HR Head', 'admin' => 'Admin / HR',
     'secretary' => 'Secretary', 'temporary' => 'Temporary access', '' => 'Employee',
 ];
 const STAFF_ROLE_HINTS = [
+    'developer' => 'Develops and manages the system: the same access as the Super Admin, including every role change. Only the Super Admin gives or removes it.',
     'office_head' => 'Comes with the Chief Statistical Specialist (CSS) position, which only one person can hold. Full HR access, approves HR Head transfers, and gives or removes every role below, including HR Head.',
     'hr_head' => 'Full HR access, and gives or removes the Admin, Secretary and Temporary roles. Only one person at a time.',
     'admin' => 'Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Can’t change roles.',
@@ -114,13 +118,13 @@ function staff_level(array $user): string
 
 function can_manage_roles(array $user): bool
 {
-    return in_array(staff_level($user), ['super', 'office_head', 'hr_head'], true);
+    return in_array(staff_level($user), ['super', 'developer', 'office_head', 'hr_head'], true);
 }
 
-/* Full HR work (everything but role changes): Super Admin, HR Head and Admin. */
+/* Full HR work (everything but role changes): Super Admin, Developer, Office Head, HR Head and Admin. */
 function has_full_hr_access(array $user): bool
 {
-    return in_array(staff_level($user), ['super', 'office_head', 'hr_head', 'admin'], true);
+    return in_array(staff_level($user), ['super', 'developer', 'office_head', 'hr_head', 'admin'], true);
 }
 
 /* Secretary or Temporary in the HR workspace: COE and Special Order documents only. */
@@ -148,6 +152,11 @@ function authorize_staff_action(string $action, array &$in, array $user): void
         fail('Your name and position come from your employee record. Ask HR to update them there.', 403);
     }
     if ($action === 'employee.save' && array_key_exists('title', $in)) office_head_position_guard($in, $level);
+    $self = (int) ($user['selfEmployeeId'] ?? 0);
+    if ($level === 'developer') { // Super Admin clearance, but still not over their own requests (act_role_set checks the Developer role itself)
+        if ($self) block_own_request_decision($action, $in, $self);
+        return;
+    }
     if ($action === 'role.office.handover') {
         if ($level !== 'office_head') fail('Only the Office Head can hand over the Office Head role.', 403);
         return;
@@ -173,13 +182,12 @@ function authorize_staff_action(string $action, array &$in, array $user): void
             fail('This person is ' . STAFF_ROLE_LABELS[$targetRole] . '. Only someone ranked above them can change their login or employment status.', 403);
         }
     }
-    $self = (int) ($user['selfEmployeeId'] ?? 0);
     if ($self) block_own_request_decision($action, $in, $self, decides_own_requests($user));
 }
 
 function staff_rank(string $role): int
 {
-    return ['super' => 5, 'office_head' => 4, 'hr_head' => 3, 'admin' => 2, 'secretary' => 1, 'temporary' => 1][$role] ?? 0;
+    return ['super' => 5, 'developer' => 5, 'office_head' => 4, 'hr_head' => 3, 'admin' => 2, 'secretary' => 1, 'temporary' => 1][$role] ?? 0;
 }
 
 /* Nobody approves, decides or issues their own request, or edits their own employment record. */
@@ -284,6 +292,7 @@ function act_role_set(array $in, array $user): array
     // Each level manages only the levels below it.
     if ($current === 'office_head') fail('The Office Head role comes with the ' . OFFICE_HEAD_POSITION . ' position. Change their position to change it.', 403);
     if ($role === 'office_head') fail('The Office Head role comes with the ' . OFFICE_HEAD_POSITION . ' position. Give them that position instead.', 403, 'role');
+    if (($role === 'developer' || $current === 'developer') && $level !== 'super') fail('Only the Super Admin can give or remove the Developer role.', 403, $role === 'developer' ? 'role' : null);
     if ($level === 'hr_head') {
         if ($role === 'hr_head') fail('To make someone HR Head, use Transfer HR Head. You become an Admin.', 403, 'role');
         if ($current === 'hr_head') fail('Only the Office Head can change the HR Head’s role.', 403);
@@ -338,7 +347,7 @@ function act_role_transfer_cancel(array $in, array $user): array
 function act_role_transfer_decide(array $in, array $user): array
 {
     ensure_staff_roles();
-    if (!in_array(staff_level($user), ['super', 'office_head'], true)) fail('Only the Office Head can approve an HR Head transfer.', 403);
+    if (!in_array(staff_level($user), ['super', 'developer', 'office_head'], true)) fail('Only the Office Head can approve an HR Head transfer.', 403);
     $status = (string) ($in['status'] ?? '');
     if (!in_array($status, ['approved', 'rejected'], true)) fail('Choose approve or decline.', 422);
     $pending = pending_role_transfer();
@@ -389,7 +398,7 @@ function staff_role_holders(): array
                       e.first_name, e.last_name, e.title, e.status
                  FROM users u LEFT JOIN employees e ON e.id = u.employee_id
                 WHERE u.account_role = 'admin' OR u.staff_role IS NOT NULL
-                ORDER BY u.is_super DESC, FIELD(u.staff_role, 'office_head', 'hr_head', 'admin', 'secretary', 'temporary'), e.last_name, u.display_name")->fetchAll();
+                ORDER BY u.is_super DESC, FIELD(u.staff_role, 'developer', 'office_head', 'hr_head', 'admin', 'secretary', 'temporary'), e.last_name, u.display_name")->fetchAll();
     $out = [];
     foreach ($rows as $r) {
         if ($r['account_role'] === 'admin') {
@@ -421,7 +430,7 @@ function employee_staff_role(int $empId): ?array
 }
 
 /* SQL condition (users table aliased u): the account may use the HR screens. */
-const STAFF_ACCESS_SQL = "(u.account_role = 'admin' OR (u.account_role = 'employee' AND (u.staff_role IN ('office_head', 'hr_head', 'admin', 'secretary')
+const STAFF_ACCESS_SQL = "(u.account_role = 'admin' OR (u.account_role = 'employee' AND (u.staff_role IN ('developer', 'office_head', 'hr_head', 'admin', 'secretary')
     OR (u.staff_role = 'temporary' AND u.staff_role_until >= CURDATE()))))";
 
 function user_id_has_hr_access(int $userId): bool
@@ -460,7 +469,7 @@ function office_head_position_guard(array $in, string $level): void
     if ($old === OFFICE_HEAD_POSITION && $new !== OFFICE_HEAD_POSITION) {
         fail('This person is the ' . OFFICE_HEAD_POSITION . ', which makes them the Office Head. Their position changes only when they hand over the role to a successor (Hand over Office Head on the successor’s profile).', 403, 'title');
     }
-    if ($new === OFFICE_HEAD_POSITION && $old !== OFFICE_HEAD_POSITION && !in_array($level, ['office_head', 'hr_head'], true)) {
+    if ($new === OFFICE_HEAD_POSITION && $old !== OFFICE_HEAD_POSITION && !in_array($level, ['developer', 'office_head', 'hr_head'], true)) {
         fail('The ' . OFFICE_HEAD_POSITION . ' position makes the person Office Head. Only the Office Head or the HR Head can give it.', 403, 'title');
     }
 }
@@ -514,7 +523,7 @@ function employee_role_of(int $empId): string
 
 /* The Role filter on the employee list. */
 const EMPLOYEE_ROLE_FILTERS = [
-    '' => 'All roles', 'hr' => 'Anyone with HR access', 'office_head' => 'Office Head', 'hr_head' => 'HR Head',
+    '' => 'All roles', 'hr' => 'Anyone with HR access', 'developer' => 'Developer', 'office_head' => 'Office Head', 'hr_head' => 'HR Head',
     'admin' => 'Admin / HR', 'secretary' => 'Secretary', 'temporary' => 'Temporary access',
     'employee' => 'Employee only', 'nologin' => 'No login yet',
 ];
@@ -540,7 +549,7 @@ function office_head_employee(): ?array
 function act_office_handover(array $in, array $user): array
 {
     ensure_staff_roles();
-    if (!in_array(staff_level($user), ['super', 'office_head'], true)) fail('Only the Office Head can hand over the Office Head role.', 403);
+    if (!in_array(staff_level($user), ['super', 'developer', 'office_head'], true)) fail('Only the Office Head can hand over the Office Head role.', 403);
     $successor = q('SELECT * FROM employees WHERE id = ?', [int_in($in, 'empId')])->fetch();
     if (!$successor || $successor['status'] !== 'Active') fail('Choose an active employee as the successor.', 422);
     if ($successor['title'] === OFFICE_HEAD_POSITION) fail(employee_name_of($successor) . ' is already the ' . OFFICE_HEAD_POSITION . '.', 422);

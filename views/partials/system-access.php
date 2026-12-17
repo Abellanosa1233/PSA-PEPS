@@ -9,14 +9,15 @@ function assignable_roles(array $viewer): array
 {
     $level = staff_level($viewer);
     $roles = ['' => 'Employee only (no HR access)'];
-    if (in_array($level, ['super', 'office_head'], true)) $roles['hr_head'] = STAFF_ROLE_LABELS['hr_head'];
+    if ($level === 'super') $roles['developer'] = STAFF_ROLE_LABELS['developer']; // only the Super Admin gives it
+    if (in_array($level, ['super', 'developer', 'office_head'], true)) $roles['hr_head'] = STAFF_ROLE_LABELS['hr_head'];
     foreach (['admin', 'secretary', 'temporary'] as $role) $roles[$role] = STAFF_ROLE_LABELS[$role];
     return $roles;
 }
 
 function staff_role_badge(string $role, bool $expired = false): string
 {
-    $style = $expired ? 'plain' : (['super' => 'bad', 'office_head' => 'warn', 'hr_head' => 'warn', 'admin' => 'ok', 'secretary' => '', 'temporary' => ''][$role] ?? 'plain');
+    $style = $expired ? 'plain' : (['super' => 'bad', 'developer' => 'bad', 'office_head' => 'warn', 'hr_head' => 'warn', 'admin' => 'ok', 'secretary' => '', 'temporary' => ''][$role] ?? 'plain');
     return '<span class="badge ' . $style . '">' . h(STAFF_ROLE_LABELS[$role] . ($expired ? ' (ended)' : '')) . '</span>';
 }
 
@@ -56,6 +57,8 @@ function system_access_body(array $state, array $employee): void
         echo '<p class="muted">You can’t change your own role.</p>';
     } elseif (!can_manage_roles($viewer)) {
         echo '<p class="muted">Only the Office Head or the HR Head can change roles.</p>';
+    } elseif ($role === 'developer' && $level !== 'super') {
+        echo '<p class="muted">Only the Super Admin can give or remove the Developer role.</p>';
     } elseif ($level !== 'super' && $role !== '' && staff_rank($role) >= staff_rank($level)) {
         echo '<p class="muted">Only someone ranked above ' . h(STAFF_ROLE_LABELS[$role]) . ' can change this role.</p>';
     } else {
@@ -80,7 +83,7 @@ function system_access_body(array $state, array $employee): void
             confirm_action('role.transfer', 'Transfer HR Head', 'Ask to make ' . employee_name($employee) . ' the HR Head? The Office Head has to approve it. Once approved you become an Admin and can no longer change roles.', ['empId' => $empId]);
         }
     }
-    if (in_array($level, ['super', 'office_head'], true) && !$isSelf && $employee['status'] === 'Active' && $role !== 'office_head') office_handover_form($employee, $viewer);
+    if (in_array($level, ['super', 'developer', 'office_head'], true) && !$isSelf && $employee['status'] === 'Active' && $role !== 'office_head') office_handover_form($employee, $viewer);
     $pending = pending_role_transfer();
     if ($pending && in_array($access['userId'], [$pending['fromUserId'], $pending['toUserId']], true)) role_transfer_notice($pending, $viewer);
     if ($access['history']) {
@@ -130,7 +133,7 @@ function roles_access_card(array $state): void
         if ($show === 'none') return in_array($r['role'], ['', 'nologin'], true) && !$r['expired'];
         return true;
     }));
-    $rank = ['super' => 0, 'office_head' => 1, 'hr_head' => 2, 'admin' => 3, 'secretary' => 4, 'temporary' => 5, '' => 6, 'nologin' => 7];
+    $rank = ['super' => 0, 'developer' => 0, 'office_head' => 1, 'hr_head' => 2, 'admin' => 3, 'secretary' => 4, 'temporary' => 5, '' => 6, 'nologin' => 7];
     usort($rows, function ($a, $b) use ($rank) { return [$rank[$a['expired'] ? '' : $a['role']] ?? 6, $a['name']] <=> [$rank[$b['expired'] ? '' : $b['role']] ?? 6, $b['name']]; });
 
     echo '<form method="get" action="' . h(page_url('preferences')) . '" class="settings-access-filters"><input type="hidden" name="tab" value="access">'
@@ -186,7 +189,7 @@ function role_transfer_notice(array $pending, ?array $viewer): void
     $when = (new DateTimeImmutable($pending['requestedAt']))->format('M j, Y g:i A');
     echo '<div class="role-transfer-pending"><p><strong>HR Head transfer waiting for approval</strong>'
         . '<span>' . h($pending['fromName']) . ' → ' . h($pending['toName']) . ' · asked ' . h($when) . '</span></p><div class="role-transfer-actions">';
-    if (in_array($level, ['super', 'office_head'], true)) {
+    if (in_array($level, ['super', 'developer', 'office_head'], true)) {
         confirm_action('role.transfer.decide', 'Approve', 'Make ' . $pending['toName'] . ' the HR Head? ' . $pending['fromName'] . ' becomes an Admin.', ['id' => $pending['id'], 'status' => 'approved']);
         confirm_action('role.transfer.decide', 'Decline', 'Decline this transfer? ' . $pending['fromName'] . ' stays HR Head.', ['id' => $pending['id'], 'status' => 'rejected']);
     } elseif ($viewer && $pending['fromUserId'] === (int) $viewer['id']) {

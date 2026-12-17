@@ -36,7 +36,7 @@ Where the system stands against the client's requirements (the five modules and 
 | Attendance | Attendance monitoring with a calendar view | Done | **Calendar view**, for HR (everyone or one employee) and for each employee. |
 | Attendance | Office breaks and holidays aren't counted as absences | Done | HR marks a **no-work day** (whole, morning or afternoon) on the Work calendar; national holidays are built in. |
 | Attendance | Details to agree with the client | Partial | One general shift for everyone: 8:00–12:00 and 1:00–5:00, late from 8:01 and 1:01. To come: shifts per employment type. |
-| Users | Employee, HR admin, Secretary, plus Office Head, HR Head and Temporary access | Done | See **Roles and access**. The Focal Person role isn't separate (see COE). |
+| Users | Employee, HR admin, Secretary, plus Office Head, HR Head, Temporary access and Developer | Done | See **Roles and access**. The Focal Person role isn't separate (see COE). |
 
 ## The five modules
 
@@ -141,6 +141,7 @@ Everyone signs in with their own account. Someone who holds a role switches betw
 | Role | Who | What they can do |
 | --- | --- | --- |
 | Super Admin | The system's default `admin` account (belongs to no employee) | Everything, including every role below. A fail-safe: it stays out of the lists, role histories and System log that others see. |
+| Developer | Employees the Super Admin chooses (the system's developers) | The same access as the Super Admin, including every role change. Only the Super Admin gives or removes it; the Office Head and HR Head can't. They still can't decide their own requests or change their own role. |
 | Office Head | Whoever holds the **Chief Statistical Specialist** position (one person) | Full HR access. Gives or removes every role below, including HR Head, and approves HR Head transfers. Hands the role to a successor with **Hand over Office Head**. |
 | HR Head | One employee at a time | Full HR access. Gives or removes the Admin, Secretary and Temporary roles. Hands the role over with **Transfer** (approved by the Office Head). |
 | Admin / HR | HR staff | Full HR access: employees, attendance, time off, COE, Special Orders, reports, settings and the System log. Can't change roles. |

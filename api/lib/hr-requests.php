@@ -118,7 +118,7 @@ function hr_request_handler_name(?int $userId): string
 /* HR Head, Office Head (and the Super Admin) oversee every request: they can open any and reassign it. */
 function hr_request_supervises(array $user): bool
 {
-    return in_array(staff_level($user), ['super', 'office_head', 'hr_head'], true);
+    return in_array(staff_level($user), ['super', 'developer', 'office_head', 'hr_head'], true);
 }
 
 /* The Office Head's own request with an attendance correction still to decide: theirs to decide (decides_own_requests). */
