@@ -123,9 +123,7 @@ function page_guides(): array
             ['Still editable', 'You can change it until it is signed.'],
         ]],
         'recruitment' => ['title' => 'Recruitment', 'hr' => [
-            ['Open a role', 'Choose <strong>Add role</strong> for a vacancy.'],
-            ['Track applicants', 'Open a role and choose <strong>Add candidate</strong>, then move them along as they go from Applied to Hired.'],
-            ['Hire', 'A hired candidate can be turned into an employee, so you don’t type their details again.'],
+            ['Not ready yet', 'Recruitment is still being planned with HR. The page lists what it is expected to cover.'],
         ]],
         'reports' => ['title' => 'Reports', 'hr' => [
             ['What you see', 'Headcount by employment type, turnover, attendance rate and leave by type.'],

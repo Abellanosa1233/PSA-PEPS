@@ -1,6 +1,36 @@
 <?php
 declare(strict_types=1);
 
+/* Recruitment is being planned with HR, so for now the page only says what it will cover.
+   The roles and candidate board below is kept for later but not shown. */
+function recruitment_planning_view(): void
+{
+    $topics = [
+        ['file', 'Openings', 'Vacant positions the office is filling, for ' . implode(', ', array_slice(EMPLOYEE_TYPES, 0, -1)) . ' and ' . EMPLOYEE_TYPES[count(EMPLOYEE_TYPES) - 1] . ' staff.'],
+        ['inbox', 'Applications', 'Applicants and the documents they submit.'],
+        ['users', 'Screening and selection', 'How applicants are assessed, interviewed and chosen.'],
+        ['userCheck', 'Hiring', 'Turning the chosen applicant into an employee record, so their details aren’t typed twice.'],
+    ];
+    ?>
+    <div class="recruitment-planning">
+        <section class="card recruitment-planning-intro">
+            <span class="recruitment-planning-badge">Being planned</span>
+            <h2>Recruitment is coming soon</h2>
+            <p>This is where HR will manage hiring for the office. How it works is still being agreed with HR, so nothing can be done here yet.</p>
+        </section>
+        <section class="card">
+            <div class="card-head"><div><h3>What it’s expected to cover</h3><p>To be confirmed with HR.</p></div></div>
+            <ul class="recruitment-planning-topics">
+                <?php foreach ($topics as [$glyph, $title, $text]): ?>
+                    <li><span class="recruitment-planning-icon"><?= icon($glyph, 18) ?></span><span><strong><?= h($title) ?></strong><small><?= h($text) ?></small></span></li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+        <p class="recruitment-planning-note">Until then, add new employees with <strong>Add employee</strong> on the <a href="<?= h(page_url('pds')) ?>">Personal Data Sheet</a> page.</p>
+    </div>
+    <?php
+}
+
 function recruitment_view(array $state): void
 {
     $positions = array_column($state['positions'], null, 'id');
@@ -178,4 +208,4 @@ function candidate_actions(array $candidate, int $positionId): void
     }
 }
 
-recruitment_view($state);
+recruitment_planning_view();
