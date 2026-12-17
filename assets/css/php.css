@@ -5293,3 +5293,26 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
   .settings-access-table .avatar { display: none; }
   .settings-access-table td:nth-child(2) { width: 1%; white-space: nowrap; text-align: right; }
 }
+.settings-your-role { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.settings-your-role > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.settings-your-role .settings-access-kicker { margin: 0 4px 0 0; }
+.settings-access-left { display: block; margin-top: 2px; color: var(--fg-3); font-size: 11.5px; }
+.settings-access-filters select[name="accessStatus"] { flex: 0 1 200px; }
+.settings-access-inactive-tag { display: none; }
+@media (max-width: 640px) { .settings-access-inactive-tag { display: inline-flex; margin-top: 4px; } }
+
+/* System access tips and the Roles & access quick guide: plain-language help for people new to the system */
+.system-access-tip { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--primary) 22%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--primary) 6%, transparent); color: var(--fg-2, var(--fg)); font-size: 12.5px; line-height: 1.5; }
+.system-access-tip svg { flex: none; margin-top: 2px; color: var(--primary); }
+.system-access-tip p { margin: 0; }
+.settings-access-guide { margin: 0 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.settings-access-guide > summary { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 13px; color: var(--fg-2, var(--fg)); }
+.settings-access-guide > summary::-webkit-details-marker { display: none; }
+.settings-access-guide > summary > svg:first-child { color: var(--primary); flex: none; }
+.settings-access-guide > summary > span { flex: 1; }
+.settings-access-guide > summary > svg:last-child { flex: none; color: var(--fg-3); transition: transform .15s; }
+.settings-access-guide[open] > summary > svg:last-child { transform: rotate(180deg); }
+.settings-access-guide ol { margin: 0; padding: 4px 14px 14px 34px; display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.settings-access-guide li { font-size: 12.5px; line-height: 1.5; color: var(--fg-3); }
+.settings-access-guide li .guide-title { display: block; color: var(--fg); font-size: 13px; }
+.settings-access-guide li span strong { color: var(--fg); }

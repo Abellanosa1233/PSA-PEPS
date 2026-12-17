@@ -154,6 +154,7 @@ function authorize_staff_action(string $action, array &$in, array $user): void
     }
     if ($action === 'employee.save' && array_key_exists('title', $in)) office_head_position_guard($in, $level);
     $self = (int) ($user['selfEmployeeId'] ?? 0);
+    if ($action === 'role.stepdown') return; // anyone may give up their own role (act_role_stepdown checks it)
     if ($level === 'developer') { // Super Admin clearance, but still not over their own requests (act_role_set checks the Developer role itself)
         if ($self) block_own_request_decision($action, $in, $self);
         return;
@@ -315,6 +316,26 @@ function act_role_set(array $in, array $user): array
     record_role_change((int) $account['id'], $current, $role, $until, (int) $user['id']);
     db()->commit();
     return ['name' => $account['first_name'] . ' ' . $account['last_name'], 'role' => STAFF_ROLE_LABELS[$role]];
+}
+
+/* Someone gives up their own role (the Office Head uses act_office_stepdown instead). The HR Head may stay on
+   as Admin / HR or go back to employee access, which leaves the HR Head seat empty; a Developer may also keep
+   Admin / HR; everyone else goes back to employee access. */
+const SELF_STEPDOWN_TO = ['developer' => ['admin', ''], 'hr_head' => ['admin', ''], 'admin' => [''], 'secretary' => [''], 'temporary' => ['']];
+function act_role_stepdown(array $in, array $user): array
+{
+    ensure_staff_roles();
+    $level = staff_level($user);
+    $self = (int) ($user['selfEmployeeId'] ?? 0);
+    if (!$self || !isset(SELF_STEPDOWN_TO[$level])) fail('You have no role to step down from here.', 403);
+    $to = (string) ($in['role'] ?? '');
+    if (!in_array($to, SELF_STEPDOWN_TO[$level], true)) fail('Choose what you keep after stepping down.', 422, 'role');
+    db()->beginTransaction();
+    q("UPDATE role_transfer_requests SET status = 'cancelled', decided_by = ?, decided_at = NOW() WHERE status = 'pending' AND (from_user_id = ? OR to_user_id = ?)", [$user['id'], $user['id'], $user['id']]);
+    q('UPDATE users SET staff_role = ?, staff_role_until = NULL WHERE id = ?', [$to ?: null, $user['id']]);
+    record_role_change((int) $user['id'], $level, $to, null, (int) $user['id']);
+    db()->commit();
+    return ['from' => STAFF_ROLE_LABELS[$level], 'role' => STAFF_ROLE_LABELS[$to]];
 }
 
 /* The HR Head asks to hand the role to an Admin. It waits for the Office Head or the Super Admin:

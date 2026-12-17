@@ -33,6 +33,7 @@ function settings_view(array $state): void
     if ($fullAccess) $tabs['organization'] = 'Office';
     if ($builtInAdmin) $tabs['access'] = 'Account & security';
     elseif ($canManageRoles) $tabs['access'] = 'Roles & access';
+    elseif (staff_level($state['user']) !== '') $tabs['access'] = 'Your role'; // Admin, Secretary, Temporary: only Step down
     if ($fullAccess) $tabs['admin'] = 'Admin tools';
     $importing = isset($tabs['admin']) && !empty($_SESSION['leave_import']); // a workbook waiting for HR to check it
     $first = $importing ? 'admin' : (isset($tabs[(string) ($_GET['tab'] ?? '')]) ? (string) $_GET['tab'] : array_key_first($tabs));
@@ -151,6 +152,13 @@ function settings_view(array $state): void
                         </section>
                     <?php endif; ?>
                     <?php if ($canManageRoles) roles_access_card($state); ?>
+                    <?php if (!$builtInAdmin && !$canManageRoles): ?>
+                        <?php card('Your role', 'settings-roles-card'); ?>
+                        <p class="settings-card-description">What you can do in the HR screens. Roles are given by the HR Head or the Office Head; step down here to go back to employee access.</p>
+                        <?php your_role_strip($state); ?>
+                        <p class="muted system-access-hint"><?= h(STAFF_ROLE_HINTS[staff_level($state['user'])] ?? '') ?></p>
+                        </section>
+                    <?php endif; ?>
                 </div>
             </section>
             <?php endif; ?>
