@@ -16,7 +16,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check hosting credentials
         env:
@@ -50,12 +50,14 @@ jobs:
           set -euo pipefail
           dir="${FTP_DIR%/}"
           paths=(.htaccess index.php views assets api ':(exclude)api/config.php')
-          settings='set cmd:fail-exit yes; set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true;
-            set ftp:passive-mode true; set net:timeout 30; set net:max-retries 10; set net:reconnect-interval-base 5;
-            set net:reconnect-interval-multiplier 1.5; set net:reconnect-interval-max 60'
-          ftp() { lftp -u "$FTP_USERNAME" --env-password -e "$settings; $1; bye" ftpupload.net; }
+          # TLS 1.2: over TLS 1.3, lftp's encrypted data connections to servers like InfinityFree's stall and retry
+          # without end. Each attempt also has a hard time limit, so a stall fails the try instead of the whole job.
+          settings='set cmd:fail-exit yes; set cmd:verbose yes; set ftp:ssl-force true; set ftp:ssl-protect-data true;
+            set ssl:verify-certificate true; set ssl:priority "NORMAL:-VERS-TLS1.3"; set ftp:passive-mode true;
+            set net:timeout 20; set net:max-retries 4; set net:reconnect-interval-base 3; set net:reconnect-interval-max 15'
+          ftp() { timeout "$2" lftp -u "$FTP_USERNAME" --env-password -e "$settings; $1; bye" ftpupload.net; }
 
-          last="$(ftp "cat $dir/.psa-peps-deployed" 2>/dev/null | tr -dc '0-9a-f' || true)"
+          last="$(ftp "cat $dir/.psa-peps-deployed" 90 2>/dev/null | tr -dc '0-9a-f' || true)"
           if [[ -n "$last" ]] && git cat-file -e "$last^{commit}" 2>/dev/null; then
             echo "Last deployed: $last"
             changed="$(git diff --no-renames --name-only --diff-filter=ACMT "$last" HEAD -- "${paths[@]}")"
@@ -79,8 +81,8 @@ jobs:
 
           echo "Uploading $(printf '%s\n' $changed | grep -c . || true) file(s), deleting $(printf '%s\n' $deleted | grep -c . || true)."
           for try in 1 2 3; do
-            if ftp "source $script"; then echo "Deployed $(git rev-parse --short HEAD)."; exit 0; fi
-            echo "::warning::Upload try $try was cut off; trying again in 30 seconds."
+            if ftp "source $script" 360; then echo "Deployed $(git rev-parse --short HEAD)."; exit 0; fi
+            echo "::warning::Upload try $try was cut off or took over 6 minutes; trying again in 30 seconds."
             sleep 30
           done
           echo "::error::The host kept dropping the connection. Re-run this job; it continues from the last full deploy."
