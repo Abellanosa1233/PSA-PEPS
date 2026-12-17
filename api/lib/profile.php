@@ -102,11 +102,13 @@ function act_coe_send(array $in, array $user, ?array $file): array
     ensure_employee_requests_table();
     ensure_profile_details();
     ensure_coe_scan_table();
+    ensure_coe_verification();
     db()->beginTransaction();
     try {
-        $request = q("SELECT emp_id, coe_document_id, start_date, end_date FROM employee_requests
+        $request = q("SELECT emp_id, coe_document_id, coe_verified_at, start_date, end_date FROM employee_requests
                       WHERE id=? AND request_type='coe' FOR UPDATE", [$id])->fetch();
         if (!$request) fail('That COE request no longer exists.', 404);
+        if (!$request['coe_verified_at']) fail('A focal person (salary grade ' . COE_FOCAL_MIN_GRADE . ' and above) has to verify this request before it’s sent.', 409);
         if ($revision !== '') $file = coe_scan_draft($id, $revision, true);
         $empId = (int) $request['emp_id'];
         $employee = employee_exists($empId);

@@ -141,6 +141,12 @@ function save_employee(array $in, bool $importing = false): array
             fail('Another employee already has that biometric ID.', 422, 'biometricId');
         }
     }
+    if (array_key_exists('salaryGrade', $in)) {
+        ensure_salary_grade();
+        $grade = trim((string) $in['salaryGrade']);
+        if ($grade !== '' && (!ctype_digit($grade) || (int) $grade < 1 || (int) $grade > 33)) fail('Salary grade is a whole number from 1 to 33. Leave it empty if they have none.', 422, 'salaryGrade');
+        $f['salary_grade'] = $grade === '' ? null : (int) $grade;
+    }
     if ($noEmailYet && $email === '') $f['email'] = null; // added later in Employment & sign-in
     elseif (strlen($email) > 160 || !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid email address, like name@company.com.', 422, 'email');
     $minimumSalary = 0; // 0 means not entered yet
@@ -522,9 +528,9 @@ function act_coe_update(array $in, array $user): array
 {
     if (!is_admin($user)) fail('Only administrators can correct COE requests.', 403);
     $id = int_in($in, 'requestId');
-    $request = q("SELECT emp_id FROM employee_requests WHERE id = ? AND request_type = 'coe'", [$id])->fetch();
+    $request = q("SELECT emp_id, details FROM employee_requests WHERE id = ? AND request_type = 'coe'", [$id])->fetch();
     if (!$request) fail('That COE request no longer exists.', 404);
-    $values = coe_request_values($in, employee_exists((int) $request['emp_id']));
+    $values = coe_request_values($in, employee_exists((int) $request['emp_id']), json_decode((string) $request['details'], true) ?: []);
     $updated = q("UPDATE employee_requests SET purpose=?, destination=?, start_date=?, end_date=?, details=?
                   WHERE id=? AND request_type='coe'", array_merge($values, [$id]));
     if (!$updated->rowCount() && !q("SELECT 1 FROM employee_requests WHERE id=? AND request_type='coe'", [$id])->fetchColumn()) {
@@ -533,14 +539,87 @@ function act_coe_update(array $in, array $user): array
     return [];
 }
 
-function coe_request_values(array $in, array $employee): array
+/* COE focal persons: every active employee at salary grade 11 and above (COE_FOCAL_MIN_GRADE), with no role to
+   assign. They check that a COE request's details are right, correct them if needed, and verify it; HR sends the
+   certificate only after that. Their own requests are verified by another focal person. */
+function coe_focal_grade(array $user): int
 {
-    $contact = trim((string) $employee['phone']);
+    $empId = (int) ($user['selfEmployeeId'] ?? 0); // their own record, in the HR or Personal workspace
+    if (!$empId) return 0;
+    ensure_salary_grade();
+    return (int) q("SELECT salary_grade FROM employees WHERE id = ? AND status = 'Active'", [$empId])->fetchColumn();
+}
+
+function is_coe_focal(array $user): bool
+{
+    return coe_focal_grade($user) >= COE_FOCAL_MIN_GRADE;
+}
+
+/* COE requests waiting for a focal person: not verified, not sent, and not the focal person's own. */
+function coe_requests_to_verify(array $user): array
+{
+    ensure_coe_verification();
+    ensure_request_actors();
+    return array_map(function ($r) { return $r + ['filedBy' => request_actor_label($r['filed_by_name'], $r['filed_by_role'])]; },
+        q("SELECT r.id, r.emp_id AS empId, r.purpose, r.destination, r.details, r.start_date AS start, r.end_date AS end, r.created_at AS createdAt,
+                  r.filed_by_name, r.filed_by_role, e.first_name AS firstName, e.last_name AS lastName, e.title, e.emp_type AS type, e.phone
+           FROM employee_requests r JOIN employees e ON e.id = r.emp_id
+           WHERE r.request_type = 'coe' AND r.coe_document_id IS NULL AND r.coe_verified_at IS NULL AND r.emp_id <> ?
+           ORDER BY r.created_at, r.id", [(int) ($user['selfEmployeeId'] ?? 0)])->fetchAll());
+}
+
+/* A COE request's saved details as the COE form's values, with its id. $post: as the form posts them, where an
+   activity not on the list is "Other" with its name in activityOther. */
+function coe_verify_values(array $request, bool $post = false): array
+{
+    $details = json_decode((string) $request['details'], true) ?: [];
+    $activity = coe_activity_name($details);
+    if ($post && $activity !== '' && !in_array($activity, COE_ACTIVITIES, true)) return ['activity' => 'Other', 'activityOther' => $activity] + coe_verify_values($request);
+    return [
+        'requestId' => $request['id'],
+        'position' => $details['position'] ?? '',
+        'project' => $request['purpose'],
+        'area' => $request['destination'],
+        'activity' => coe_activity_name($details),
+        'trainingStart' => $details['trainingStart'] ?? $details['training'] ?? '',
+        'trainingEnd' => $details['trainingEnd'] ?? $details['training'] ?? '',
+        'start' => $request['start'],
+        'end' => $request['end'] ?? $request['start'],
+    ];
+}
+
+function act_coe_verify(array $in, array $user): array
+{
+    if (!is_coe_focal($user)) fail('Only focal persons (salary grade ' . COE_FOCAL_MIN_GRADE . ' and above) can verify COE requests.', 403);
+    ensure_coe_verification();
+    $id = int_in($in, 'requestId');
+    $request = q("SELECT emp_id, details, coe_document_id, coe_verified_at FROM employee_requests WHERE id = ? AND request_type = 'coe'", [$id])->fetch();
+    if (!$request) fail('That COE request no longer exists.', 404);
+    if ((int) $request['emp_id'] === (int) $user['selfEmployeeId']) fail('Another focal person verifies your own COE request.', 403);
+    if ($request['coe_document_id']) fail('HR already sent this certificate.', 409);
+    if ($request['coe_verified_at']) fail('Another focal person already verified this request.', 409);
+    // What they checked, with any corrections, is saved with the verification.
+    $values = coe_request_values($in, employee_exists((int) $request['emp_id']), json_decode((string) $request['details'], true) ?: []);
+    $name = trim((string) ($user['name'] ?? ''));
+    $updated = q("UPDATE employee_requests SET purpose=?, destination=?, start_date=?, end_date=?, details=?,
+                  coe_verified_at = NOW(), coe_verified_by = ?, coe_verified_name = ?
+                  WHERE id = ? AND request_type = 'coe' AND coe_verified_at IS NULL AND coe_document_id IS NULL",
+        array_merge($values, [$user['id'], mb_substr($name, 0, 160), $id]));
+    if (!$updated->rowCount()) fail('This request was verified or sent in the meantime.', 409);
+    return [];
+}
+
+/* $saved: the request's saved details when HR or a focal person corrects it. Their name and contact number, as
+   the employee sent them, are kept if the PDS or profile no longer has what's needed to rebuild them. */
+function coe_request_values(array $in, array $employee, array $saved = []): array
+{
+    $contact = trim((string) $employee['phone']) ?: trim((string) ($saved['contact'] ?? ''));
     if ($contact === '') fail('Add your phone number in My profile before requesting a certificate.', 422);
 
     // MR. or MS. follows the sex at birth in the PDS; nobody picks it.
     $honorific = coe_honorific((int) $employee['id']);
-    if ($honorific === '') fail('Set the sex at birth in the Personal Data Sheet first. It decides MR. or MS. on the certificate.', 422);
+    $name = $honorific !== '' ? $honorific . ' ' . mb_strtoupper($employee['first_name'] . ' ' . $employee['last_name'], 'UTF-8') : trim((string) ($saved['name'] ?? ''));
+    if ($name === '') fail('Set the sex at birth in the Personal Data Sheet first. It decides MR. or MS. on the certificate.', 422);
     foreach (['position', 'project', 'area'] as $field) {
         $value = $in[$field] ?? '';
         if (!is_string($value)) fail('Enter a text value for this field.', 422, $field);
@@ -562,7 +641,7 @@ function coe_request_values(array $in, array $employee): array
     if ($end < $start) fail('Period end must be on or after period start.', 422, 'end');
 
     $details = json_encode([
-        'name' => $honorific . ' ' . mb_strtoupper($employee['first_name'] . ' ' . $employee['last_name'], 'UTF-8'),
+        'name' => $name,
         'contact' => $contact,
         'position' => $position,
         'activity' => $activity,

@@ -75,6 +75,7 @@ function action_success_message(string $action, array $input): string
         'employee.request.create' => 'Request submitted for review.',
         'coe.request' => 'Certificate of Employment request sent to HR.',
         'coe.update' => 'COE corrections saved.',
+        'coe.verify' => 'COE request verified. HR can now prepare and send the certificate.',
         'employee.request.decide' => ($input['status'] ?? '') === 'approved' ? 'Request approved.' : 'Request declined.',
         'employee.request.cancel' => 'Request canceled.',
         'attendance.set' => 'Attendance updated.',
@@ -302,6 +303,7 @@ function status_badge(string $status): void
 {
     $badges = [
         'submitted' => ['Submitted', 'plain'],
+        'unverified' => ['To verify', 'warn'], 'verified' => ['Verified', 'ok'], // COE: checked by a focal person (SG 11 and above)
         'sent' => ['Sent', 'ok'],
         'approved' => ['Approved', 'ok'], 'pending' => ['Pending', 'warn'], 'rejected' => ['Declined', 'bad'], 'cancelled' => ['Cancelled', 'plain'],
         'office' => ['In office', 'ok'], 'remote' => ['Remote', ''], 'away' => ['Away', 'warn'],

@@ -197,7 +197,7 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
 
     const form = original.cloneNode(true);
     const action = form.elements.namedItem('_action').value;
-    form.className = action === 'coe.request' ? 'coe-request' : '';
+    form.className = ['coe.request', 'coe.verify'].includes(action) ? 'coe-request' : '';
     const submit = form.querySelector('button[type="submit"]');
     const isConfirmation = disclosure.dataset.formDialog === 'confirm';
     dialog.classList.toggle('wide', !isConfirmation);
@@ -290,7 +290,7 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
       submitEvent.preventDefault();
       if (validate && !validate()) return;
       finishDialog(() => {
-        if (['admin.create', 'password.change', 'coe.request', 'profile.personal.save',
+        if (['admin.create', 'password.change', 'coe.request', 'coe.verify', 'profile.personal.save',
           'profile.emergency.save', 'profile.email.save', 'profile.photo', 'profile.photo.remove'].includes(action)) {
           window.dispatchEvent(new Event('page-loading'));
         }
@@ -312,8 +312,10 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
   const feedbackElement = document.getElementById('shared-form-feedback');
   if (feedbackElement) {
     const feedback = JSON.parse(feedbackElement.dataset.feedback);
+    // The same form may be on the page once per request (e.g. COE verification): match its requestId too.
     const target = Array.from(document.querySelectorAll('[data-form-dialog="form"]')).find((disclosure) =>
-      disclosure.querySelector('input[name="_action"]')?.value === feedback.action);
+      disclosure.querySelector('input[name="_action"]')?.value === feedback.action
+      && (feedback.values?.requestId === undefined || disclosure.querySelector('input[name="requestId"]')?.value === String(feedback.values.requestId)));
     if (target) openFormDialog(target.querySelector('summary'), feedback);
   } else {
     const trigger = document.querySelector('[data-auto-open] > summary');

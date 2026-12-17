@@ -8,7 +8,7 @@ $documents = array_column($state['documents'] ?? [], null, 'id');
 $mine = array_values(array_filter($state['employeeRequests'], function ($r) use ($me) { return $r['empId'] === $me && $r['type'] === 'coe'; }));
 ?>
 <div class="page-head">
-    <div><h1>Certificate of Employment</h1><p>Request a COE. HR prepares it, and you can open the soft copy here once it’s sent.</p></div>
+    <div><h1>Certificate of Employment</h1><p>Request a COE. A focal person checks the details, HR prepares it, and you can open the soft copy here once it’s sent.</p></div>
     <?php if ($employee): ?>
     <div class="actions">
         <details class="form-disclosure coe-request" data-form-dialog="form"><summary class="btn primary">Request Certificate of Employment</summary>
@@ -42,7 +42,9 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Filed by', 'Statu
     $facts = $fact('Name on the certificate', h((string) ($details['name'] ?? '—')))
         . $fact('Contact number', h((string) ($details['contact'] ?? '—')))
         . $fact('Position', h((string) ($details['position'] ?? '—')))
-        . $fact('Status', $hasCopy ? '<span class="badge ok">Sent to you</span>' : '<span class="badge">Submitted · HR is preparing it</span>')
+        . $fact('Status', $hasCopy ? '<span class="badge ok">Sent to you</span>'
+            : ($request['verifiedAt'] ? '<span class="badge ok">Verified · HR is preparing it</span>' : '<span class="badge warn">Submitted · waiting for a focal person to check it</span>'))
+        . ($request['verifiedAt'] ? $fact('Verified by', h(trim($request['verifiedBy'] . ' · ' . $date($request['verifiedAt']), ' ·'))) : '')
         . $fact('Name of project', h($request['purpose']))
         . $fact('Area of assignment', h($request['destination']))
         . $fact('Period covered', h(self_date_range($request['start'], $request['end'] ?: $request['start'])))
@@ -61,8 +63,8 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Filed by', 'Statu
         $request['destination'],
         self_date_range($request['start'], $request['end'] ?: $request['start']),
         function () use ($request) { echo request_actor_cell($request['filedBy'] ?? 'Not recorded'); },
-        function () use ($hasCopy) {
-            status_badge($hasCopy ? 'approved' : 'submitted');
+        function () use ($hasCopy, $request) {
+            status_badge($hasCopy ? 'sent' : ($request['verifiedAt'] ? 'verified' : 'unverified'));
         },
         function () use ($request, $me, $document, $hasCopy, $id) {
             echo '<button type="button" class="btn sm" data-coe-view="' . h($id) . '" aria-haspopup="dialog">View</button>';
@@ -75,6 +77,47 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Filed by', 'Statu
     ];
 }, $mine));
 echo '</section>' . $dialogs;
+
+// Focal persons (salary grade 11 and above, set by HR on Employment & access): other people's requests to check.
+if (is_coe_focal($user)) {
+    $toVerify = coe_requests_to_verify($user);
+    $verifyError = ($formError['shared']['action'] ?? '') === 'coe.verify' ? $formError['shared'] : [];
+    card('Requests to verify', 'coe-verify-card');
+    echo '<p class="supervisor-section-note">You’re a COE focal person (salary grade ' . (int) coe_focal_grade($user) . '). Check each request against the employee’s records, correct anything wrong, then verify it. HR sends the certificate only after that.</p>';
+    web_table(['Employee', 'Project', 'Period covered', 'Requested', 'Actions'], array_map(function ($request) use ($verifyError) {
+        $details = json_decode((string) $request['details'], true) ?: [];
+        $failed = (int) ($verifyError['values']['requestId'] ?? 0) === (int) $request['id'];
+        $values = [
+            'position' => $details['position'] ?? '',
+            'project' => $request['purpose'],
+            'area' => $request['destination'],
+            'activity' => coe_activity_name($details),
+            'trainingStart' => $details['trainingStart'] ?? $details['training'] ?? '',
+            'trainingEnd' => $details['trainingEnd'] ?? $details['training'] ?? '',
+            'start' => $request['start'],
+            'end' => $request['end'] ?? $request['start'],
+        ];
+        return [
+            function () use ($request, $details) {
+                echo '<strong>' . h($request['firstName'] . ' ' . $request['lastName']) . '</strong><span class="sub">' . h($request['title'] . ' · ' . $request['type']) . '</span>';
+            },
+            $request['purpose'],
+            self_date_range($request['start'], $request['end'] ?: $request['start']),
+            date('M j, Y', strtotime($request['createdAt'])),
+            function () use ($request, $details, $values, $failed, $verifyError) {
+                echo '<details class="form-disclosure" data-form-dialog="form"><summary class="btn sm primary">Check and verify</summary>';
+                post_form('coe.verify', ['requestId' => $request['id'], '_shared_form' => 'coe.verify']);
+                echo '<div class="field"><span>Name</span><strong>' . h((string) ($details['name'] ?? ($request['firstName'] . ' ' . $request['lastName']))) . '</strong></div>';
+                echo '<div class="field"><span>Employment</span><strong>' . h($request['title'] . ' · ' . $request['type']) . '</strong></div>';
+                echo '<p class="hint full">Check every detail with the employee’s records and fix anything wrong before you verify.</p>';
+                coe_request_fields(($failed ? $verifyError['values'] : []) + $values);
+                end_form('Verify details');
+                echo '</details>';
+            },
+        ];
+    }, $toVerify));
+    echo '</section>';
+}
 ?>
 <script>
     // Clicking a request's row (not its buttons) opens its details.

@@ -12,6 +12,7 @@ function action_handler(string $action): string
         'specialorder.update' => 'act_special_order_update', 'specialorder.numbering' => 'act_special_order_numbering',
         'coe.request' => 'act_coe_request',
         'coe.update' => 'act_coe_update',
+        'coe.verify' => 'act_coe_verify', // a focal person (SG 11 and above) checks a COE request before HR sends it
         'leave.create' => 'act_leave_create', 'leave.decide' => 'act_leave_decide', 'leave.cancel' => 'act_leave_cancel',
         // Vacation/sick leave credits and COC batches (api/lib/leave-credits.php); the workbook import is in index.php
         'leave.credits.save' => 'act_leave_credits_save', 'coc.add' => 'act_coc_add', 'coc.delete' => 'act_coc_delete',
@@ -68,6 +69,7 @@ function authorize_action(string $action, array &$in, array $user): void
         case 'profile.photo':
         case 'profile.photo.remove':
         case 'record.change.review':    // act_record_change_review allows only the employee's own record
+        case 'coe.verify':              // act_coe_verify allows only focal persons (SG 11 and above), never on their own request
             return;
 
         case 'attendance.clock':

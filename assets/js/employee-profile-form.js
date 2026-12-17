@@ -9,7 +9,7 @@
     const cancelButton = dialog.querySelector('[data-cancel-employee-changes]');
     const confirmButton = dialog.querySelector('[data-confirm-employee-changes]');
     const original = JSON.parse(saveButton.dataset.originalEmployee);
-    const fields = ['firstName', 'lastName', 'email', 'phone', 'title', 'department', 'type', 'location', 'startDate', 'salary', 'managerId', 'biometricId', 'loginUsername', 'loginPassword'];
+    const fields = ['firstName', 'lastName', 'email', 'phone', 'title', 'department', 'type', 'location', 'startDate', 'salary', 'managerId', 'biometricId', 'salaryGrade', 'loginUsername', 'loginPassword'];
     let confirmed = false;
 
     const removeAccess = form.elements.namedItem('removeAccess');

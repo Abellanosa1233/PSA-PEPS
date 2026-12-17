@@ -34,6 +34,9 @@ if ($selectedId === 0) {
     }
 }
 $pageRows = paginate($requests, 'p', 10);
+$canVerify = is_coe_focal($state['user']);
+$selfId = (int) ($state['user']['selfEmployeeId'] ?? 0);
+$verifyError = ($formError['shared']['action'] ?? '') === 'coe.verify' ? $formError['shared'] : [];
 $editError = ($formError['shared']['action'] ?? '') === 'coe.update' ? $formError['shared'] : [];
 $sendError = ($formError['shared']['action'] ?? '') === 'coe.send' ? $formError['shared'] : [];
 $rows = array_map(function ($request) {
@@ -46,7 +49,7 @@ $rows = array_map(function ($request) {
 <?php if (!$fragment): ?>
 <div class="employee-dashboard" id="coe-requests-dashboard">
     <div class="page-head">
-        <div><h1>COE requests</h1><p>View employee requests, correct details, and print certificates.</p></div>
+        <div><h1>COE requests</h1><p>View employee requests, correct details, and print certificates. A focal person (salary grade <?= COE_FOCAL_MIN_GRADE ?> and above) verifies each request before it’s sent.</p></div>
         <?php if ($selectedId > 0): ?>
             <div class="actions"><?php link_to('coe-requests', $archive ? 'Back to archive' : 'Open requests', $archive ? ['archive' => 1] : [], 'btn'); ?></div>
         <?php endif; ?>
@@ -82,7 +85,7 @@ $rows = array_map(function ($request) {
             $request['period'],
             $archive ? ($request['sentAt'] ? (new DateTimeImmutable($request['sentAt']))->format('M j, Y') : '—') : $request['submitted'],
             function () use ($request) { echo request_actor_cell($request['filedBy'] ?? 'Not recorded'); },
-            function () use ($request) { status_badge($request['archived'] ? 'sent' : 'submitted'); },
+            function () use ($request) { status_badge($request['archived'] ? 'sent' : ($request['verifiedAt'] ? 'verified' : 'unverified')); },
         ];
     }, $rows, array_keys($rows)));
     if ($selectedId === 0) pagination($pageRows, 'coe-requests', $archive ? ['archive' => 1] + ($search !== '' ? ['q' => $search] : []) : [], 'requests');
@@ -101,13 +104,23 @@ $rows = array_map(function ($request) {
         <dialog class="modal sign-out-dialog wide" id="coe-details-<?= $index ?>" aria-labelledby="coe-details-title-<?= $index ?>"<?= $failedEdit || $failedSend || $selectedId === (int) $request['id'] ? ' data-reopen-coe' : '' ?>>
             <div class="modal-head"><h2 id="coe-details-title-<?= $index ?>">Certificate of Employment request</h2></div>
             <div class="modal-body coe-request-details">
-                <p class="coe-request-person"><strong><?= h($request['displayName']) ?></strong> <?php status_badge($request['archived'] ? 'sent' : 'submitted'); ?></p>
+                <p class="coe-request-person"><strong><?= h($request['displayName']) ?></strong> <?php status_badge($request['archived'] ? 'sent' : ($request['verifiedAt'] ? 'verified' : 'unverified')); ?></p>
                 <div class="coe-request-facts">
                     <?php employee_request_details($request, false); ?>
                     <span><strong>Period covered</strong><span><?= h($request['period']) ?></span></span>
                     <span><strong>Submitted</strong><span><?= h($request['submitted']) ?></span></span>
                     <span><strong>Filed by</strong><span><?= h($request['filedBy'] ?? 'Not recorded') ?></span></span>
+                    <span><strong>Verified by</strong><span><?= $request['verifiedAt']
+                        ? h(trim($request['verifiedBy'] . ' · ' . (new DateTimeImmutable($request['verifiedAt']))->format('M j, Y'), ' ·'))
+                        : ($request['archived'] ? 'Sent before verification was required' : 'Not yet. A focal person (SG ' . COE_FOCAL_MIN_GRADE . ' and above) checks the details first.') ?></span></span>
                 </div>
+                <?php if (!$request['archived'] && !$request['verifiedAt'] && $canVerify && (int) $request['empId'] !== $selfId): // a focal person working in the HR workspace ?>
+                    <form method="post" class="coe-verify-inline">
+                        <?php hidden_inputs(['_action' => 'coe.verify', '_token' => $_SESSION['web_csrf'] ?? ''] + coe_verify_values($request, true)); ?>
+                        <span class="muted">You’re a focal person. Check the details (use Edit request to fix them), then verify.</span>
+                        <button class="btn primary sm" type="submit">Verify details</button>
+                    </form>
+                <?php endif; ?>
                 <?php if (!empty($request['coeDocumentId'])): ?><span class="muted">Soft copy sent to the requester.</span><?php endif; ?>
                 <div class="coe-upload-panel" id="coe-send-<?= $index ?>"<?= $uploadOpen ? '' : ' hidden' ?>>
                     <?php if ($failedManualSend): ?><p class="field-error" role="alert"><?= h($sendError['message']) ?></p><?php endif; ?>
@@ -125,6 +138,7 @@ $rows = array_map(function ($request) {
                     <small class="hint" id="coe-upload-hint-<?= $index ?>">PDF up to <?= COE_PDF_MAX_MB ?> MB. Sending again replaces the previous copy.</small>
                     <?php end_form('Send PDF'); ?>
                 </div>
+                <?php if ($request['verifiedAt'] || $hasSoftCopy): // nothing is sent until a focal person verifies it ?>
                 <section class="coe-upload-panel coe-scan-panel" id="coe-scan-<?= $index ?>"
                     data-coe-scan data-request-id="<?= (int) $request['id'] ?>"
                     <?= $hasSoftCopy ? 'data-coe-replacement' : '' ?><?= $hasSoftCopy && !$uploadOpen ? ' hidden' : '' ?>>
@@ -145,20 +159,9 @@ $rows = array_map(function ($request) {
                         <button class="btn primary" type="submit">Send to employee</button>
                     </form>
                 </section>
+                <?php endif; ?>
                 <?php if (!$request['archived']): ?>
-                <?php
-                $details = $request['savedDetails'];
-                $values = [
-                    'position' => $details['position'] ?? '',
-                    'project' => $request['purpose'],
-                    'area' => $request['destination'],
-                    'activity' => coe_activity_name($details),
-                    'trainingStart' => $details['trainingStart'] ?? $details['training'] ?? '',
-                    'trainingEnd' => $details['trainingEnd'] ?? $details['training'] ?? '',
-                    'start' => $request['start'],
-                    'end' => $request['end'] ?? $request['start'],
-                ];
-                ?>
+                <?php $values = coe_verify_values($request); unset($values['requestId']); ?>
                 <details class="form-disclosure" data-coe-edit<?= $failedEdit ? ' open' : '' ?><?= $failedManualSend ? ' hidden' : '' ?>>
                     <summary class="btn">Edit request</summary>
                     <form method="post" class="web-fields coe-edit-form">
@@ -175,9 +178,13 @@ $rows = array_map(function ($request) {
             <form class="modal-foot" method="dialog">
                 <button class="btn" data-coe-close autofocus>Close</button>
                 <a class="btn primary" href="<?= h(page_url('coe-certificate', ['id' => $request['id']])) ?>">Preview certificate</a>
+                <?php if (!$request['verifiedAt'] && !$hasSoftCopy): ?>
+                <button class="btn" type="button" disabled title="A focal person has to verify this request first"><?= h($sendLabel) ?></button>
+                <?php else: ?>
                 <button class="btn" type="button" data-coe-send="coe-send-<?= $index ?>" data-send-label="<?= h($sendLabel) ?>"
                     aria-controls="coe-send-<?= $index ?><?= $hasSoftCopy ? ' coe-scan-' . $index : '' ?>"
                     aria-expanded="<?= $uploadOpen ? 'true' : 'false' ?>"><?= h($uploadOpen ? 'Back to request' : $sendLabel) ?></button>
+                <?php endif; ?>
             </form>
         </dialog>
     <?php endforeach; ?>

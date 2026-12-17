@@ -85,6 +85,8 @@ const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired'];
 const EVENT_IMPORTANCE = ['normal' => 'Normal', 'important' => 'Important', 'urgent' => 'Urgent'];
 // PSA's four kinds of employment: the only ones for employees and recruitment openings.
 const EMPLOYEE_TYPES = ['Regular', 'Job Order', 'Contract of Service Worker', 'Co-Term'];
+// Employees at this salary grade or above are COE focal persons: they verify a COE request's details before HR sends it.
+const COE_FOCAL_MIN_GRADE = 11;
 
 /* The offices of PSA Region X (RSSO 10), as written on the regional list of participants. This system
    serves one of them, PSO Misamis Oriental (DEFAULT_SYSTEM_OFFICE), and all its employees belong to it;
@@ -715,6 +717,38 @@ function ensure_employee_requests_table(): void
         }
     }
     $checked = true;
+}
+
+/* Each employee's salary grade (SG 1–33), set by HR on Employment & access. Added for databases created before
+   it existed, and filled in once from the current job in each Personal Data Sheet ("11-1" is SG 11, step 1). */
+function ensure_salary_grade(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    if (q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'employees' AND column_name = 'salary_grade'", [DB_NAME])->fetchColumn()) return;
+    q('ALTER TABLE employees ADD COLUMN salary_grade TINYINT UNSIGNED NULL');
+    if (!db_table_exists('employee_pds')) return;
+    foreach (q('SELECT emp_id, data FROM employee_pds')->fetchAll() as $row) {
+        $data = json_decode((string) $row['data'], true);
+        foreach ((array) ($data['work'] ?? []) as $job) {
+            if (preg_match('/^(\d{1,2})-/', (string) ($job['payGrade'] ?? ''), $m) && (int) $m[1] >= 1 && (int) $m[1] <= 33) {
+                q('UPDATE employees SET salary_grade = ? WHERE id = ?', [(int) $m[1], $row['emp_id']]);
+                break;
+            }
+        }
+    }
+}
+
+/* Who verified a COE request (a focal person, SG 11 and above) and when. HR sends the certificate only once it's verified. */
+function ensure_coe_verification(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    ensure_employee_requests_table();
+    if (q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'employee_requests' AND column_name = 'coe_verified_at'", [DB_NAME])->fetchColumn()) return;
+    q("ALTER TABLE employee_requests ADD COLUMN coe_verified_at DATETIME NULL, ADD COLUMN coe_verified_by INT NULL, ADD COLUMN coe_verified_name VARCHAR(160) NOT NULL DEFAULT ''");
 }
 
 function require_user(): array

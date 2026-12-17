@@ -6,6 +6,8 @@ function build_state(array $user): array
 {
     sync_assignment_attendance();
     $hm = function (?string $t) { return $t === null ? '' : substr($t, 0, 5); };
+    ensure_salary_grade();
+    ensure_coe_verification();
 
     $employees = array_map(function ($e) {
         return [
@@ -14,6 +16,7 @@ function build_state(array $user): array
             'location' => $e['location'], 'type' => $e['emp_type'], 'startDate' => $e['start_date'], 'endDate' => $e['end_date'],
             'salary' => (float) $e['salary'], 'managerId' => $e['manager_id'] === null ? null : (int) $e['manager_id'], 'status' => $e['status'],
             'biometricId' => $e['biometric_id'] ?? null,
+            'salaryGrade' => isset($e['salary_grade']) ? (int) $e['salary_grade'] : null, // SG 11 and above verify COE requests
             // Personal and emergency details: blanked for everyone except the employee and HR (see scope_state_to_employee)
             'preferredName' => $e['preferred_name'] ?? null, 'personalEmail' => $e['personal_email'] ?? null, 'homeAddress' => $e['home_address'] ?? null,
             'emergencyName' => $e['emergency_name'] ?? null, 'emergencyRelationship' => $e['emergency_relationship'] ?? null, 'emergencyPhone' => $e['emergency_phone'] ?? null,
@@ -46,6 +49,7 @@ function build_state(array $user): array
             'coeDocumentId' => isset($r['coe_document_id']) ? (int) $r['coe_document_id'] : null,
             'decisionRole' => $r['decision_role'], 'decidedBy' => $decidedBy, 'decidedAt' => $r['decided_at'],
             'createdAt' => $r['created_at'],
+            'verifiedAt' => $r['coe_verified_at'], 'verifiedBy' => $r['coe_verified_name'], // COE: checked by a focal person
             'filedBy' => request_actor_label($r['filed_by_name'], $r['filed_by_role']),
             // Special Order document (see special-orders.php); the signed file itself is never loaded here
             'soNumber' => $r['so_number'], 'soTitle' => $r['so_title'], 'soOffice' => $r['so_office'], 'soBody' => $r['so_body'], 'soMeta' => special_order_meta($r['so_meta']),
@@ -59,7 +63,7 @@ function build_state(array $user): array
     }, q('SELECT r.id, r.emp_id, r.request_type, r.purpose, r.destination, r.start_date, r.end_date, r.details, r.status, r.coe_document_id,
                  r.decision_role, r.decided_at, r.created_at, r.so_number, r.so_title, r.so_office, r.so_body, r.so_meta, r.signatory_name, r.signatory_title,
                  r.generated_at, r.signed_at, r.signed_file IS NOT NULL AS has_signed_file, r.emailed_at, r.email_error, r.calendar_added,
-                 r.so_group_id, r.so_accommodation, r.so_travel_time, r.filed_by_name, r.filed_by_role,
+                 r.so_group_id, r.so_accommodation, r.so_travel_time, r.filed_by_name, r.filed_by_role, r.coe_verified_at, r.coe_verified_name,
                  u.display_name AS reviewer_user_name, e.first_name AS reviewer_first_name, e.last_name AS reviewer_last_name,
                  g.display_name AS preparer_name
           FROM employee_requests r LEFT JOIN users u ON u.id=r.decided_by_user_id LEFT JOIN users g ON g.id=r.generated_by
@@ -153,12 +157,13 @@ function coe_requests_for_staff(array $user, ?int $id = null): array
     ensure_employee_requests_table();
     ensure_profile_details();
     ensure_request_actors();
+    ensure_coe_verification();
     $filter = $id === null ? '' : ' AND r.id = ?';
-    return array_map(function ($r) { return $r + ['filedBy' => request_actor_label($r['filed_by_name'], $r['filed_by_role'])]; }, q("SELECT r.id, CONCAT(e.first_name, ' ', e.last_name) AS employeeName, e.emp_type AS employmentType,
+    return array_map(function ($r) { return $r + ['filedBy' => request_actor_label($r['filed_by_name'], $r['filed_by_role'])]; }, q("SELECT r.id, r.emp_id AS empId, CONCAT(e.first_name, ' ', e.last_name) AS employeeName, e.emp_type AS employmentType,
                      r.request_type AS type, r.purpose, r.destination, r.details,
                      r.start_date AS start, r.end_date AS end, r.status, r.created_at AS createdAt,
                      r.coe_document_id IS NOT NULL AS archived, d.id AS coeDocumentId, d.created_at AS sentAt,
-                     r.filed_by_name, r.filed_by_role
+                     r.filed_by_name, r.filed_by_role, r.coe_verified_at AS verifiedAt, r.coe_verified_name AS verifiedBy
               FROM employee_requests r JOIN employees e ON e.id = r.emp_id
               LEFT JOIN employee_documents d ON d.id = r.coe_document_id AND d.emp_id = r.emp_id
               WHERE r.request_type = 'coe'$filter ORDER BY r.created_at DESC, r.id DESC", $id === null ? [] : [$id])->fetchAll());

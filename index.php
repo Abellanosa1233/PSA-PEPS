@@ -483,12 +483,13 @@ if ($isPost) {
     $employeeModal = $page === 'pds'
         && ($_POST['_action'] ?? '') === 'employee.save'
         && ($_POST['_employee_modal'] ?? '') === '1';
-    $fields = array_flip(['id', 'firstName', 'lastName', 'email', 'phone', 'title', 'department', 'type', 'location', 'startDate', 'salary', 'managerId', 'biometricId', 'loginUsername']); // never the password
+    $fields = array_flip(['id', 'firstName', 'lastName', 'email', 'phone', 'title', 'department', 'type', 'location', 'startDate', 'salary', 'managerId', 'biometricId', 'salaryGrade', 'loginUsername']); // never the password
     $sharedForm = $_POST['_shared_form'] ?? '';
     $sharedFormFields = [
         'leave.create' => ['empId', 'type', 'start', 'end', 'reason', 'detail', 'detailText', 'approveNow'],
         'coe.request' => ['activity', 'activityOther', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
         'coe.update' => ['requestId', 'activity', 'activityOther', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
+        'coe.verify' => ['requestId', 'activity', 'activityOther', 'position', 'project', 'area', 'trainingStart', 'trainingEnd', 'start', 'end'],
         'coe.send' => ['requestId', 'draftRevision'],
         'event.save' => ['id', 'date', 'title', 'detail', 'start', 'end', 'importance', 'noWork'],
         'position.save' => ['id', 'title', 'department', 'type', 'location'],

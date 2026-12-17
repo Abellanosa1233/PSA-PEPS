@@ -24,6 +24,7 @@ function page_guides(): array
             ['Find someone', 'Type a name in the search box and press Enter, or use the filters. Click anyone’s row to open their Personal Data Sheet.'],
             ['Add an employee', 'Choose <strong>Add employee</strong> and fill in their name and position. Email and start date can be added later.', 'full'],
             ['Give someone a login', 'Open them → <strong>Employment &amp; access</strong> → <strong>Employment &amp; sign-in</strong>, and set their username and sign-in email. Their role is chosen in <strong>Settings › Roles &amp; access</strong>.', 'full'],
+            ['Salary grade', 'Set it in <strong>Employment &amp; access</strong> → <strong>Employment &amp; sign-in</strong>. Everyone at SG ' . COE_FOCAL_MIN_GRADE . ' and above is a COE focal person and verifies COE requests.', 'full'],
             ['When someone leaves', 'Open them → <strong>Employment &amp; access</strong> and offboard them with their last day. They can no longer sign in; their records stay.', 'full'],
             ['Many people at once', '<strong>Export Excel</strong> downloads the list; fill in new rows and bring it back with <strong>Import Excel</strong>. People already on record are skipped.', 'full'],
             ['Changes employees sent', 'Edits an employee makes to their own details wait for you under <strong>Changes to details</strong>. Check with them in person, then confirm or decline.', 'full'],
@@ -85,8 +86,10 @@ function page_guides(): array
             ['Attach a document', 'For sick leave or other leave that needs proof, attach a PDF or photo (up to 5 MB).'],
         ]],
         'coe-requests' => ['title' => 'Certificate of Employment', 'hr' => [
+            ['Wait for the focal person', 'A focal person (salary grade ' . COE_FOCAL_MIN_GRADE . ' and above) checks each request first. Until then it shows <strong>To verify</strong> and can’t be sent. Set each employee’s salary grade in their <strong>Employment &amp; access</strong> → <strong>Employment &amp; sign-in</strong>.'],
+            ['Verify it yourself', 'You’re a focal person: open a request, check the details (fix them with <strong>Edit request</strong>), then choose <strong>Verify details</strong>. Someone else verifies your own.', 'focal'],
             ['Open a request', 'Click a request to see the certificate. Correct the name, designation, project, activity or date issued if needed.'],
-            ['Print and sign', 'Print it for signature.'],
+            ['Print and sign', 'Once it shows <strong>Verified</strong>, print it for signature.'],
             ['Send the signed copy', 'Attach the signed copy with <strong>Choose PDF</strong>, or <strong>Scan with phone</strong> (scan the QR code and take a photo), then <strong>Send to employee</strong>. They get it by email too.'],
         ], 'self' => [
             ['Ask for a COE', 'Choose <strong>Request Certificate of Employment</strong> and fill in your position, project, assignment and the period to certify.'],
@@ -94,8 +97,10 @@ function page_guides(): array
         ]],
         'my-coe' => ['title' => 'Certificate of Employment', 'self' => [
             ['Ask for a COE', 'Choose <strong>Request Certificate of Employment</strong> and fill in your position, project, assignment and the period to certify.'],
+            ['Checked first', 'A focal person (salary grade ' . COE_FOCAL_MIN_GRADE . ' and above) checks the details. Then it shows <strong>Verified</strong> and HR prepares it.'],
             ['Changed your mind?', 'Cancel a request while HR hasn’t sent it yet.'],
             ['When it is ready', 'HR prepares and signs it. You get an email, and can open the signed copy here.'],
+            ['Verify others’ requests', 'You’re a focal person: under <strong>Requests to verify</strong>, choose <strong>Check and verify</strong>, compare the details with the employee’s records, fix anything wrong, then <strong>Verify details</strong>.', 'focal'],
         ]],
         'special-orders' => ['title' => 'Special Orders', 'hr' => [
             ['Prepare the SO', 'Open a request and choose <strong>Prepare SO</strong>. Complete the Special Order, the Request for Travel Authority and the list of participants. The SO number is given automatically.'],
@@ -191,11 +196,12 @@ function page_guide_steps(string $page, array $user): array
     $steps = $guide[$side] ?? [];
     $manages = can_manage_roles($user);
     $document = is_document_role($user);
-    return array_values(array_filter($steps, function ($s) use ($side, $manages, $document) {
+    return array_values(array_filter($steps, function ($s) use ($side, $manages, $document, $user) {
         $only = $s[2] ?? '';
         if ($only === 'full') return !($side === 'hr' && $document);
         if ($only === 'roles') return $manages;
         if ($only === 'no-roles') return !$manages;
+        if ($only === 'focal') return is_coe_focal($user); // COE focal person: salary grade 11 and above
         return true;
     }));
 }

@@ -14,7 +14,7 @@ Where the system stands against the client's requirements (the five modules and 
 | Module | Requirement | Status | Notes |
 | --- | --- | --- | --- |
 | COE | Employee requests a COE through a form | Done | **Certificate of Employment** in their workspace: position, project, area of assignment, period, and any other activity covered (training, listing, enumeration…). They can cancel it until HR sends it. |
-| COE | Review, then edit the certificate: name, designation, assigned location, project, trainings, date issued | Done | Reviewed by HR; there's no separate **Focal Person** role yet (the Secretary role prepares and sends). |
+| COE | Review, then edit the certificate: name, designation, assigned location, project, trainings, date issued | Done | A **focal person** verifies the details first: every employee at salary grade 11 and above, with no role to assign. HR (or the Secretary) then edits and sends it. |
 | COE | Generate, sign, scan or upload the signed copy, send to the employee | Done | **Choose PDF** or **Scan with phone**; the employee gets it by email and in the system. |
 | SO | Request form for Special Orders and Travel Orders | Done | Laid out like the paper form, with a printable copy. |
 | SO | The Secretary generates the SO (with the RTA and participants list) | Done | **Prepare SO** opens the three-page document on screen (SO, RTA, participants list). Required parts are checked before saving. |
@@ -36,15 +36,16 @@ Where the system stands against the client's requirements (the five modules and 
 | Attendance | Attendance monitoring with a calendar view | Done | **Calendar view**, for HR (everyone or one employee) and for each employee. |
 | Attendance | Office breaks and holidays aren't counted as absences | Done | HR marks a **no-work day** (whole, morning or afternoon) on the Work calendar; national holidays are built in. |
 | Attendance | Details to agree with the client | Partial | One general shift for everyone: 8:00–12:00 and 1:00–5:00, late from 8:01 and 1:01. To come: shifts per employment type. |
-| Users | Employee, HR admin, Secretary, plus Office Head, HR Head, Temporary access and Developer | Done | See **Roles and access**. The Focal Person role isn't separate (see COE). |
+| Users | Employee, HR admin, Secretary, plus Office Head, HR Head, Temporary access and Developer | Done | See **Roles and access**. Focal persons aren't a role: everyone at salary grade 11 and above (see COE). |
 
 ## The five modules
 
 ### 1. Certificate of Employment (COE)
 
 1. The employee requests a COE (**Certificate of Employment** in their workspace) with their position, name of project, area of assignment, the period to certify and any **other activity covered** (training, pre-test, listing, enumeration, data processing or other, with its own dates). MR. or MS., and his or her, follow the sex at birth in the PDS.
-2. HR reviews it in **Certificate of Employment** and edits the certificate itself: name, designation, assigned location, project, activity and date issued.
-3. HR prints it for signature, then attaches the signed copy with **Choose PDF** or **Scan with phone** (below) and chooses **Send to employee**. The employee gets it by email and can open the signed copy in the system.
+2. A **focal person** checks the details. Every employee at **salary grade 11 and above** is one (HR sets the salary grade in **Employment & access** → **Employment & sign-in**); there's no role to assign. They see **Requests to verify** on their **Certificate of Employment** page, fix anything wrong and choose **Verify details**. Someone else verifies their own requests. Until then the request shows **To verify** and HR can't send it.
+3. HR reviews it in **Certificate of Employment** and edits the certificate itself: name, designation, assigned location, project, activity and date issued.
+4. HR prints it for signature, then attaches the signed copy with **Choose PDF** or **Scan with phone** (below) and chooses **Send to employee**. The employee gets it by email and can open the signed copy in the system.
 
 **Scan with phone.** Open a COE request and choose **Scan with phone**. The QR code expires after 10 minutes and works for one upload. On the phone, sign in with the same staff account as on the desktop and take a JPG photo of the signed page. It becomes a one-page PDF. On the desktop, preview it and choose **Send to employee**. For a certificate with several pages, or an existing PDF, use **Choose PDF**.
 

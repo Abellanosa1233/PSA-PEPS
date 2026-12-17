@@ -37,6 +37,8 @@ function employee_fields(array $state, array $employee, ?int $employeeId = null,
     // An imported employee may have none yet: the field stays empty for HR to fill in, never today's date.
     field('startDate', 'Start date', $employeeId !== null ? ($employee['startDate'] ?? '') : ($employee['startDate'] ?? $state['today']), 'date', $employeeId === null || !empty($employee['startDate']), $errors['startDate'] ?? '');
     field('biometricId', 'Biometric ID', $employee['biometricId'] ?? '', 'text', false, $errors['biometricId'] ?? '', ['maxlength' => '30', 'pattern' => '[A-Za-z0-9_-]+']);
+    // SG 11 and above makes them a COE focal person (they verify COE requests). Empty for Job Order and contract staff.
+    field('salaryGrade', 'Salary grade (SG)', $employee['salaryGrade'] ?? '', 'number', false, $errors['salaryGrade'] ?? '', ['min' => '1', 'max' => '33', 'step' => '1', 'placeholder' => 'None', 'inputmode' => 'numeric']);
 }
 
 function employee_position_field(array $employee, string $error, bool $editing): void
@@ -100,7 +102,7 @@ function add_employee_modal(array $state, string $page, array $formError): void
     if (!empty($_GET['id']) && $editing) $query['id'] = $editing['id'];
     $values = $failed ? $formError['values'] : ($editing ?? []);
     $errorField = $formError['field'] ?? '';
-    $errors = $failed && in_array($errorField, ['firstName', 'lastName', 'email', 'phone', 'title', 'location', 'startDate', 'salary', 'biometricId', 'loginUsername', 'loginPassword'], true)
+    $errors = $failed && in_array($errorField, ['firstName', 'lastName', 'email', 'phone', 'title', 'location', 'startDate', 'salary', 'biometricId', 'salaryGrade', 'loginUsername', 'loginPassword'], true)
         ? [$errorField => $formError['message']] : [];
     ?>
     <dialog id="add-employee" class="modal wide employee-dialog" aria-labelledby="add-employee-title"<?= $open ? ' data-reopen' : '' ?>>

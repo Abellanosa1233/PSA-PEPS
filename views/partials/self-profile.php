@@ -153,6 +153,8 @@ function self_employment_card(array $me, array $people): void
         . '<dt>Start date</dt><dd>' . ($me['startDate'] ? h((new DateTimeImmutable($me['startDate']))->format('M j, Y')) : '<span class="muted">Not added yet</span>') . '</dd>'
         . '<dt>Work arrangement</dt><dd>' . h($arrangement) . '</dd>'
         . '<dt>Biometric ID</dt><dd>' . self_value($me['biometricId'] ?? null, 'Not set — ask HR') . '</dd>'
+        . '<dt>Salary grade</dt><dd>' . (empty($me['salaryGrade']) ? '<span class="muted">Not set</span>'
+            : h('SG ' . $me['salaryGrade'] . ($me['salaryGrade'] >= COE_FOCAL_MIN_GRADE ? ' · COE focal person' : ''))) . '</dd>'
         . '</dl></div></section>';
 }
 
