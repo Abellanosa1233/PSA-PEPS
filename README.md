@@ -131,7 +131,8 @@ Office hours are one general shift: 8:00–12:00 and 1:00–5:00, with lunch fro
 | Supervisor workspace | For anyone someone reports to: their team's attendance today, and the team's Special/Travel Order requests to approve or decline. Teammates also see who is out (on leave, on an SO or TO) without the details. |
 | System log | Every change: who made it, with which role, to whom and when. Filter by area, employee, result and dates; download as CSV. Entries can't be edited or deleted. Message contents are never logged. Open to everyone with full HR access (Office Head, HR Head, Admin / HR). |
 | Notifications | The bell lists what needs attention (requests to decide, decisions on your requests, HR replies, changes to personal details, attendance changes, new calendar events) and updates by itself. Opening one marks it read; **Mark all as read** clears them; the number counts only unread ones. Someone with a role sees the notifications of both workspaces in either one. The grid menu (Mail, Chat, HR requests / Contact HR) shows live counts, each in its own colour, as does the sidebar. |
-| Settings | Tabs by role. **Office:** agency and office name, office hours, leave allowances (everyday leave first, special leaves apart) and the leave form signatories. **Roles & access.** **Admin tools:** Special Orders (vehicles, SO numbering), the employee positions list, announcements, office documents and the leave workbook import. Profile photo and password are on **My profile**; theme (light/dark) is in the header. |
+| Settings | Tabs by role. **Office:** agency and office name, office hours, leave allowances (everyday leave first, special leaves apart) and the leave form signatories. **Roles & access.** **Admin tools:** Special Orders (vehicles, SO numbering), the employee positions list, announcements, office documents and the leave workbook import. Profile photo and password are on **My profile** (the Super Admin account, which has no employee record, has them in Settings: **Profile** and **Account & security**); theme (light/dark) is in the header. |
+| Profile photo | **My profile** → **Change profile photo** (**Change photo** in Settings › Profile for the Super Admin account) shows a round preview: drag to move the photo, zoom with the slider (or the mouse wheel), and **Reset** to fill the circle again. Zooming out fits the whole picture, for logos. What's inside the circle is saved, as a 512 × 512 image. Someone who already has a photo can re-frame it without choosing the file again. |
 | Help & resources | Short step-by-step guides for every page, for people new to the system. The **Help** button at the top right of each page opens that page's steps (a blue dot until it has been opened); **Help & resources** lists them all. Steps follow the workspace and role, so nobody is told about buttons they don't have. Employees reach HR from **Contact HR**. |
 
 ## Roles and access
@@ -199,9 +200,11 @@ PSA-PEPS/
   .htaccess               clean page addresses (each page route is listed here)
   views/pages/            one PHP template per screen
   views/layouts/site.php  sidebar, header, notifications and sign-in markup
-  views/partials/         shared forms, icons, the SO document and request form, the PDS form, the notification bell
+  views/partials/         shared forms, icons, the SO document and request form, the PDS form, the notification bell,
+                          system access and roles, page-guide.php (the Help steps for every page)
   assets/css/             app.css (design tokens, light + dark), php.css, special-order.css
-  assets/js/              small enhancements (SO editor, chat, dialogs, live search, phone scan)
+  assets/js/              small enhancements (SO editor, chat, dialogs, live search, phone scan, page guides,
+                          profile photo framing)
   api/index.php           profile photos and a JSON API
   api/config.php          settings and database connection (git-ignored; copy from config.example.php)
   api/lib/                actions and rules (not web-accessible):
