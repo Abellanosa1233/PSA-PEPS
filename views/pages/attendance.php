@@ -215,8 +215,8 @@ $orderLabel = function (int $empId) use ($date): string {
                     elseif (isset($assigned[$person['id']])) $away = $orderLabel((int) $person['id']) ?: $labels[$assigned[$person['id']]];
                 ?>
                     <tr>
-                        <td><div class="who"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['title']) ?></small></span></div></td>
-                        <td>
+                        <td class="att-name"><div class="who"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['title']) ?></small></span></div></td>
+                        <td class="att-status">
                             <?php if ($onLeave): ?><?php status_badge('leave'); ?>
                             <?php else: ?><?= h($labels[$assigned[$person['id']] ?? $record['status']] ?? $labels['']) ?><?php endif; ?>
                             <?php $source = $onLeave || $away !== '' ? ['from' => '', 'setAside' => []] : attendance_day_source((int) $person['id'], $date);
@@ -227,10 +227,10 @@ $orderLabel = function (int $empId) use ($date): string {
                         </td>
                         <?php if ($away !== ''): ?>
                             <td colspan="4" class="attendance-away"><span class="attendance-away-label"><?= h($away) ?></span></td>
-                            <td><span class="muted">—</span></td>
+                            <td class="att-hours" data-label="Hours"><span class="muted">—</span></td>
                         <?php else: ?>
                         <?php foreach (['amIn' => ATTENDANCE_AM_LATE, 'amOut' => null, 'pmIn' => ATTENDANCE_PM_LATE, 'pmOut' => null] as $key => $lateFrom): ?>
-                            <td>
+                            <td class="att-time" data-label="<?= ['amIn' => 'AM in', 'amOut' => 'AM out', 'pmIn' => 'PM in', 'pmOut' => 'PM out'][$key] ?>">
                                 <?php if ($slots[$key]): ?>
                                     <?php $lateIn = $lateFrom !== null && !$onLeave && !$dayOff && ($halfOff['part'] ?? '') !== substr($key, 0, 2) && $slots[$key] >= $lateFrom; ?>
                                     <time<?= isset($early[$key]) ? ' class="attendance-early-out"' : ($lateIn ? ' class="attendance-log-late"' : '') ?> datetime="<?= h($slots[$key]) ?>"><?= h(date('g:i A', strtotime($slots[$key]))) ?></time>
@@ -246,7 +246,7 @@ $orderLabel = function (int $empId) use ($date): string {
                                 <?php endif; ?>
                             </td>
                         <?php endforeach; ?>
-                        <td><?= $minutes > 0 ? h(sprintf('%dh %02dm', intdiv((int) $minutes, 60), $minutes % 60)) : '—' ?></td>
+                        <td class="att-hours" data-label="Hours"><?= $minutes > 0 ? h(sprintf('%dh %02dm', intdiv((int) $minutes, 60), $minutes % 60)) : '—' ?></td>
                         <?php endif; ?>
                         <?php if ($canEdit): ?>
                             <td class="attendance-edit-cell">
