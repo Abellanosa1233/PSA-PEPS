@@ -39,6 +39,8 @@ jobs:
           git archive HEAD -- .htaccess index.php views assets api ':(exclude)api/config.php' | tar -xf - -C deploy
 
       - name: Upload changes over FTPS
+        id: upload1
+        continue-on-error: true
         uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
         with:
           server: ftpupload.net
@@ -49,3 +51,43 @@ jobs:
           local-dir: ./deploy/
           server-dir: ${{ vars.INFINITYFREE_FTP_DIRECTORY || '/htdocs/' }}
           state-name: .psa-peps-deploy-state.json
+          timeout: 120000
+
+      - name: Wait before upload try 2
+        if: steps.upload1.outcome == 'failure'
+        run: sleep 30
+
+      - name: Upload changes over FTPS (try 2)
+        id: upload2
+        if: steps.upload1.outcome == 'failure'
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
+        with:
+          server: ftpupload.net
+          username: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
+          password: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+          protocol: ftps
+          security: strict
+          local-dir: ./deploy/
+          server-dir: ${{ vars.INFINITYFREE_FTP_DIRECTORY || '/htdocs/' }}
+          state-name: .psa-peps-deploy-state.json
+          timeout: 120000
+
+      - name: Wait before upload try 3
+        if: steps.upload1.outcome == 'failure' && steps.upload2.outcome == 'failure'
+        run: sleep 30
+
+      - name: Upload changes over FTPS (try 3)
+        id: upload3
+        if: steps.upload1.outcome == 'failure' && steps.upload2.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
+        with:
+          server: ftpupload.net
+          username: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
+          password: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+          protocol: ftps
+          security: strict
+          local-dir: ./deploy/
+          server-dir: ${{ vars.INFINITYFREE_FTP_DIRECTORY || '/htdocs/' }}
+          state-name: .psa-peps-deploy-state.json
+          timeout: 120000
