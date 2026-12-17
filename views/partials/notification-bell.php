@@ -122,7 +122,7 @@ function notification_data(array $state, array $user, bool $withOther = true): a
             : ($kind === 'correction' ? 'Attendance correction' : employee_request_label($item['type']) . ' · ' . $item['purpose']));
         $href = $kind === 'transfer' ? page_url('preferences') : ($kind === 'correction' ? page_url('attendance')
             : ($kind === 'request' && $isAdmin && $item['type'] === 'special_order' ? special_order_link($item)
-            : ($kind === 'request' && $isAdmin ? page_url('time-off', ['section' => 'employee']) : page_url($reviewPage, $reviewQuery))));
+            : ($kind === 'request' && $isAdmin ? page_url('special-orders') : page_url($reviewPage, $reviewQuery))));
         $key = $kind === 'transfer' ? 'transfer:' . $item['empId'] . ':' . $item['start'] : 'pending:' . $kind . ':' . ($item['id'] ?? '');
         $entries[] = ['title' => $name, 'detail' => $label . ' · ' . $item['start'], 'href' => $href, 'class' => 'is-warn', 'avatar' => initials($name), 'calendar' => false, 'key' => $key, 'when' => $item['when']];
     }

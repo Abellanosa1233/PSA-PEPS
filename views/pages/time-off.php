@@ -1,7 +1,7 @@
 <?php
 $status = (string) ($_GET['status'] ?? 'pending');
 $section = (string) ($_GET['section'] ?? 'leave');
-$activeSection = in_array($section, ['leave', 'balances', 'employee', 'team'], true) ? $section : 'leave';
+$activeSection = in_array($section, ['leave', 'balances', 'team'], true) ? $section : 'leave';
 $type = (string) ($_GET['type'] ?? '');
 $search = trim((string) ($_GET['q'] ?? ''));
 $tabs = ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Declined', 'cancelled' => 'Cancelled', '' => 'All'];
@@ -44,7 +44,6 @@ $summary = [
 $sections = [
     'leave' => ['Leave requests', 'inbox', count($state['leaves'])],
     'balances' => ['Leave balances', 'chart', null],
-    'employee' => ['Employee requests', 'file', count($state['employeeRequests'])],
     'team' => ['Team & policy', 'users', null],
 ];
 // One list of people on leave (Team & policy): avatar, name, type and dates.
@@ -114,39 +113,6 @@ $leaveList = function (array $list, string $empty) use ($employees) {
         </section>
         <section class="timeoff-tab-panel phone-cards" id="timeoff-panel-balances" role="tabpanel" aria-labelledby="timeoff-tab-balances" tabindex="0" data-timeoff-panel<?= $activeSection !== 'balances' ? ' hidden' : '' ?>>
             <?php leave_monitor_tab($state); ?>
-        </section>
-        <section class="timeoff-tab-panel" id="timeoff-panel-employee" role="tabpanel" aria-labelledby="timeoff-tab-employee" tabindex="0" data-timeoff-panel<?= $activeSection !== 'employee' ? ' hidden' : '' ?>>
-            <div class="card-head"><div><h3>Employee requests</h3><p>Special Order and Certificate of Employment requests filed by employees.</p></div></div>
-            <?php
-            $orderRequests = paginate($state['employeeRequests'], 'orderRequestPage', 10);
-            $employeeRecords = array_column($state['employees'], null, 'id');
-            echo '<div class="timeoff-orders">';
-            web_table(['Employee', 'Request', 'Project or purpose', 'Dates', 'Status'], array_map(function ($request) use ($employees, $employeeRecords) {
-                $employee = $employeeRecords[$request['empId']] ?? null;
-                $name = $employees[$request['empId']] ?? 'Former employee';
-                return [
-                    function () use ($employee, $name) {
-                        echo '<div class="timeoff-person">' . person_avatar($name, 'sm') . '<span>';
-                        if ($employee) employee_detail_trigger($employee);
-                        else echo h($name);
-                        echo '</span></div>';
-                    },
-                    function () use ($request) { echo '<span class="timeoff-request-kind is-' . h($request['type']) . '">' . h(employee_request_label($request['type'])) . '</span>'; },
-                    trim((string) $request['purpose']) !== '' ? $request['purpose'] : 'Not provided',
-                    $request['start'] ? self_date_range($request['start'], $request['end'] ?: $request['start']) : '—',
-                    function () use ($request) {
-                        if ($request['type'] === 'coe') {
-                            status_badge('submitted');
-                            return;
-                        }
-                        status_badge($request['status']);
-                        if ($request['decisionRole']) echo '<span class="sub">' . h($request['decisionRole'] === 'hr_admin' ? 'HR administrator' : 'Supervisor') . ($request['decidedBy'] ? ' · ' . h($request['decidedBy']) : '') . '</span>';
-                    },
-                ];
-            }, $orderRequests['rows']));
-            echo '</div>';
-            pagination($orderRequests, 'time-off', ['section' => 'employee'], 'requests', 'orderRequestPage');
-            ?>
         </section>
         <section class="timeoff-tab-panel" id="timeoff-panel-team" role="tabpanel" aria-labelledby="timeoff-tab-team" tabindex="0" data-timeoff-panel<?= $activeSection !== 'team' ? ' hidden' : '' ?>>
             <div class="card-head"><div><h3>Team availability</h3><p>Approved leave only. Click a person to open their record.</p></div></div>
