@@ -29,7 +29,7 @@ function employee_record_panel(array $state, array $employee, array $back): void
     hr_employee_documents_card($state, $employee);
     hr_personal_details_card($employee);
     echo '</div>';
-    card('Leave balance', 'employee-profile-balances employee-record-balances');
+    card('Leave balance', 'employee-profile-balances employee-record-balances phone-cards');
     leave_balances($state, $id);
     echo '</section></div>';
     employee_leave_history_dialog($state, $employee, $back);

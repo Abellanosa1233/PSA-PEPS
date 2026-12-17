@@ -4911,6 +4911,16 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
   /* Leave breakdown: the type on top, its four numbers side by side. */
   .self-leave-breakdown.phone-cards table.data tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .self-leave-breakdown.phone-cards table.data tbody td { border-bottom: 0; padding: 8px 10px !important; }
+  /* PDS › Employment & access › Leave balance: the leave type, then allowance, used, pending and remaining in a row. */
+  .employee-record-balances.phone-cards table.data tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .employee-record-balances.phone-cards table.data tbody td { border-bottom: 0; padding: 8px 6px !important; overflow-wrap: normal; word-break: normal; white-space: nowrap; }
+  .employee-record-balances.phone-cards table.data tbody td:first-child { padding-inline: 10px !important; white-space: normal; }
+  .employee-record-balances.phone-cards table.data tbody td::before { white-space: normal; }
+  .employee-record-balances.phone-cards table.data tbody td:not(:first-child) { display: flex; flex-direction: column; justify-content: space-between; }   /* the numbers line up under one- or two-line labels */
+  .employee-record-balances.phone-cards table.data tbody td:first-child { border-bottom: 1px solid var(--line); font-weight: 600; }
+  .employee-record-balances.phone-cards table.data tbody td:first-child::before { content: none; }
+  .employee-record-balances.phone-cards table.data tbody td::before { font-size: 10px; letter-spacing: 0; text-transform: none; }
+  .employee-record-balances.phone-cards table.data tbody td:last-child { font-weight: 700; }
   .self-leave-breakdown.phone-cards table.data tbody td:first-child { border-bottom: 1px solid var(--line); color: var(--fg); font-weight: 600; }
   .self-leave-breakdown.phone-cards table.data tbody td:first-child::before { content: none; }
   .self-leave-breakdown.phone-cards table.data tbody td::before { font-size: 10px; letter-spacing: 0; text-transform: none; }
