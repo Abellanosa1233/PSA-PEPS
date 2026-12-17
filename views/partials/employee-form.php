@@ -217,12 +217,12 @@ function employee_directory(array $state, string $page): void
                         $profile = page_url($page, ['id' => $person['id']]);
                     ?>
                         <tr class="is-clickable" data-row-href="<?= h($profile) ?>">
-                            <td><a class="who" href="<?= h($profile) ?>"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['email']) ?></small></span></a></td>
-                            <td><?= h($person['title']) ?></td>
-                            <td><?= h($person['type']) ?></td>
-                            <td class="employee-role"><?php $role = employee_role_of((int) $person['id']); echo $role === 'nologin' ? '<span class="muted">No login</span>' : staff_role_badge($role); ?></td>
-                            <td class="tabular"><?= $person['startDate'] ? h((new DateTimeImmutable($person['startDate']))->format('M j, Y')) : '<span class="muted">Not added yet</span>' ?></td>
-                            <td><?php status_badge($todayStatuses[$person['id']] ?? 'none'); ?></td>
+                            <td class="emp-name"><a class="who" href="<?= h($profile) ?>"><?= person_avatar($name) ?><span><strong><?= h($name) ?></strong><small><?= h($person['email']) ?></small></span></a></td>
+                            <td class="emp-title"><?= h($person['title']) ?><span class="emp-phone-only"> · <?= h($person['type']) ?></span></td>
+                            <td class="emp-type"><?= h($person['type']) ?></td>
+                            <td class="employee-role emp-role"><?php $role = employee_role_of((int) $person['id']); echo $role === 'nologin' ? '<span class="muted">No login</span>' : staff_role_badge($role); ?></td>
+                            <td class="tabular emp-start"><?= $person['startDate'] ? '<span class="emp-phone-only">Since </span>' . h((new DateTimeImmutable($person['startDate']))->format('M j, Y')) : '<span class="muted"><span class="emp-phone-only">Start date: </span>Not added yet</span>' ?></td>
+                            <td class="emp-today"><?php status_badge($todayStatuses[$person['id']] ?? 'none'); ?></td>
                             <td class="actions"><a class="sq" href="<?= h(page_url($page, ['edit' => $person['id']] + array_intersect_key($_GET, ['p' => true]) + $filters)) ?>" data-edit-employee="<?= html_json($person + ['loginUsername' => $accounts[$person['id']]['username'] ?? '']) ?>" aria-label="<?= h("Edit $name") ?>" title="<?= h("Edit $name") ?>"><?= icon('edit', 14) ?></a></td>
                         </tr>
                     <?php endforeach; ?>

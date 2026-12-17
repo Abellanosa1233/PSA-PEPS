@@ -5369,3 +5369,60 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
 .leave-adjust-title { grid-column: 1 / -1; margin: 0 0 4px; font-size: 13px; }
 .leave-balance-dialog td .form-disclosure, .leave-balance-dialog td .destructive-action { display: inline-block; }
 .leave-balance-dialog table.data td:nth-child(n+2):nth-child(-n+5) { white-space: nowrap; }
+
+/* Personal Data Sheet › employee list on phones (and narrow windows): one compact card per person, no sideways scrolling.
+   Name and email with the edit button, then job title · type, then role, today's attendance and start date. */
+.emp-phone-only { display: none; }
+#employee-directory { container-type: inline-size; } /* cards whenever the list is too narrow for the table, phone or not */
+@container (max-width: 800px) {
+  #employee-directory .table-wrap { overflow: visible; border: 0; padding: 0 12px 12px; }
+  #employee-directory table.data, #employee-directory table.data tbody { display: block; width: 100%; min-width: 0; }
+  #employee-directory table.data thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; }
+  #employee-directory table.data tbody { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  #employee-directory table.data tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  #employee-directory table.data tbody td { display: block; padding: 0 !important; border: 0 !important; white-space: normal; min-width: 0; }
+  #employee-directory table.data tbody td[colspan] { flex: 1 1 100%; }
+  #employee-directory td.emp-name { order: 0; flex: 1 1 0; }
+  #employee-directory td.emp-name .who { min-width: 0; }
+  #employee-directory td.emp-name small { overflow-wrap: anywhere; }
+  #employee-directory td.actions { order: 1; flex: none; }
+  #employee-directory td.emp-title { order: 2; flex: 1 1 100%; color: var(--fg-2); font-size: 13px; line-height: 1.4; }
+  #employee-directory table.data tbody td.emp-type { display: none; }
+  #employee-directory td.emp-role { order: 3; }
+  #employee-directory td.emp-today { order: 4; }
+  #employee-directory td.emp-start { order: 5; margin-left: auto; color: var(--fg-3); font-size: 12px; }
+  #employee-directory .emp-phone-only { display: inline; }
+}
+
+/* Changes to details lists (the page, and the cards on the PDS) when narrow: one labelled card per change, no sideways
+   scrolling. The date with the status beside it, then who, then what changed and the button across the card. */
+.record-change-rows, .record-change-detail { container-type: inline-size; }
+@container (max-width: 700px) {
+  .record-change-rows .table-wrap { overflow: visible; border: 0; padding: 0 12px 12px; }
+  .record-change-rows table.data, .record-change-rows table.data tbody { display: block; width: 100%; min-width: 0; }
+  .record-change-rows table.data thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; }
+  .record-change-rows table.data tbody { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .record-change-rows table.data tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+  .record-change-rows table.data tbody td { display: block; min-width: 0; padding: 8px 12px !important; border: 0 !important; text-align: left !important; white-space: normal !important; overflow-wrap: anywhere; }
+  .record-change-rows table.data tbody td::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--fg-3); font-size: 10px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+  .record-change-rows table.data tbody td:first-child { order: -2; }
+  .record-change-rows table.data tbody td[data-label="Status"] { order: -1; text-align: right !important; }
+  .record-change-rows table.data tbody td[data-label="Status"]::before { content: none; }
+  .record-change-rows table.data tbody td[data-label="What changed"],
+  .record-change-rows table.data tbody td.actions,
+  .record-change-rows table.data tbody td[colspan] { grid-column: 1 / -1; }
+  .record-change-rows table.data tbody td.actions { display: flex; padding-top: 4px !important; }
+  .record-change-rows table.data tbody td.actions::before, .record-change-rows table.data tbody td[colspan]::before { content: none; }
+  .record-change-rows table.data tbody td.actions .btn { flex: 1; justify-content: center; }
+}
+/* One change, before and after: the detail's name on top, then the two values side by side. */
+@container (max-width: 560px) {
+  .record-change-detail .table-wrap { overflow: visible; }
+  .record-change-detail table.data, .record-change-detail table.data tbody { display: block; width: 100%; min-width: 0; }
+  .record-change-detail table.data thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); }
+  .record-change-detail table.data tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+  .record-change-detail table.data tbody tr:last-child { border-bottom: 0; }
+  .record-change-detail table.data tbody th[scope="row"] { grid-column: 1 / -1; padding: 10px 14px 0 !important; border: 0 !important; white-space: normal; }
+  .record-change-detail table.data tbody td { display: block; min-width: 0; padding: 6px 14px 10px !important; border: 0 !important; overflow-wrap: anywhere; }
+  .record-change-detail table.data tbody td::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--fg-3); font-size: 10px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+}

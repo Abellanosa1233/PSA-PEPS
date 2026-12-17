@@ -44,11 +44,11 @@ function record_change_view(array $state, array $user): void
                     <tbody>
                     <?php foreach ($list as $c): ?>
                         <tr>
-                            <td><a href="<?= h(page_url('record-change', ['id' => $c['id']])) ?>"><strong><?= h(date('M j, Y', strtotime($c['createdAt']))) ?></strong></a><span class="sub"><?= h(date('g:i A', strtotime($c['createdAt']))) ?></span></td>
-                            <?php if ($hrView): ?><td><?= h($c['employeeName']) ?></td><?php endif; ?>
-                            <td><?= h($hrView ? record_change_actor_text($c) : $c['actorName']) ?><span class="sub"><?= h($c['source']) ?></span></td>
-                            <td><?= h(record_change_fields_text($c, 4)) ?></td>
-                            <td><?php record_change_badge($c); ?></td>
+                            <td data-label="When"><a href="<?= h(page_url('record-change', ['id' => $c['id']])) ?>"><strong><?= h(date('M j, Y', strtotime($c['createdAt']))) ?></strong></a><span class="sub"><?= h(date('g:i A', strtotime($c['createdAt']))) ?></span></td>
+                            <?php if ($hrView): ?><td data-label="Employee"><?= h($c['employeeName']) ?></td><?php endif; ?>
+                            <td data-label="Changed by"><?= h($hrView ? record_change_actor_text($c) : $c['actorName']) ?><span class="sub"><?= h($c['source']) ?></span></td>
+                            <td data-label="What changed"><?= h(record_change_fields_text($c, 4)) ?></td>
+                            <td data-label="Status"><?php record_change_badge($c); ?></td>
                         </tr>
                     <?php endforeach; ?>
                     <?php if (!$list): ?><tr><td colspan="<?= $hrView ? 5 : 4 ?>">No changes in the last 60 days.</td></tr><?php endif; ?>
@@ -113,16 +113,17 @@ function record_change_view(array $state, array $user): void
         </section>
     <?php endif; ?>
 
-    <section class="card">
+    <?php [$beforeLabel, $afterLabel] = [$pending ? 'Now' : 'Before', $held && $change['status'] !== 'confirmed' ? 'Requested' : 'After']; ?>
+    <section class="card record-change-detail">
         <div class="table-wrap">
             <table class="data record-change-table">
-                <thead><tr><th scope="col">Detail</th><th scope="col"><?= $pending ? 'Now' : 'Before' ?></th><th scope="col"><?= $held && $change['status'] !== 'confirmed' ? 'Requested' : 'After' ?></th></tr></thead>
+                <thead><tr><th scope="col">Detail</th><th scope="col"><?= h($beforeLabel) ?></th><th scope="col"><?= h($afterLabel) ?></th></tr></thead>
                 <tbody>
                 <?php foreach ($change['changes'] as $c): ?>
                     <tr>
                         <th scope="row"><?= h($c['label']) ?></th>
-                        <td><?php record_change_value_cell((string) $c['old'], 'record-change-old'); ?></td>
-                        <td><?php record_change_value_cell((string) $c['new'], 'record-change-new'); ?></td>
+                        <td data-label="<?= h($beforeLabel) ?>"><?php record_change_value_cell((string) $c['old'], 'record-change-old'); ?></td>
+                        <td data-label="<?= h($afterLabel) ?>"><?php record_change_value_cell((string) $c['new'], 'record-change-new'); ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
