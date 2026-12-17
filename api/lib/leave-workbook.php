@@ -166,9 +166,9 @@ function download_leave_workbook(array $state, array $employees, string $year): 
         $logSheets[] = [$sheetName, lw_sheet($template, $rows, ['{{LAST}}' => (string) $end, '{{NAMES_END}}' => (string) $namesEnd]), $table, 'A2:F' . $end];
     }
     $usedOf = function (int $empId, string $type) use ($logged): float { return (float) ($logged[$empId][$type] ?? 0); };
-    $sumif = function (string $type, int $r) use ($logs): string {
+    $sumif = function (string $type, int $r, float $extra = 0.0) use ($logs): string { // $extra: days HR added as used, not on the logs
         $sheet = "'" . $logs[$type][0] . "'";
-        return 'IF(A' . $r . '="","",SUMIF(' . $sheet . '!$A:$A,A' . $r . ',' . $sheet . '!$E:$E))';
+        return 'IF(A' . $r . '="","",SUMIF(' . $sheet . '!$A:$A,A' . $r . ',' . $sheet . '!$E:$E)' . ($extra > 0 ? '+' . lw_num($extra) : '') . ')';
     };
 
     // Summary of monetized leave: vacation and sick leave earned, used this year (from the logs) and the balance.
@@ -207,11 +207,15 @@ function download_leave_workbook(array $state, array $employees, string $year): 
             if ($key === 'non') $allowances[$id] = [];
             foreach ($types as $k => $type) {
                 $c = 3 + $k * 3;
-                $allowed = round((float) leave_balance_for($settings, $leaves, $id, $type, $year, $asOf)['allowance'], 3);
-                $used = $usedOf($id, $type);
+                $balance = leave_balance_for($settings, $leaves, $id, $type, $year, $asOf);
+                $allowed = round((float) $balance['allowance'], 3);
+                $extra = (float) ($balance['adjust']['used'] ?? 0); // HR's correction: used, not filed in the system
+                $used = $usedOf($id, $type) + $extra;
                 $cells .= lw_cell($c, $r, 31, $allowed);
                 if (isset($logs[$type])) {
-                    $cells .= lw_cell($c + 1, $r, 33, $used, $sumif($type, $r)) . lw_cell($c + 2, $r, 33, $allowed - $used, xl_col($c) . $r . '-' . xl_col($c + 1) . $r);
+                    $cells .= lw_cell($c + 1, $r, 33, $used, $sumif($type, $r, $extra)) . lw_cell($c + 2, $r, 33, $allowed - $used, xl_col($c) . $r . '-' . xl_col($c + 1) . $r);
+                } elseif ($extra > 0) {
+                    $cells .= lw_cell($c + 1, $r, 33, $used) . lw_cell($c + 2, $r, 33, $allowed - $used, xl_col($c) . $r . '-' . xl_col($c + 1) . $r);
                 } else $cells .= lw_cell($c + 1, $r, 33) . lw_cell($c + 2, $r, 33);
                 if ($key === 'non') array_push($allowances[$id], $allowed, $used, $allowed - $used);
             }

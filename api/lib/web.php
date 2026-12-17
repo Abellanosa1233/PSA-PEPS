@@ -99,6 +99,7 @@ function action_success_message(string $action, array $input): string
         'employee.position.delete' => 'Position removed from the list.',
         'leave.credits.save' => !empty($input['remove']) ? 'Leave credits removed. Vacation and sick leave are back to the yearly allowance.' : 'Leave credits saved.',
         'coc.add' => 'COC hours recorded.',
+        'leave.balance.adjust' => !empty($input['remove']) ? 'Correction removed. The balance is back to the office allowance and the requests filed.' : 'Leave balance updated.',
         'coc.delete' => 'COC batch removed.',
         'vehicle.add' => 'Vehicle added.',
         'vehicle.delete' => 'Vehicle removed.',

@@ -11,7 +11,8 @@ declare(strict_types=1);
      uses 8 hours from the batches valid on that day, the one that runs out first first; what a batch has left after
      its last day has expired.
    - Every other leave type is a yearly allowance (Settings › Office), as before. So are vacation and sick leave for
-     someone with no credits on record.
+     someone with no credits on record. HR can correct one employee's yearly balance for a year (leave_adjustments):
+     the days they are allowed instead of the office's, and days already used that aren't filed in the system.
    leave_balance_for() is the one place all of this is worked out, for every page that shows a balance. */
 
 const LEAVE_MONTHLY_CREDIT = 1.25;
@@ -35,6 +36,13 @@ function ensure_leave_credits(): void
         created_at DATETIME NOT NULL, created_by VARCHAR(160) NOT NULL DEFAULT '',
         INDEX idx_coc_emp (emp_id),
         CONSTRAINT fk_coc_emp FOREIGN KEY (emp_id) REFERENCES employees(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    if (!db_table_exists('leave_adjustments')) db()->exec("CREATE TABLE leave_adjustments (
+        emp_id INT NOT NULL, leave_type VARCHAR(80) NOT NULL, year SMALLINT NOT NULL,
+        allowance DECIMAL(7,3) NULL, used DECIMAL(7,3) NOT NULL DEFAULT 0, note VARCHAR(160) NOT NULL DEFAULT '',
+        updated_at DATETIME NOT NULL, updated_by VARCHAR(160) NOT NULL DEFAULT '',
+        PRIMARY KEY (emp_id, leave_type, year),
+        CONSTRAINT fk_leave_adjust_emp FOREIGN KEY (emp_id) REFERENCES employees(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $checked = true;
 }
@@ -71,10 +79,27 @@ function coc_batch_records(bool $forget = false): array
     return $rows;
 }
 
+/* HR's corrections to yearly balances: [empId => [type => [year => ['allowance' (null: the office's), 'used', 'note', 'updatedAt', 'updatedBy']]]]. */
+function leave_adjustment_records(bool $forget = false): array
+{
+    static $rows = null;
+    if ($forget) { $rows = null; return []; }
+    if ($rows === null) {
+        ensure_leave_credits();
+        $rows = [];
+        foreach (q('SELECT emp_id, leave_type, year, allowance, used, note, updated_at, updated_by FROM leave_adjustments')->fetchAll() as $r) {
+            $rows[(int) $r['emp_id']][$r['leave_type']][(string) $r['year']] = ['allowance' => $r['allowance'] === null ? null : (float) $r['allowance'],
+                'used' => (float) $r['used'], 'note' => $r['note'], 'updatedAt' => $r['updated_at'], 'updatedBy' => $r['updated_by']];
+        }
+    }
+    return $rows;
+}
+
 function leave_credits_forget(): void
 {
     leave_credit_records(true);
     coc_batch_records(true);
+    leave_adjustment_records(true);
 }
 
 /* The month ends after $asOf, up to and including $onDate: each adds 1.25 days of vacation and of sick leave. */
@@ -161,7 +186,12 @@ function leave_balance_for(array $settings, array $leaves, int $empId, string $t
         $allowance = (float) ($settings['allowances'][$type] ?? 0);
         [$from, $to, $kind] = [$year . '-01-01', $year . '-12-31', 'year'];
     }
+    // HR's correction for this person, type and year: their own allowance, and days used that aren't filed here.
+    $adjust = $kind === 'year' ? (leave_adjustment_records()[$empId][$type][$year] ?? null) : null;
+    $office = $allowance;
+    if ($adjust && $adjust['allowance'] !== null) $allowance = $adjust['allowance'];
     $used = $pending = 0.0;
+    if ($adjust) $used += $adjust['used'];
     foreach ($leaves as $l) {
         if ($l['empId'] !== $empId || $l['type'] !== $type || $l['start'] < $from || ($to !== null && $l['start'] > $to)) continue;
         if ($l['status'] === 'approved') $used += (float) $l['days'];
@@ -170,7 +200,8 @@ function leave_balance_for(array $settings, array $leaves, int $empId, string $t
     $left = round($allowance - $used, 3);
     $level = $allowance <= 0 && $used <= 0 ? '' : ($left <= 0 ? 'out' : ($left <= ($kind === 'earned' ? 5 : $allowance / 5) ? 'low' : ''));
     return ['kind' => $kind, 'unit' => 'days', 'allowance' => $allowance, 'used' => $used, 'pending' => $pending, 'left' => max(0, $left),
-        'over' => max(0, -$left), 'expired' => 0.0, 'level' => $level, 'from' => $from, 'to' => $to, 'asOf' => $credit['asOf'] ?? null];
+        'over' => max(0, -$left), 'expired' => 0.0, 'level' => $level, 'from' => $from, 'to' => $to, 'asOf' => $credit['asOf'] ?? null,
+        'adjust' => $adjust, 'officeAllowance' => $office];
 }
 
 /* An employee's requests from the database, in the state's shape, for leave_balance_for() outside a page. */
@@ -251,4 +282,42 @@ function act_coc_delete(array $in, array $user = []): array
     q('DELETE FROM coc_batches WHERE id = ?', [$batch['id']]);
     leave_credits_forget();
     return ['empId' => (int) $batch['emp_id']];
+}
+
+/* HR corrects one employee's yearly balance of a leave type for a year: the days allowed (blank: the office's allowance)
+   and days already used that aren't filed in the system (taken before it, or on paper). Both blank and no note: back to normal. */
+function act_leave_balance_adjust(array $in, array $user = []): array
+{
+    ensure_leave_credits();
+    $empId = (int) ($in['empId'] ?? 0);
+    if (!q('SELECT 1 FROM employees WHERE id = ?', [$empId])->fetchColumn()) fail('Employee not found.', 404);
+    $type = (string) ($in['type'] ?? '');
+    if (!in_array($type, LEAVE_TYPES, true) || $type === LEAVE_CTO) fail('Choose a leave type.', 422);
+    if (isset(LEAVE_EARNED_TYPES[$type]) && isset(leave_credit_records()[$empId])) fail('This employee has vacation and sick leave credits on record. Change the credits instead.', 422);
+    $year = (string) ($in['year'] ?? '');
+    if (!preg_match('/^(19|20)\d\d$/', $year)) fail('Choose a year.', 422);
+    if (!empty($in['remove'])) {
+        q('DELETE FROM leave_adjustments WHERE emp_id = ? AND leave_type = ? AND year = ?', [$empId, $type, (int) $year]);
+        leave_credits_forget();
+        return ['empId' => $empId, 'type' => $type, 'year' => $year, 'removed' => true];
+    }
+    $days = function (string $key, string $label) use ($in): ?float {
+        $raw = trim((string) ($in[$key] ?? ''));
+        if ($raw === '') return null;
+        if (!is_numeric($raw) || (float) $raw < 0 || (float) $raw > 365) fail("$label must be a number of days from 0 to 365.", 422, $key);
+        return round((float) $raw, 3);
+    };
+    $allowance = $days('allowance', 'Days allowed');
+    $used = $days('used', 'Days already used') ?? 0.0;
+    $note = str_in($in, 'note', 160, false);
+    if ($allowance === null && $used == 0 && $note === '') {
+        q('DELETE FROM leave_adjustments WHERE emp_id = ? AND leave_type = ? AND year = ?', [$empId, $type, (int) $year]);
+        leave_credits_forget();
+        return ['empId' => $empId, 'type' => $type, 'year' => $year, 'removed' => true];
+    }
+    q('INSERT INTO leave_adjustments (emp_id, leave_type, year, allowance, used, note, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE allowance = VALUES(allowance), used = VALUES(used), note = VALUES(note), updated_at = VALUES(updated_at), updated_by = VALUES(updated_by)',
+        [$empId, $type, (int) $year, $allowance, $used, $note, date('Y-m-d H:i:s'), (string) ($user['name'] ?? '')]);
+    leave_credits_forget();
+    return ['empId' => $empId, 'type' => $type, 'year' => $year, 'allowance' => $allowance, 'used' => $used];
 }

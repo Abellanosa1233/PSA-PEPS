@@ -275,6 +275,12 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             $name = system_log_name(system_log_employee($empId));
             return ['Leave', !empty($in['remove']) ? 'Removed ' . $name . '’s vacation and sick leave credits'
                 : 'Set ' . $name . '’s leave credits as of ' . system_log_dates($in['asOf'] ?? null) . ': vacation ' . leave_credit_number($in['vl'] ?? 0) . ', sick ' . leave_credit_number($in['sl'] ?? 0), $empId];
+        case 'leave.balance.adjust':
+            $empId = (int) ($in['empId'] ?? 0);
+            $what = ($in['type'] ?? '') . ' in ' . ($in['year'] ?? '');
+            return ['Leave', !empty($result['removed']) ? 'Removed the correction to ' . system_log_name(system_log_employee($empId)) . '’s ' . $what
+                : 'Corrected ' . system_log_name(system_log_employee($empId)) . '’s ' . $what . ': ' . ($result['allowance'] === null ? 'office allowance' : leave_credit_number($result['allowance']) . ' days allowed')
+                . ', ' . leave_credit_number($result['used'] ?? 0) . ' already used', $empId];
         case 'coc.add':
             $empId = (int) ($in['empId'] ?? 0);
             return ['Leave', 'Recorded ' . leave_amount($result['hours'] ?? 0, 'hours') . ' of COC for ' . system_log_name(system_log_employee($empId)) . ', valid ' . system_log_dates($result['from'] ?? null, $result['until'] ?? null), $empId];

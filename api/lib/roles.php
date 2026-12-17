@@ -211,7 +211,7 @@ function block_own_request_decision(string $action, array $in, int $self, bool $
             $owner = q('SELECT emp_id FROM leave_requests WHERE id = ?', [$id])->fetchColumn();
             $what = 'your own leave';
             break;
-        case 'leave.credits.save': case 'coc.add': // nobody sets their own leave credits
+        case 'leave.credits.save': case 'coc.add': case 'leave.balance.adjust': // nobody sets their own leave credits
             if ((int) ($in['empId'] ?? 0) === $self) fail('You can’t change your own leave credits. Another HR administrator will.', 403);
             return;
         case 'coc.delete':

@@ -93,7 +93,7 @@ $errorField = null;
 $formError = [];
 $isPost = $method === 'POST';
 $query = array_intersect_key($_GET, array_flip(['id', 'date', 'q', 'department', 'status', 'month', 'emp', 'half', 'type', 'todayStatus', 'week', 'p', 'archive', 'candidate', 'candidates', 'rolesPage', 'leavePage', 'requestPage', 'orderRequestPage', 'stage', 'topic', 'via', 'tab',
-    'section', 'balName', 'balType', 'balYear', 'balShow', 'balPage'])); // Time off › Leave balances and its filters
+    'section', 'balCat', 'balName', 'balType', 'balYear', 'balShow', 'balPage'])); // Time off › Leave balances and its filters
 $screen = 'Sign in';
 $theme = 'light';
 // Bring in email replies to system messages, at most every 2 minutes and on any page (even the sign-in
@@ -436,7 +436,7 @@ try {
         if ($action === 'workspace.switch' || (in_array($action, ['role.office.handover', 'role.office.stepdown', 'role.stepdown'], true) && !is_admin(current_user() ?? []))) { $destination = 'overview'; $query = []; }
         if ($action === 'coe.send') $query = ['archive' => '1'];
         if (strpos($action, 'leave.import.') === 0) $query = $page === 'time-off' ? ['section' => 'balances'] : ['tab' => 'admin']; // back to the import: Time off › Leave balances or Settings › Admin tools
-        if (in_array($action, ['leave.credits.save', 'coc.add', 'coc.delete'], true) && !empty($result['empId'])) $query['leaveOpen'] = $result['empId']; // reopen their leave dialog
+        if (in_array($action, ['leave.credits.save', 'coc.add', 'coc.delete', 'leave.balance.adjust'], true) && !empty($result['empId'])) $query['leaveOpen'] = $result['empId']; // reopen their leave dialog
         if ($action === 'employee.save' && ($_POST['_employee_modal'] ?? '') === '1') {
             $destination = $page;
             if (empty($_GET['id'])) unset($query['id']);

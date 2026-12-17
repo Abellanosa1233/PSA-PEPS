@@ -495,6 +495,7 @@ function leave_monitor_tab(array $state): void
                         elseif ($b['level'] !== '') $notes[] = $b['level'] === 'out' ? 'Used up' : 'Low';
                         if (!$detailed && $b['pending'] > 0) $notes[] = leave_credit_number($b['pending']) . ' pending';
                         if (!$detailed && $b['kind'] === 'earned') $notes[] = 'Credits';
+                        if (!empty($b['adjust'])) $notes[] = 'Adjusted';
                         if (!$detailed && $b['expired'] > 0) $notes[] = leave_credit_number($b['expired']) . ' expired';
                         if ($notes) echo '<span class="sub">' . h(implode(' · ', $notes)) . '</span>';
                         ?>
@@ -536,11 +537,14 @@ function leave_balance_dialog(array $state, array $row, string $year): void
             <form method="dialog"><button class="icon-btn" type="submit" aria-label="Close"><?= icon('x', 16) ?></button></form>
         </div>
         <div class="modal-body">
-            <?php web_table(['Leave type', 'Allowance or credits', 'Used', 'Pending', 'Left'], array_map(function ($type, $b) {
+            <?php $own = (int) ($state['user']['selfEmployeeId'] ?? 0) === (int) $e['id'] && staff_level($state['user']) !== 'super'; ?>
+            <?php if (!$own): ?><p class="muted leave-adjust-intro">Not right? Use <strong>Adjust</strong> to set the days this person is allowed in <?= h($year) ?>, or add days they already used that aren’t filed here. Vacation and sick leave with credits, and CTO, are changed further down.</p><?php endif; ?>
+            <?php web_table(['Leave type', 'Allowance or credits', 'Used', 'Pending', 'Left', ''], array_map(function ($type, $b) use ($e, $year, $own) {
                 $note = leave_balance_note($b);
-                return [function () use ($type, $note) { echo h($type) . ($note !== '' ? '<span class="sub">' . h($note) . '</span>' : ''); },
+                return [function () use ($type, $note, $b) { echo h($type) . ($note !== '' ? '<span class="sub">' . h($note) . '</span>' : '') . leave_adjust_note($b); },
                     leave_amount($b['allowance'], $b['unit']), leave_amount($b['used'], $b['unit']), leave_amount($b['pending'], $b['unit']),
-                    leave_amount($b['left'], $b['unit']) . ($b['over'] > 0 ? ' (' . leave_credit_number($b['over']) . ' over)' : '')];
+                    leave_amount($b['left'], $b['unit']) . ($b['over'] > 0 ? ' (' . leave_credit_number($b['over']) . ' over)' : ''),
+                    function () use ($e, $type, $b, $year, $own) { if (!$own && $b['kind'] === 'year') leave_adjust_form($e, $type, $b, $year); }];
             }, array_keys($row['balances']), $row['balances'])); ?>
             <?php leave_credits_section($state, $e, $row['balances'][LEAVE_CTO]); ?>
             <h3>Requests in <?= h($year) ?></h3>
@@ -556,6 +560,40 @@ function leave_balance_dialog(array $state, array $row, string $year): void
         </div>
     </dialog>
     <?php
+}
+
+/* Under a leave type in the leave dialog: HR's correction to it, if any. */
+function leave_adjust_note(array $b): string
+{
+    $a = $b['adjust'] ?? null;
+    if (!$a) return '';
+    $parts = [];
+    if ($a['allowance'] !== null) $parts[] = leave_credit_number($a['allowance']) . ' allowed (office: ' . leave_credit_number($b['officeAllowance']) . ')';
+    if ($a['used'] > 0) $parts[] = leave_amount($a['used']) . ' used, not filed here';
+    if ($a['note'] !== '') $parts[] = $a['note'];
+    return '<span class="sub leave-adjusted">Adjusted' . ($parts ? ': ' . h(implode(' · ', $parts)) : '') . ($a['updatedBy'] !== '' ? ' · by ' . h($a['updatedBy']) : '') . '</span>';
+}
+
+/* HR's form to correct one yearly balance: days allowed (blank: the office's) and days already used that aren't filed here. */
+function leave_adjust_form(array $e, string $type, array $b, string $year): void
+{
+    $a = $b['adjust'] ?? null;
+    $id = 'leave-adjust-' . $e['id'] . '-' . substr(md5($type), 0, 8);
+    echo '<details class="form-disclosure leave-adjust" data-form-dialog="form"><summary class="btn sm">' . icon('edit', 14) . ' Adjust</summary>';
+    post_form('leave.balance.adjust', ['empId' => $e['id'], 'type' => $type, 'year' => $year]);
+    echo '<p class="leave-adjust-title"><strong>' . h($type) . '</strong> · ' . h(employee_name($e)) . ' · ' . h($year) . '</p>';
+    $input = function (string $name, string $label, $value, string $placeholder, string $hint) use ($id) {
+        echo '<div class="field"><label for="' . h($id . '-' . $name) . '">' . h($label) . '</label><input class="input" id="' . h($id . '-' . $name) . '" name="' . h($name) . '" type="number" min="0" max="365" step="0.5" value="' . h($value) . '" placeholder="' . h($placeholder) . '"><small class="hint">' . h($hint) . '</small></div>';
+    };
+    $input('allowance', 'Days allowed in ' . $year, $a && $a['allowance'] !== null ? leave_credit_number($a['allowance']) : '', leave_credit_number($b['officeAllowance']),
+        'Leave blank to use the office allowance (' . leave_amount($b['officeAllowance']) . '). Enter 0 if this leave doesn’t apply to them.');
+    $input('used', 'Days already used, not filed here', $a && $a['used'] > 0 ? leave_credit_number($a['used']) : '', '0',
+        'Leave taken in ' . $year . ' before the system, or on paper. Requests filed here are already counted.');
+    echo '<div class="field"><label for="' . h($id) . '-note">Note</label><input class="input" id="' . h($id) . '-note" name="note" maxlength="160" value="' . h($a['note'] ?? '') . '" placeholder="e.g. As per the leave card"></div>';
+    end_form('Save');
+    echo '</details>';
+    if ($a) confirm_action('leave.balance.adjust', 'Undo', 'Remove the correction to ' . employee_name($e) . '’s ' . strtolower($type) . ' in ' . $year . '? It goes back to the office allowance and the requests filed here.',
+        ['empId' => $e['id'], 'type' => $type, 'year' => $year, 'remove' => '1']);
 }
 
 /* In an employee's leave dialog: their vacation and sick leave credits and their COC batches, with HR's forms to set

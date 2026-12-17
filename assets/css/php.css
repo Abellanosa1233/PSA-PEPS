@@ -5362,3 +5362,10 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
 .recruitment-planning-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface-3); color: var(--primary); }
 .recruitment-planning-note { margin: 0; color: var(--fg-3); font-size: 13px; }
 .recruitment-planning-note a { color: var(--primary); font-weight: 600; }
+
+/* Leave balances: HR's per-employee corrections */
+.leave-adjust-intro { margin: 0 0 10px; font-size: 13px; }
+.leave-adjusted { color: var(--warn, #b45309); }
+.leave-adjust-title { grid-column: 1 / -1; margin: 0 0 4px; font-size: 13px; }
+.leave-balance-dialog td .form-disclosure, .leave-balance-dialog td .destructive-action { display: inline-block; }
+.leave-balance-dialog table.data td:nth-child(n+2):nth-child(-n+5) { white-space: nowrap; }
