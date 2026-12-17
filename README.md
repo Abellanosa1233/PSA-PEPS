@@ -80,7 +80,7 @@ Every change is recorded in the **System log**.
   * **Leave balances:** every active employee's balances for a year, grouped like the workbook: **Monetized** (vacation and sick leave: earned, used, pending, balance), **Non-monetized** (forced, special privilege, CDO, wellness), **One-time** (maternity, paternity, solo parent and the rest), **COC** (CTO hours: earned, used, expired, left) and **Other** (leave without pay). Marks who is running low (a fifth of the allowance or less) or has used everything up. Click a row for that person's balances and requests. **Export CSV** downloads the list.
   * **Employee requests:** COE and Special Order requests at a glance.
   * **Team & policy:** who is out today, this week and coming up, and the leave policy by category.
-* **The leave monitoring workbook (Excel).** On **Leave balances**, **Export Excel** downloads the office's workbook, filled in from the system: the summaries of monetized, non-monetized and one-time leave, the COC batches, and a log sheet per leave type with dropdowns. Edit it in Excel (add leave on the log sheets, COC batches, credits) and bring it back with **Import Excel**, so HR can work in the system or in the workbook. The office's own workbook can be imported the same way.
+* **The leave monitoring workbook (Excel).** On **Leave balances**, **Export Excel** downloads a copy of the office's own workbook ("MONITORING OF LEAVE (REGULAR AND COTERM)"), filled in from the system. It has the same sheets in the same order, with the same colours, tables, formulas and dropdowns: the consolidated leave per employee, the summaries of non-monetized, COC, monetized and one-time leave, a log sheet per leave type, and the dropdown lists. The look comes from `api/lib/leave-workbook-template/` (the office's styles and headings, with no names in it). Edit it in Excel (add leave on the log sheets, COC batches, credits) and bring it back with **Import Excel**, so HR can work in the system or in the workbook. The office's own workbook can be imported the same way.
   * Before anything is saved, the import shows a check: the file's version (its "As of" date) beside the system's, how many people were matched to employees (pick or skip the rest), and what importing will add or change. Leave already on record isn't added twice.
   * It warns, in amber and in a pop-up, when it's the same file again, when nothing in it is new, or when it's an older version than the system has. An older file is only imported with **Import this older version anyway**, since it would put credits saved since then back to the older balances.
   * The same import is in **Settings → Admin tools**.
@@ -221,7 +221,8 @@ PSA-PEPS/
     system-log.php              System log
     leave-credits.php           earned VL/SL credits, COC batches and CTO
     leave-import.php            leave monitoring workbook import: matching, version check, warnings
-    leave-workbook.php          leave monitoring workbook export
+    leave-workbook.php          leave monitoring workbook export (a copy of the office's workbook)
+    leave-workbook-template/    that workbook's styles, theme and headings, with no data
     employee-template.php       employee Excel template and export (with dropdowns)
     employee-workbook.php, attendance-workbook.php   Excel exports
     request-actors.php          who filed and decided each request
