@@ -5316,3 +5316,32 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
 .settings-access-guide li { font-size: 12.5px; line-height: 1.5; color: var(--fg-3); }
 .settings-access-guide li .guide-title { display: block; color: var(--fg); font-size: 13px; }
 .settings-access-guide li span strong { color: var(--fg); }
+
+/* "How this page works": the header Help button and its dialog. */
+.page-guide-btn { position: relative; }
+.page-guide-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border: 2px solid var(--surface); border-radius: 50%; background: var(--primary); }
+.page-guide-dot[hidden] { display: none; }
+.page-guide-dialog { width: min(520px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 16px; }
+.page-guide-dialog .modal-head { align-items: flex-start; padding: 22px 24px 0; }
+.page-guide-dialog .modal-head h2 { margin-top: 2px; font-size: 17px; }
+.page-guide-dialog .modal-body { padding: 14px 24px 22px; }
+.page-guide-steps { display: grid; gap: 12px; margin: 0; padding-left: 20px; color: var(--fg-2); font-size: 13px; line-height: 1.5; }
+.page-guide-steps li::marker { color: var(--primary); font-weight: 600; }
+.page-guide-steps .guide-title { display: block; color: var(--fg); font-size: 13px; }
+.page-guide-more { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--fg-3); font-size: 12px; }
+.help-guides { display: grid; gap: 10px; }
+.help-guide { border: 1px solid var(--line); border-radius: 12px; }
+.help-guide > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; font-weight: 600; font-size: 14px; cursor: pointer; list-style: none; }
+.help-guide > summary::-webkit-details-marker { display: none; }
+.help-guide > summary svg { color: var(--fg-3); transition: transform .15s; }
+.help-guide[open] > summary svg { transform: rotate(180deg); }
+.help-guide .page-guide-steps { padding: 0 16px 14px 36px; }
+.help-guide .page-guide-steps + a { display: inline-flex; align-items: center; gap: 4px; margin: 0 16px 14px 36px; color: var(--primary); font-size: 13px; font-weight: 600; }
+.page-guide-btn { gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; color: var(--primary); font-size: 13px; font-weight: 600; }
+.page-guide-btn svg { flex: none; }
+.page-guide-btn .page-guide-dot { top: 2px; right: 2px; }
+.page-guide-more a { color: var(--primary); font-weight: 600; }
+@media (max-width: 760px) {
+  .page-guide-btn { width: 36px; padding: 0; justify-content: center; }
+  .page-guide-label { display: none; }
+}

@@ -198,6 +198,7 @@
                 <nav class="crumbs" aria-label="Breadcrumb"><?php $crumbs = web_breadcrumbs($page, $pages, $state, $isAdmin); foreach ($crumbs as $i => [$crumbLabel, $crumbUrl]): ?><?php if ($i): ?><?= icon('chevRight', 13) ?><?php endif; ?><?php if ($i === count($crumbs) - 1): ?><strong aria-current="page"><?= h($crumbLabel) ?></strong><?php elseif ($crumbUrl !== null): ?><a href="<?= h($crumbUrl) ?>"><?= h($crumbLabel) ?></a><?php else: ?><span><?= h($crumbLabel) ?></span><?php endif; ?><?php endforeach; ?></nav>
                 <div class="top-actions">
                     <button class="btn desktop-full-screen" type="button" hidden>Full screen</button>
+                    <?php page_guide_button($page, $user); ?>
                     <details class="popover-wrap web-tools-wrap">
                         <?php $toolsCount = $unreadMessages + $unreadChats + ($isAdmin ? $hrWaiting : $hrReplied); ?>
                         <summary class="icon-btn web-tools" aria-label="Mail, chat and administration tools<?= $toolsCount ? ', ' . $toolsCount . ' new' : '' ?>" aria-haspopup="true" data-tools-label="Mail, chat and administration tools">
@@ -312,6 +313,7 @@
         }());
     </script>
     <script src="<?= h(versioned_asset('assets/js/form-dialog.js')) ?>" defer></script>
+    <script src="<?= h(versioned_asset('assets/js/page-guide.js')) ?>" defer></script>
     <script src="<?= h(versioned_asset('assets/js/messages-live.js')) ?>" defer></script>
     <?php if (in_array($page, ['recruitment', 'pds', 'preferences'], true)): ?>
         <script src="<?= h(versioned_asset('assets/js/employee-position.js')) ?>" defer></script>

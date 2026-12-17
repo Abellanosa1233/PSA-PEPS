@@ -9,10 +9,10 @@ function help_view(array $user): void
             . 'Anyone in HR can answer, and you’ll see their reply in Contact HR.</p>'
             . '<a class="btn primary" href="' . h(page_url('contact-hr')) . '">Contact HR ' . icon('arrowRight', 15) . '</a></section>';
     }
-    card('Using HRMS');
-    echo '<dl><dt>Personal Data Sheet</dt><dd>The list of employees. Open one for their PDS, or its Employment &amp; access tab for employment status, roles, documents, DTR and leave.</dd>'
-        . '<dt>Attendance</dt><dd>Choose a date to review or update clock records.</dd>'
-        . '<dt>Time off</dt><dd>Submit requests and review pending approvals.</dd></dl></section>';
+    card('How each page works');
+    echo '<p>Open a page below for short steps. On any page, the <strong>Help</strong> button at the top right shows the steps for that page. A blue dot on it means you haven’t opened that page’s steps yet.</p>';
+    page_guides_overview($user);
+    echo '</section>';
 }
 
 help_view($user);

@@ -778,6 +778,7 @@ require __DIR__ . '/../../views/partials/self-attendance.php';
 require __DIR__ . '/../../views/partials/self-profile.php';
 require __DIR__ . '/../../views/partials/special-order-doc.php';
 require __DIR__ . '/../../views/partials/system-access.php';
+require __DIR__ . '/../../views/partials/page-guide.php';
 require __DIR__ . '/../../views/partials/employee-record.php';
 
 /* The breadcrumb trail in the top bar: [label, url] from the workspace down to this page, the last one the
