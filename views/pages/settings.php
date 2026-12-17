@@ -150,7 +150,7 @@ function settings_view(array $state): void
                         </div>
                         </section>
                     <?php endif; ?>
-                    <?php if ($canManageRoles) roles_access_card(); ?>
+                    <?php if ($canManageRoles) roles_access_card($state); ?>
                 </div>
             </section>
             <?php endif; ?>

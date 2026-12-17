@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /* Roles in the HR screens (api/lib/roles.php): the "System access" card on an employee's
-   profile, and the "Roles & access" card in Settings. */
+   profile, and the "Roles & access" card in Settings, which manages everyone's access with the same controls. */
 
 /* The roles $viewer may give: each level only those below it. Office Head isn't here: it comes with the CSS position. */
 function assignable_roles(array $viewer): array
@@ -22,14 +22,21 @@ function staff_role_badge(string $role, bool $expired = false): string
 
 function system_access_card(array $state, array $employee): void
 {
+    card('System access', 'employee-system-access');
+    echo '<div class="card-body system-access">';
+    system_access_body($state, $employee);
+    echo '</div></section>';
+}
+
+/* The card's contents: the role, and the controls the viewer may use on it. Also shown in Settings › Roles & access. */
+function system_access_body(array $state, array $employee): void
+{
     $viewer = $state['user'];
     $empId = (int) $employee['id'];
     $access = employee_staff_role($empId);
     $role = $access['role'] ?? '';
-    card('System access', 'employee-system-access');
-    echo '<div class="card-body system-access">';
     if (!$access) {
-        echo '<p class="muted">No login yet. Give them one under <strong>Edit details → Sign-in access</strong>, then choose their role here.</p></div></section>';
+        echo '<p class="muted">No login yet. Give them one on their Personal Data Sheet, under <strong>Employment &amp; access → Employment &amp; sign-in</strong>, then choose their role.</p>';
         return;
     }
     $expired = $access['stored'] === 'temporary' && $role === '';
@@ -86,32 +93,90 @@ function system_access_card(array $state, array $employee): void
         }
         echo '</ul></details>';
     }
-    echo '</div></section>';
 }
 
-/* Settings: who holds which role, and what people with roles did lately. */
-function roles_access_card(): void
+/* Settings › Roles & access: everyone's system access in one place. Each active employee is listed with their role
+   (role holders first); Manage opens the same controls as the System access card on their PDS. */
+function roles_access_card(array $state): void
 {
+    $viewer = $state['user'];
+    $super = staff_level($viewer) === 'super';
     card('Roles & access', 'settings-roles-card');
-    echo '<p class="settings-card-description">Who can use the HR screens. Give or remove a role from the person’s Personal Data Sheet, on its Employment &amp; access tab (System access). '
+    echo '<p class="settings-card-description">Who can use the HR screens. Choose <strong>Manage</strong> to give, change or remove someone’s role. '
         . 'Each level manages only the levels below it, and nobody can approve their own requests.</p>';
-    if ($pending = pending_role_transfer()) role_transfer_notice($pending, current_user());
-    $viewer = current_user();
-    $rows = staff_role_holders();
-    if (!$viewer || staff_level($viewer) !== 'super') $rows = array_values(array_filter($rows, function ($r) { return $r['role'] !== 'super'; }));
+    if ($pending = pending_role_transfer()) role_transfer_notice($pending, $viewer);
+
+    // Everyone with a role (the built-in admin only for itself) plus every active employee, with or without a login.
+    $people = [];
+    foreach (staff_role_holders() as $r) {
+        if ($r['standalone'] && (!$super || $r['role'] !== 'super')) continue;
+        if ($r['empId']) $people[$r['empId']] = $r;
+        else $people['u' . $r['userId']] = $r;
+    }
+    $logins = [];
+    foreach (q("SELECT employee_id FROM users WHERE account_role = 'employee' AND employee_id IS NOT NULL")->fetchAll() as $u) $logins[(int) $u['employee_id']] = true;
+    $byId = [];
+    foreach ($state['employees'] as $e) {
+        $byId[(int) $e['id']] = $e;
+        if ($e['status'] !== 'Active' || isset($people[(int) $e['id']])) continue;
+        $people[(int) $e['id']] = ['empId' => (int) $e['id'], 'name' => employee_name($e), 'title' => $e['title'], 'role' => isset($logins[(int) $e['id']]) ? '' : 'nologin',
+            'until' => null, 'expired' => false, 'standalone' => false, 'username' => ''];
+    }
+    $search = trim((string) ($_GET['accessQ'] ?? ''));
+    $show = (string) ($_GET['accessShow'] ?? '');
+    $rows = array_values(array_filter($people, function ($r) use ($search, $show) {
+        if ($search !== '' && stripos($r['name'] . ' ' . $r['title'] . ' ' . $r['username'], $search) === false) return false;
+        if ($show === 'roles') return !in_array($r['role'], ['', 'nologin'], true) || $r['expired'];
+        if ($show === 'none') return in_array($r['role'], ['', 'nologin'], true) && !$r['expired'];
+        return true;
+    }));
+    $rank = ['super' => 0, 'office_head' => 1, 'hr_head' => 2, 'admin' => 3, 'secretary' => 4, 'temporary' => 5, '' => 6, 'nologin' => 7];
+    usort($rows, function ($a, $b) use ($rank) { return [$rank[$a['expired'] ? '' : $a['role']] ?? 6, $a['name']] <=> [$rank[$b['expired'] ? '' : $b['role']] ?? 6, $b['name']]; });
+
+    echo '<form method="get" action="' . h(page_url('preferences')) . '" class="settings-access-filters"><input type="hidden" name="tab" value="access">'
+        . '<input class="input" type="search" name="accessQ" value="' . h($search) . '" placeholder="Find a person or position" aria-label="Find a person or position">'
+        . '<select class="input" name="accessShow" aria-label="Show">';
+    foreach (['' => 'Everyone', 'roles' => 'With a role', 'none' => 'Employee only'] as $value => $label) echo '<option value="' . h($value) . '"' . ($show === $value ? ' selected' : '') . '>' . h($label) . '</option>';
+    echo '</select><button class="btn" type="submit">Filter</button>';
+    if ($search !== '' || $show !== '') echo '<a class="btn ghost" href="' . h(page_url('preferences', ['tab' => 'access'])) . '">Clear</a>';
+    echo '<span class="muted">' . count($rows) . ' ' . (count($rows) === 1 ? 'person' : 'people') . '</span></form>';
+
     $rolePage = paginate($rows, 'rolesPage', 10);
-    $rows = $rolePage['rows'];
-    echo '<div class="table-wrap"><table class="data"><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Until</th></tr></thead><tbody>';
-    foreach ($rows as $r) {
-        $name = $r['empId'] ? '<a href="' . h(page_url('pds', ['id' => $r['empId'], 'tab' => 'record'])) . '">' . h($r['name']) . '</a>' : h($r['name']) . ' <span class="muted">(@' . h($r['username']) . ')</span>';
-        echo '<tr><td><strong>' . $name . '</strong><span class="sub">' . h($r['title']) . '</span></td><td>' . staff_role_badge($r['role'], $r['expired']) . '</td><td>'
-            . ($r['until'] ? h((new DateTimeImmutable($r['until']))->format('M j, Y')) : '<span class="muted">—</span>') . '</td></tr>';
+    echo '<div class="table-wrap"><table class="data settings-access-table"><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Until</th><th scope="col" class="num"><span class="sr-only">Manage</span></th></tr></thead><tbody>';
+    if (!$rolePage['rows']) echo '<tr><td colspan="4"><div class="empty"><strong>No one matches</strong></div></td></tr>';
+    $dialogs = [];
+    foreach ($rolePage['rows'] as $r) {
+        $badge = $r['role'] === 'nologin' ? '<span class="muted">No login</span>' : ($r['role'] === '' ? '<span class="muted">Employee</span>' : staff_role_badge($r['role'], $r['expired']));
+        $employee = $r['empId'] ? ($byId[$r['empId']] ?? null) : null;
+        echo '<tr' . ($employee ? ' class="is-clickable" data-access-open="access-' . $r['empId'] . '"' : '') . '><td><span class="settings-access-person">' . person_avatar($r['name'], 'sm') . '<span><strong>' . h($r['name']) . '</strong>'
+            . '<span class="sub">' . h($r['title'] ?: ($r['standalone'] ? 'Administrator account' : '')) . '</span></span></span></td><td>' . $badge . '</td><td>'
+            . ($r['until'] ? h((new DateTimeImmutable($r['until']))->format('M j, Y')) : '<span class="muted">—</span>') . '</td><td class="num">';
+        if ($employee) {
+            echo '<button class="btn sm" type="button" data-access-open="access-' . $r['empId'] . '">Manage</button>';
+            $dialogs[] = $employee;
+        }
+        echo '</td></tr>';
     }
     echo '</tbody></table></div>';
     pagination($rolePage, 'preferences', array_diff_key($_GET, ['rolesPage' => true, 'page' => true]), 'people', 'rolesPage');
     echo '<p class="settings-card-description">Every approval, decline, edit and role change is recorded in the '
         . '<a href="' . h(page_url('system-log', ['category' => 'Roles'])) . '">System log</a>.</p>';
     echo '</section>';
+
+    foreach ($dialogs as $employee) {
+        $id = 'access-' . (int) $employee['id'];
+        echo '<dialog class="modal sign-out-dialog settings-access-dialog" id="' . $id . '" aria-labelledby="' . $id . '-title">'
+            . '<div class="modal-head"><div><span class="settings-access-kicker">SYSTEM ACCESS</span><h2 id="' . $id . '-title">' . h(employee_name($employee)) . '</h2><p class="muted">' . h($employee['title']) . '</p></div>'
+            . '<form method="dialog"><button class="sq" type="submit" aria-label="Close">' . icon('x', 14) . '</button></form></div><div class="modal-body">';
+        system_access_body($state, $employee);
+        echo '<p class="settings-access-pds"><a href="' . h(page_url('pds', ['id' => $employee['id'], 'tab' => 'record'])) . '">Open their Personal Data Sheet</a></p></div></dialog>';
+    }
+    echo '<script>document.addEventListener("click", function (event) {'
+        . ' var trigger = event.target.closest("[data-access-open]"); if (!trigger) return;'
+        . ' if (trigger.tagName === "TR" && event.target.closest("a, button, input, select, summary, form")) return;'
+        . ' var dialog = document.getElementById(trigger.dataset.accessOpen); if (!dialog) return;'
+        . ' if (dialog.parentElement !== document.body) document.body.append(dialog);'  // out of the tab panel, so it shows above everything
+        . ' dialog.showModal(); });</script>';
 }
 
 /* A waiting HR Head transfer: approve / decline for the Office Head, cancel for the HR Head. */

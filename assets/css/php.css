@@ -5267,3 +5267,29 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
   .work-calendar-agenda-past summary { padding: 9px 12px; color: var(--fg-2); font-size: 12.5px; font-weight: 600; cursor: pointer; }
   .work-calendar-agenda-past > div { display: grid; gap: 10px; padding: 4px 10px 12px; }
 }
+
+/* ---------- Settings › Roles & access: everyone's system access ---------- */
+.settings-access-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; }
+.settings-access-filters input[type="search"] { flex: 1 1 220px; min-width: 0; }
+.settings-access-filters select { flex: 0 1 170px; }
+.settings-access-filters .muted { margin-left: auto; font-size: 12.5px; }
+.settings-access-person { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.settings-access-person > span:last-child { min-width: 0; }
+.settings-access-table td { vertical-align: middle; }
+dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
+.settings-access-dialog .modal-head { align-items: flex-start; }
+.settings-access-dialog .modal-head form { flex: none; margin: 0; }
+.settings-access-dialog .modal-head h2 { font-size: 17px; }
+.settings-access-dialog .modal-head p { margin: 2px 0 0; font-size: 12.5px; }
+.settings-access-kicker { display: block; margin-bottom: 4px; color: var(--primary); font-size: 9.5px; font-weight: 700; letter-spacing: .08em; }
+.settings-access-dialog .modal-body { display: grid; gap: 12px; }
+.settings-access-dialog .modal-body > p { margin: 0; }
+.settings-access-dialog .modal-body .form-disclosure, .settings-access-dialog .modal-body .destructive-action { display: inline-block; margin-right: 6px; }
+.settings-access-pds { padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.settings-access-pds a { color: var(--primary); font-weight: 600; }
+@media (max-width: 640px) { .settings-access-filters .muted { width: 100%; margin-left: 0; } }
+@media (max-width: 640px) {
+  .settings-access-table th:nth-child(n+3), .settings-access-table td:nth-child(n+3) { display: none; }
+  .settings-access-table .avatar { display: none; }
+  .settings-access-table td:nth-child(2) { width: 1%; white-space: nowrap; text-align: right; }
+}
