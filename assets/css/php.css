@@ -5345,3 +5345,14 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
   .page-guide-btn { width: 36px; padding: 0; justify-content: center; }
   .page-guide-label { display: none; }
 }
+
+/* Profile photo framing (assets/js/photo-crop.js). */
+.photo-crop { display: grid; justify-items: center; gap: 10px; margin-bottom: 14px; }
+.photo-crop[hidden] { display: none; }
+.photo-crop-stage { width: min(280px, 100%); aspect-ratio: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2, #f3f4f6); }
+.photo-crop canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.photo-crop canvas.dragging { cursor: grabbing; }
+.photo-crop canvas:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.photo-crop-zoom { display: flex; align-items: center; gap: 10px; width: min(280px, 100%); color: var(--fg-3); font-size: 18px; font-weight: 600; }
+.photo-crop-zoom input { flex: 1; accent-color: var(--primary); }
+.photo-crop .hint { max-width: 320px; margin: 0; text-align: center; }

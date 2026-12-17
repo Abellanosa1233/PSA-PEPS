@@ -105,7 +105,7 @@ function self_profile_header_card(array $me, ?string $photo): void
                 <div class="actions">
                     <details class="form-disclosure" data-form-dialog="form">
                         <summary class="btn"><?= $photo ? 'Change profile photo' : 'Add profile photo' ?></summary>
-                        <?php profile_photo_upload_form(); ?>
+                        <?php profile_photo_upload_form($photo); ?>
                     </details>
                     <?php if ($photo) confirm_action('profile.photo.remove', 'Remove photo', 'Remove your profile photo?'); ?>
                 </div>
@@ -120,17 +120,29 @@ function self_profile_header_card(array $me, ?string $photo): void
     <?php
 }
 
-function profile_photo_upload_form(): void
+/* $current: the photo they have now, so they can re-frame it without choosing a new file.
+   assets/js/photo-crop.js adds the zoom and drag-to-move preview and sends the framed square. */
+function profile_photo_upload_form(?string $current = null): void
 {
     post_form('profile.photo', [], false, 'multipart/form-data');
     ?>
+    <div class="photo-crop" data-photo-crop<?= $current ? ' data-current="' . h($current) . '"' : '' ?> hidden>
+        <div class="photo-crop-stage"><canvas width="560" height="560" aria-label="Photo preview. Drag to move the photo, or use the arrow keys." tabindex="0"></canvas></div>
+        <div class="photo-crop-zoom">
+            <span aria-hidden="true">−</span>
+            <input type="range" min="0" max="100" value="0" step="1" aria-label="Zoom">
+            <span aria-hidden="true">+</span>
+        </div>
+        <p class="hint">Drag the photo to move it, and use the slider to zoom. What’s inside the circle is your profile photo.</p>
+        <button class="btn sm ghost" type="button" data-crop-reset>Reset</button>
+    </div>
     <label class="field full">
-        <span>Profile image</span>
+        <span data-photo-label><?= $current ? 'Or choose a new photo' : 'Profile image' ?></span>
         <input class="input" name="profileImage" type="file" accept="image/jpeg,image/png,image/webp" required>
         <small class="hint">JPG, PNG, or WebP up to 2 MB and 2048 × 2048 px.</small>
     </label>
     <?php
-    end_form('Upload photo');
+    end_form('Save photo');
 }
 
 function self_employment_card(array $me, array $people): void

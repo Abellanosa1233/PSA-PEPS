@@ -71,7 +71,7 @@ function settings_view(array $state): void
                         </details>
                         <details data-form-dialog="form">
                             <summary class="btn">Change photo</summary>
-                            <?php profile_photo_upload_form(); ?>
+                            <?php profile_photo_upload_form($state['user']['avatarUrl'] ?? null); ?>
                         </details>
                         <?php if (!empty($state['user']['avatarUrl'])): ?>
                             <?php post_form('profile.photo.remove', [], true); ?>
