@@ -397,6 +397,7 @@ try {
             elseif ($action === 'specialorder.update') $_SESSION['web_notice'] = 'Special Order request updated.';
             elseif ($action === 'role.set') $_SESSION['web_notice'] = $result['name'] . '’s system access is now: ' . $result['role'] . '.';
             elseif ($action === 'role.transfer') $_SESSION['web_notice'] = 'Transfer to ' . $result['name'] . ' sent. It takes effect once the Office Head approves it.';
+            elseif ($action === 'role.office.stepdown') $_SESSION['web_notice'] = 'You stepped down as Office Head.' . ($result['leaving'] ? ' You are offboarded as of ' . $result['lastDay'] . '.' : ' You are now ' . $result['next'] . '.') . ' The Super Admin or a Developer appoints the next Office Head.';
             elseif ($action === 'role.office.handover') $_SESSION['web_notice'] = $result['name'] . ' is now the ' . OFFICE_HEAD_POSITION . ' and Office Head.' . ($result['outgoing'] !== '' ? ' ' . $result['outgoing'] . ($result['leaving'] ? ' is offboarded as of ' . $result['lastDay'] . '.' : ' is now ' . $result['next'] . '.') : '');
             elseif ($action === 'role.transfer.cancel') $_SESSION['web_notice'] = 'HR Head transfer to ' . $result['name'] . ' cancelled.';
             elseif ($action === 'role.transfer.decide') $_SESSION['web_notice'] = (($input['status'] ?? '') === 'approved' ? $result['name'] . ' is now the HR Head. ' . $result['from'] . ' is now an Admin.' : 'HR Head transfer declined. ' . $result['from'] . ' stays HR Head.');
@@ -431,7 +432,7 @@ try {
         if (in_array($action, ['hrrequest.send', 'hrrequest.reply', 'hrrequest.close', 'hrrequest.reopen', 'hrrequest.accept', 'hrrequest.transfer'], true)) $query = ['id' => $result['id']]; // open the request
         if ($action === 'hrrequest.transfer' && empty($result['stillOpen'])) $query = []; // passed on: back to the list
         if ($action === 'login') $query = [];
-        if ($action === 'workspace.switch' || ($action === 'role.office.handover' && !is_admin(current_user() ?? []))) { $destination = 'overview'; $query = []; }
+        if ($action === 'workspace.switch' || (in_array($action, ['role.office.handover', 'role.office.stepdown'], true) && !is_admin(current_user() ?? []))) { $destination = 'overview'; $query = []; }
         if ($action === 'coe.send') $query = ['archive' => '1'];
         if (strpos($action, 'leave.import.') === 0) $query = $page === 'time-off' ? ['section' => 'balances'] : ['tab' => 'admin']; // back to the import: Time off › Leave balances or Settings › Admin tools
         if (in_array($action, ['leave.credits.save', 'coc.add', 'coc.delete'], true) && !empty($result['empId'])) $query['leaveOpen'] = $result['empId']; // reopen their leave dialog

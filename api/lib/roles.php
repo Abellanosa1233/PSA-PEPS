@@ -11,7 +11,8 @@ declare(strict_types=1);
                  can't. Like everyone else, developers don't decide their own requests or change their own role.
    Office Head   Whoever holds the Chief Statistical Specialist (CSS) position: one person. Full HR
                  work, and gives or removes every role below, including HR Head. Hands the role to a
-                 successor with "Hand over Office Head".
+                 successor who already has the Admin / HR or HR Head role with "Hand over Office Head", or
+                 steps down without one. While the seat is empty, the Super Admin or a Developer appoints one.
 
    The Super Admin is a fail-safe: nothing shown to anyone else mentions it, and its own
    rows are left out of the role lists, role histories and System log they see.
@@ -157,10 +158,7 @@ function authorize_staff_action(string $action, array &$in, array $user): void
         if ($self) block_own_request_decision($action, $in, $self);
         return;
     }
-    if ($action === 'role.office.handover') {
-        if ($level !== 'office_head') fail('Only the Office Head can hand over the Office Head role.', 403);
-        return;
-    }
+    if (in_array($action, ['role.office.handover', 'role.office.stepdown'], true)) return; // act_office_handover / act_office_stepdown check who
     if ($action === 'role.transfer.decide') {
         if ($level !== 'office_head') fail('Only the Office Head can approve an HR Head transfer.', 403);
         return;
@@ -544,43 +542,71 @@ function office_head_employee(): ?array
     return $e ?: null;
 }
 
-/* The Office Head hands the CSS position (and with it the Office Head role) to a successor:
-   the successor becomes CSS, and the outgoing CSS either moves to another position or leaves. */
+/* The Office Head hands the CSS position (and with it the Office Head role) to a successor who already does HR work
+   (Admin / HR or HR Head): the successor becomes CSS, and the outgoing CSS either moves to another position or leaves.
+   Only the Office Head hands over their own role. While the seat is empty (the CSS left or stepped down), the
+   Super Admin or a Developer appoints the next one the same way. */
 function act_office_handover(array $in, array $user): array
 {
     ensure_staff_roles();
-    if (!in_array(staff_level($user), ['super', 'developer', 'office_head'], true)) fail('Only the Office Head can hand over the Office Head role.', 403);
+    $level = staff_level($user);
+    $outgoing = office_head_employee();
+    if ($outgoing && $level !== 'office_head') fail('Only the Office Head can hand over their role, to an Admin or the HR Head, or step down from it.', 403);
+    if (!$outgoing && !in_array($level, ['super', 'developer'], true)) fail('Only the Super Admin or a Developer can appoint an Office Head while the seat is empty.', 403);
+    if ($outgoing && (int) $outgoing['id'] !== (int) ($user['selfEmployeeId'] ?? 0)) fail('Only the Office Head can hand over their role.', 403);
     $successor = q('SELECT * FROM employees WHERE id = ?', [int_in($in, 'empId')])->fetch();
     if (!$successor || $successor['status'] !== 'Active') fail('Choose an active employee as the successor.', 422);
     if ($successor['title'] === OFFICE_HEAD_POSITION) fail(employee_name_of($successor) . ' is already the ' . OFFICE_HEAD_POSITION . '.', 422);
-    $outgoing = office_head_employee();
-    if ($outgoing && (int) $outgoing['id'] === (int) ($user['selfEmployeeId'] ?? 0) && (int) $successor['id'] === (int) $outgoing['id']) fail('Choose someone else as your successor.', 422);
-    $leaving = false;
-    $nextTitle = '';
-    $lastDay = null;
-    if ($outgoing) {
-        $next = (string) ($in['nextPosition'] ?? '');
-        if ($next === '__leave__') {
-            $leaving = true;
-            $lastDay = date_in($in, 'lastDay', true, 'Last working day');
-        } else {
-            $choices = employee_position_options()[$outgoing['emp_type']] ?? [];
-            if ($next === '' || $next === OFFICE_HEAD_POSITION || !isset($choices[$next])) fail('Choose the outgoing CSS’s new position, or that they are leaving.', 422, 'nextPosition');
-            $nextTitle = $next;
-        }
+    if (!in_array(employee_staff_role((int) $successor['id'])['role'] ?? '', OFFICE_HEAD_SUCCESSOR_ROLES, true)) {
+        fail('The Office Head role goes to someone who already does HR work: give ' . employee_name_of($successor) . ' the Admin / HR role first.', 422);
     }
+    [$leaving, $nextTitle, $lastDay] = $outgoing ? office_head_next_step($in) : [false, '', null];
     db()->beginTransaction();
-    if ($outgoing && $leaving) {
-        q("UPDATE employees SET status = 'Offboarded', end_date = ? WHERE id = ?", [$lastDay, $outgoing['id']]);
-        q('UPDATE employees SET manager_id = NULL WHERE manager_id = ?', [$outgoing['id']]);
-        q("DELETE FROM leave_requests WHERE emp_id = ? AND status = 'pending'", [$outgoing['id']]);
-    } elseif ($outgoing) {
-        q('UPDATE employees SET title = ? WHERE id = ?', [$nextTitle, $outgoing['id']]);
-    }
+    if ($outgoing) office_head_move_out($outgoing, $leaving, $nextTitle, $lastDay);
     q("UPDATE employees SET title = ?, emp_type = 'Regular' WHERE id = ?", [OFFICE_HEAD_POSITION, $successor['id']]);
     sync_office_head();
     db()->commit();
     return ['name' => employee_name_of($successor), 'outgoing' => $outgoing ? employee_name_of($outgoing) : '', 'leaving' => $leaving, 'next' => $nextTitle, 'lastDay' => $lastDay];
+}
+
+/* The Office Head gives up the role without naming a successor: they move to another position or leave, and the
+   seat stays empty until the Super Admin or a Developer appoints the next Office Head. */
+function act_office_stepdown(array $in, array $user): array
+{
+    ensure_staff_roles();
+    $outgoing = office_head_employee();
+    if (staff_level($user) !== 'office_head' || !$outgoing || (int) $outgoing['id'] !== (int) ($user['selfEmployeeId'] ?? 0)) fail('Only the Office Head can step down from the role.', 403);
+    [$leaving, $nextTitle, $lastDay] = office_head_next_step($in);
+    db()->beginTransaction();
+    office_head_move_out($outgoing, $leaving, $nextTitle, $lastDay);
+    sync_office_head();
+    db()->commit();
+    return ['name' => employee_name_of($outgoing), 'leaving' => $leaving, 'next' => $nextTitle, 'lastDay' => $lastDay];
+}
+
+/* Roles a successor must already hold to be handed the Office Head role. */
+const OFFICE_HEAD_SUCCESSOR_ROLES = ['admin', 'hr_head'];
+
+/* The outgoing CSS's next step from the form: [leaving, new position, last working day]. */
+function office_head_next_step(array $in): array
+{
+    $next = (string) ($in['nextPosition'] ?? '');
+    if ($next === '__leave__') return [true, '', date_in($in, 'lastDay', true, 'Last working day')];
+    $outgoing = office_head_employee();
+    $choices = employee_position_options()[$outgoing['emp_type'] ?? ''] ?? [];
+    if ($next === '' || $next === OFFICE_HEAD_POSITION || !isset($choices[$next])) fail('Choose the outgoing CSS’s new position, or that they are leaving.', 422, 'nextPosition');
+    return [false, $next, null];
+}
+
+function office_head_move_out(array $outgoing, bool $leaving, string $nextTitle, ?string $lastDay): void
+{
+    if ($leaving) {
+        q("UPDATE employees SET status = 'Offboarded', end_date = ? WHERE id = ?", [$lastDay, $outgoing['id']]);
+        q('UPDATE employees SET manager_id = NULL WHERE manager_id = ?', [$outgoing['id']]);
+        q("DELETE FROM leave_requests WHERE emp_id = ? AND status = 'pending'", [$outgoing['id']]);
+    } else {
+        q('UPDATE employees SET title = ? WHERE id = ?', [$nextTitle, $outgoing['id']]);
+    }
 }
 
 function employee_name_of(array $row): string

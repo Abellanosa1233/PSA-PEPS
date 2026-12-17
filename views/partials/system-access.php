@@ -83,7 +83,11 @@ function system_access_body(array $state, array $employee): void
             confirm_action('role.transfer', 'Transfer HR Head', 'Ask to make ' . employee_name($employee) . ' the HR Head? The Office Head has to approve it. Once approved you become an Admin and can no longer change roles.', ['empId' => $empId]);
         }
     }
-    if (in_array($level, ['super', 'developer', 'office_head'], true) && !$isSelf && $employee['status'] === 'Active' && $role !== 'office_head') office_handover_form($employee, $viewer);
+    // Hand over Office Head: the Office Head, to an Admin or the HR Head; while the seat is empty, the Super Admin or a Developer.
+    $seatEmpty = !office_head_employee();
+    if (!$isSelf && $employee['status'] === 'Active' && in_array($role, OFFICE_HEAD_SUCCESSOR_ROLES, true)
+        && ($level === 'office_head' || ($seatEmpty && in_array($level, ['super', 'developer'], true)))) office_handover_form($employee, $viewer);
+    if ($isSelf && $level === 'office_head' && $role === 'office_head') office_handover_form($employee, $viewer, true);
     $pending = pending_role_transfer();
     if ($pending && in_array($access['userId'], [$pending['fromUserId'], $pending['toUserId']], true)) role_transfer_notice($pending, $viewer);
     if ($access['history']) {
@@ -108,6 +112,12 @@ function roles_access_card(array $state): void
     echo '<p class="settings-card-description">Who can use the HR screens. Choose <strong>Manage</strong> to give, change or remove someone’s role. '
         . 'Each level manages only the levels below it, and nobody can approve their own requests.</p>';
     if ($pending = pending_role_transfer()) role_transfer_notice($pending, $viewer);
+    if (!office_head_employee()) { // the Office Head stepped down, resigned or retired, and nobody has been appointed yet
+        $appoints = in_array(staff_level($viewer), ['super', 'developer'], true);
+        echo '<div class="role-transfer-pending office-head-vacant"><p><strong>The Office Head seat is empty</strong><span>'
+            . ($appoints ? 'Choose <strong>Manage</strong> on an Admin / HR or the HR Head, then <strong>Appoint as Office Head</strong>. They become the ' . h(OFFICE_HEAD_POSITION) . '.'
+                : 'The Super Admin or a Developer appoints the next ' . h(OFFICE_HEAD_POSITION) . '. Until then, the HR Head manages roles.') . '</span></p></div>';
+    }
 
     // Everyone with a role (the built-in admin only for itself) plus every active employee, with or without a login.
     $people = [];
@@ -200,21 +210,26 @@ function role_transfer_notice(array $pending, ?array $viewer): void
     }
     echo '</div></div>';
 }
-/* "Hand over Office Head" on a successor's profile: the successor becomes CSS / Office Head and the
-   outgoing CSS moves to another position or leaves. */
-function office_handover_form(array $employee, array $viewer): void
+/* Hand over Office Head (the Office Head, to an Admin or the HR Head; or the Super Admin / a Developer while the seat
+   is empty), or, with $stepDown, the Office Head giving up the role without a successor. */
+function office_handover_form(array $employee, array $viewer, bool $stepDown = false): void
 {
     $outgoing = office_head_employee();
     $isOutgoing = $outgoing && (int) $outgoing['id'] === (int) ($viewer['selfEmployeeId'] ?? 0);
     $name = employee_name($employee);
-    echo '<details class="form-disclosure" data-form-dialog="form"><summary class="btn">Hand over Office Head</summary>';
-    post_form('role.office.handover', ['empId' => (int) $employee['id']]);
-    echo '<p>' . h($name) . ' becomes the ' . h(OFFICE_HEAD_POSITION) . ' and the Office Head, with every power that comes with it.</p>';
+    echo '<details class="form-disclosure' . ($stepDown ? ' destructive-action' : '') . '" data-form-dialog="form"><summary class="btn' . ($stepDown ? ' danger' : '') . '">' . ($stepDown ? 'Step down as Office Head' : ($outgoing ? 'Hand over Office Head' : 'Appoint as Office Head')) . '</summary>';
+    if ($stepDown) {
+        post_form('role.office.stepdown');
+        echo '<p>You give up the ' . h(OFFICE_HEAD_POSITION) . ' position and the Office Head role without naming a successor. The seat stays empty until the Super Admin or a Developer appoints the next Office Head.</p>';
+    } else {
+        post_form('role.office.handover', ['empId' => (int) $employee['id']]);
+        echo '<p>' . h($name) . ' becomes the ' . h(OFFICE_HEAD_POSITION) . ' and the Office Head, with every power that comes with it.</p>';
+    }
     if ($outgoing) {
         $positions = array_keys(employee_position_options()[$outgoing['emp_type']] ?? []);
         $positions = array_values(array_filter($positions, function ($p) { return $p !== OFFICE_HEAD_POSITION; }));
         $who = $isOutgoing ? 'you' : employee_name_of($outgoing);
-        echo '<label class="field"><span>' . h($isOutgoing ? 'After the handover, you' : 'After the handover, ' . $who) . '</span><select class="input" name="nextPosition" data-handover-next required>';
+        echo '<label class="field"><span>' . h($isOutgoing ? ($stepDown ? 'After stepping down, you' : 'After the handover, you') : 'After the handover, ' . $who) . '</span><select class="input" name="nextPosition" data-handover-next required>';
         echo '<option value="">Choose…</option><option value="__leave__">' . h($isOutgoing ? 'Leave the office (retire or resign)' : 'Leaves the office (retire or resign)') . '</option>';
         echo '<optgroup label="' . h($isOutgoing ? 'Stay, in this position' : 'Stays, in this position') . '">';
         foreach ($positions as $p) echo '<option value="' . h($p) . '">' . h($p) . '</option>';
@@ -224,6 +239,6 @@ function office_handover_form(array $employee, array $viewer): void
         echo '</div>';
         echo '<p class="hint">' . h($isOutgoing ? 'You lose the Office Head role straight away and keep only your own records.' : $who . ' loses the Office Head role straight away.') . '</p>';
     }
-    end_form('Hand over');
+    end_form($stepDown ? 'Step down' : ($outgoing ? 'Hand over' : 'Appoint'));
     echo '</details>';
 }

@@ -318,6 +318,8 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             $pair = $t ? ' from ' . $t['fromName'] . ' to ' . $t['toName'] : '';
             return ['Roles', ($action === 'role.transfer.cancel' ? 'Cancelled' : $verdict($in['status'] ?? '')) . ' the HR Head transfer' . $pair, $t ? $t['toEmpId'] : null];
 
+        case 'role.office.stepdown':
+            return ['Roles', 'Stepped down as ' . OFFICE_HEAD_POSITION . ' and Office Head, without a successor; ' . (!empty($result['leaving']) ? 'leaves the office (last working day ' . system_log_dates($result['lastDay'] ?? null) . ')' : 'moves to ' . ($result['next'] ?? '')), (int) ($user['selfEmployeeId'] ?? 0) ?: null];
         case 'role.office.handover':
             $text = 'Handed over the ' . OFFICE_HEAD_POSITION . ' position and the Office Head role to ' . system_log_name($emp);
             if (($result['outgoing'] ?? '') !== '') {
