@@ -34,30 +34,28 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # the history, to see what changed since the last deploy
 
-      - name: Install lftp
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
-
-      # InfinityFree often drops FTPS connections (ECONNRESET). lftp reconnects and retries each file on its own,
-      # instead of starting the whole upload again. The server keeps the commit last deployed in full
-      # (.psa-peps-deployed); a run uploads only what changed since then, and records its own commit at the very end,
-      # so a run that fails part-way is simply caught up by the next one. With no record, everything is uploaded.
+      # InfinityFree often drops FTPS connections. curl uploads one file per connection and retries that file on its
+      # own, instead of starting the whole upload again. The server keeps the commit last deployed in full
+      # (.psa-peps-deployed); a run uploads only what changed since then and records its own commit at the very end,
+      # so a run that fails part-way is simply caught up by the next one. With no record, every file is uploaded.
       - name: Upload changes over FTPS
         env:
           FTP_USERNAME: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
-          LFTP_PASSWORD: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+          FTP_PASSWORD: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
           FTP_DIR: ${{ vars.INFINITYFREE_FTP_DIRECTORY || '/htdocs/' }}
         run: |
           set -euo pipefail
-          dir="${FTP_DIR%/}"
+          dir="${FTP_DIR#/}"; dir="${dir%/}"
+          base="ftp://ftpupload.net/$dir"
           paths=(.htaccess index.php views assets api ':(exclude)api/config.php')
-          # TLS 1.2: over TLS 1.3, lftp's encrypted data connections to servers like InfinityFree's stall and retry
-          # without end. Each attempt also has a hard time limit, so a stall fails the try instead of the whole job.
-          settings='set cmd:fail-exit yes; set cmd:verbose yes; set ftp:ssl-force true; set ftp:ssl-protect-data true;
-            set ssl:verify-certificate true; set ssl:priority "NORMAL:-VERS-TLS1.3"; set ftp:passive-mode true;
-            set net:timeout 20; set net:max-retries 4; set net:reconnect-interval-base 3; set net:reconnect-interval-max 15'
-          ftp() { timeout "$2" lftp -u "$FTP_USERNAME" --env-password -e "$settings; ${3:-}$1; bye" ftpupload.net; }
 
-          last="$(ftp "cat $dir/.psa-peps-deployed" 90 2>/dev/null | tr -dc '0-9a-f' || true)"
+          # The login goes in a private config file, so it is never on a command line.
+          cfg="$(mktemp)"; chmod 600 "$cfg"
+          esc() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
+          printf 'user = "%s:%s"\n' "$(esc "$FTP_USERNAME")" "$(esc "$FTP_PASSWORD")" > "$cfg"
+          fcurl() { curl -sS -K "$cfg" --ssl-reqd --connect-timeout 20 --max-time 180 --retry 6 --retry-delay 5 --retry-all-errors "$@"; }
+
+          last="$(fcurl --retry 2 "$base/.psa-peps-deployed" 2>/dev/null | tr -dc '0-9a-f' || true)"
           if [[ -n "$last" ]] && git cat-file -e "$last^{commit}" 2>/dev/null; then
             echo "Last deployed: $last"
             changed="$(git diff --no-renames --name-only --diff-filter=ACMT "$last" HEAD -- "${paths[@]}")"
@@ -67,29 +65,29 @@ jobs:
             changed="$(git ls-files -- "${paths[@]}")"
             deleted=""
           fi
-
-          script="$(mktemp)"
-          if [[ -n "$changed" ]]; then
-            echo "set cmd:fail-exit no" >> "$script" # folders that already exist are fine
-            dirname -- $changed | sort -u | grep -vx '\.' | while read -r d; do echo "mkdir -p -f \"$dir/$d\""; done >> "$script" || true
-            echo "set cmd:fail-exit yes" >> "$script"
-            for f in $changed; do echo "put \"$f\" -o \"$dir/$f\""; done >> "$script"
-          fi
-          for f in $deleted; do echo "rm -f \"$dir/$f\""; done >> "$script"
-          git rev-parse HEAD > .psa-peps-deployed
-          echo "put .psa-peps-deployed -o \"$dir/.psa-peps-deployed\"" >> "$script"
-
           echo "Uploading $(printf '%s\n' $changed | grep -c . || true) file(s), deleting $(printf '%s\n' $deleted | grep -c . || true)."
-          log="$(mktemp)"
-          for try in 1 2 3; do
-            if ftp "source $script" 360 'debug 3; ' > "$log" 2>&1; then cat "$log"; echo "Deployed $(git rev-parse --short HEAD)."; exit 0; fi
-            cat "$log"
-            # Why, as warnings on the run's summary: the server's replies and lftp's errors (lftp masks the password).
-            { grep -E '^<--- [45]|[Ee]rror|[Ff]atal|[Cc]ertificate|GnuTLS|Not connected|Login|refused|reset' "$log" || tail -n 4 "$log"; } \
-              | grep -v '^---> PASS' | tr -d '\r' | sort -u | head -n 8 | sed 's/%/%25/g' \
-              | while IFS= read -r line; do echo "::warning::try $try: $line"; done
-            echo "::warning::Upload try $try was cut off or took over 6 minutes; trying again in 30 seconds."
+
+          todo="$changed"
+          for pass in 1 2 3; do
+            failed=""
+            for f in $todo; do
+              if fcurl --ftp-create-dirs -T "$f" "$base/$f"; then echo "  put $f"; else failed="$failed $f"; fi
+            done
+            todo="$failed"
+            [[ -z "${todo// }" ]] && break
+            echo "::warning::Pass $pass could not upload:$todo. Trying them again in 30 seconds."
             sleep 30
           done
-          echo "::error::The host kept dropping the connection. Re-run this job; it continues from the last full deploy."
-          exit 1
+          if [[ -n "${todo// }" ]]; then
+            echo "::error::The host kept refusing:$todo. Re-run this job; it continues from the last full deploy."
+            exit 1
+          fi
+
+          for f in $deleted; do
+            fcurl --retry 2 -o /dev/null -Q "DELE $dir/$f" "ftp://ftpupload.net/" && echo "  deleted $f" \
+              || echo "::warning::Could not delete $f (it may already be gone)."
+          done
+
+          git rev-parse HEAD > .psa-peps-deployed
+          fcurl -T .psa-peps-deployed "$base/.psa-peps-deployed"
+          echo "Deployed $(git rev-parse --short HEAD)."
