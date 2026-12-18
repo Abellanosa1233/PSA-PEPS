@@ -55,7 +55,7 @@ jobs:
           settings='set cmd:fail-exit yes; set cmd:verbose yes; set ftp:ssl-force true; set ftp:ssl-protect-data true;
             set ssl:verify-certificate true; set ssl:priority "NORMAL:-VERS-TLS1.3"; set ftp:passive-mode true;
             set net:timeout 20; set net:max-retries 4; set net:reconnect-interval-base 3; set net:reconnect-interval-max 15'
-          ftp() { timeout "$2" lftp -u "$FTP_USERNAME" --env-password -e "$settings; $1; bye" ftpupload.net; }
+          ftp() { timeout "$2" lftp -u "$FTP_USERNAME" --env-password -e "$settings; ${3:-}$1; bye" ftpupload.net; }
 
           last="$(ftp "cat $dir/.psa-peps-deployed" 90 2>/dev/null | tr -dc '0-9a-f' || true)"
           if [[ -n "$last" ]] && git cat-file -e "$last^{commit}" 2>/dev/null; then
@@ -82,10 +82,12 @@ jobs:
           echo "Uploading $(printf '%s\n' $changed | grep -c . || true) file(s), deleting $(printf '%s\n' $deleted | grep -c . || true)."
           log="$(mktemp)"
           for try in 1 2 3; do
-            if ftp "source $script" 360 > "$log" 2>&1; then cat "$log"; echo "Deployed $(git rev-parse --short HEAD)."; exit 0; fi
+            if ftp "source $script" 360 'debug 3; ' > "$log" 2>&1; then cat "$log"; echo "Deployed $(git rev-parse --short HEAD)."; exit 0; fi
             cat "$log"
-            # What lftp said last, as a warning on the run's summary (lftp never prints the password).
-            tail -n 4 "$log" | tr -d '\r' | sed 's/%/%25/g' | while IFS= read -r line; do echo "::warning::try $try: $line"; done
+            # Why, as warnings on the run's summary: the server's replies and lftp's errors (lftp masks the password).
+            { grep -E '^<--- [45]|[Ee]rror|[Ff]atal|[Cc]ertificate|GnuTLS|Not connected|Login|refused|reset' "$log" || tail -n 4 "$log"; } \
+              | grep -v '^---> PASS' | tr -d '\r' | sort -u | head -n 8 | sed 's/%/%25/g' \
+              | while IFS= read -r line; do echo "::warning::try $try: $line"; done
             echo "::warning::Upload try $try was cut off or took over 6 minutes; trying again in 30 seconds."
             sleep 30
           done
