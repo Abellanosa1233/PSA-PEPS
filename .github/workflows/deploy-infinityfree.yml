@@ -80,8 +80,12 @@ jobs:
           echo "put .psa-peps-deployed -o \"$dir/.psa-peps-deployed\"" >> "$script"
 
           echo "Uploading $(printf '%s\n' $changed | grep -c . || true) file(s), deleting $(printf '%s\n' $deleted | grep -c . || true)."
+          log="$(mktemp)"
           for try in 1 2 3; do
-            if ftp "source $script" 360; then echo "Deployed $(git rev-parse --short HEAD)."; exit 0; fi
+            if ftp "source $script" 360 > "$log" 2>&1; then cat "$log"; echo "Deployed $(git rev-parse --short HEAD)."; exit 0; fi
+            cat "$log"
+            # What lftp said last, as a warning on the run's summary (lftp never prints the password).
+            tail -n 4 "$log" | tr -d '\r' | sed 's/%/%25/g' | while IFS= read -r line; do echo "::warning::try $try: $line"; done
             echo "::warning::Upload try $try was cut off or took over 6 minutes; trying again in 30 seconds."
             sleep 30
           done
