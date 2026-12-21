@@ -100,7 +100,7 @@ $dtrLink = function (string $date) use ($single): string {
     </div>
     <p class="att-cal-note"><?= $single
         ? ($isAdmin ? 'Days count once each. Select a day to open its DTR, where you can edit it.' : 'Select a day to open your DTR. Something wrong? Request a correction from My attendance.')
-        : 'Each total counts person-days. Select a day to open its daily register.' ?></p>
+        : 'Each total counts person-days. Select a day to see who was present and absent, and its daily register.' ?></p>
 
     <div class="att-cal-grid<?= $single ? ' is-single' : '' ?>" role="table" aria-label="<?= h(($single ? employee_name($single) : 'Everyone') . ', ' . $first->format('F Y')) ?>">
         <div class="att-cal-head" role="row"><?php foreach ($weekdays as $w): ?><span role="columnheader"><?= $w ?></span><?php endforeach; ?></div>

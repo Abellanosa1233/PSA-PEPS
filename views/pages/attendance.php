@@ -118,9 +118,14 @@ $orderLabel = function (int $empId) use ($date): string {
 </script>
 <section class="attendance-summary" aria-label="Daily attendance summary">
     <div class="attendance-summary-head">
-        <div>
-            <h2>Daily overview</h2>
-            <p>Status totals for <?= h($day->format('l, F j, Y')) ?></p>
+        <?php $away = (int) (new DateTimeImmutable($state['today']))->diff($day)->format('%r%a'); // days from today ?>
+        <div class="attendance-day<?= $away === 0 ? ' is-today' : '' ?>">
+            <span class="attendance-day-tile" aria-hidden="true"><small><?= h($day->format('M')) ?></small><b><?= h($day->format('j')) ?></b></span>
+            <div>
+                <p>Daily overview</p>
+                <h2><?= h($day->format('l, F j, Y')) ?></h2>
+            </div>
+            <span class="attendance-day-when"><?= $away === 0 ? 'Today' : ($away === -1 ? 'Yesterday' : ($away === 1 ? 'Tomorrow' : ($away < 0 ? -$away . ' days ago' : 'In ' . $away . ' days'))) ?></span>
         </div>
     </div>
     <div class="attendance-status-summary">
@@ -132,10 +137,10 @@ $orderLabel = function (int $empId) use ($date): string {
         <?php endforeach; ?>
     </div>
 </section>
-<?php if ($date === $state['today']):
+<?php if (!$future):
     require_once __DIR__ . '/../partials/attendance-present.php'; ?>
 <section class="card web-directory attendance-register attendance-presence" id="attendance-presence" aria-labelledby="attendance-presence-title">
-    <?php attendance_presence_card(attendance_presence($state)); ?>
+    <?php attendance_presence_card($past ? attendance_presence_on($state, $date) : attendance_presence($state)); ?>
 </section>
 <script>
     /* The table comes with everyone in it: the search box, the status choice and the pages only show or hide rows. */
@@ -212,8 +217,8 @@ $orderLabel = function (int $empId) use ($date): string {
             pager.querySelector('[aria-current]')?.focus();
         });
         show();
-        const timer = window.setInterval(refresh, 60000);
-        document.addEventListener('visibilitychange', refresh);
+        const timer = <?= $past ? 'null' : 'window.setInterval(refresh, 60000)' ?>; // a day that is over doesn't change by itself
+        if (timer) document.addEventListener('visibilitychange', refresh);
     }());
 </script>
 <?php endif; ?>
@@ -236,7 +241,7 @@ $orderLabel = function (int $empId) use ($date): string {
     <div class="card-head attendance-register-head">
         <div>
             <h3>Daily register</h3>
-            <p>Attendance records for <?= h($day->format('M j, Y')) ?></p>
+            <p>Attendance records for <strong class="attendance-date-mark"><?= h($day->format('l, F j, Y')) ?></strong></p>
         </div>
         <?php if ($canEdit): ?><span class="attendance-edit-hint">Edit a day’s times; the employee is notified and their DTR shows the change.</span><?php else: ?><span class="attendance-readonly">Read-only</span><?php endif; ?>
     </div>

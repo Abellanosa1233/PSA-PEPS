@@ -756,6 +756,28 @@ function attendance_presence(array $state): array
     return ['rows' => $rows, 'scan' => $scan ?: null];
 }
 
+/* The same list for a day that is over, in the same form plus 'date'. Statuses come from the DTR (attendance_day_status), so they
+   add up to the day's counts on the attendance calendar: everyone who recorded a time is present, late or not. */
+function attendance_presence_on(array $state, string $date): array
+{
+    $day = new DateTimeImmutable($date);
+    $marked = (array) ($state['attendance']->{$date} ?? []);
+    $rows = [];
+    foreach ($state['employees'] as $employee) {
+        if ($employee['status'] !== 'Active' && !$employee['endDate']) continue; // as on the calendar
+        [$status, $label, $times] = attendance_day_status(dtr_card($employee, $day, $day, $state['today'])['rows'][0], $employee, $state['today']);
+        if ($status === 'outside') continue;
+        if (in_array($status, ['present', 'late', 'early', 'incomplete'], true)) $rows[] = [$employee, 'present', $times . ($status === 'present' ? '' : ' · ' . $label)];
+        elseif (in_array($status, ['leave', 'order'], true)) $rows[] = [$employee, $status, $label];
+        elseif ($status === 'remote') $rows[] = [$employee, 'remote', ''];
+        elseif ($status === 'absent') $rows[] = [$employee, 'absent', ['office' => 'Marked in office, but no times recorded', 'away' => 'Marked away'][$marked[$employee['id']]['status'] ?? ''] ?? 'No times recorded'];
+        else $rows[] = [$employee, 'off', $label !== '' ? $label : $day->format('l')];
+    }
+    $order = array_flip(array_keys(PRESENCE_LABELS));
+    usort($rows, function ($a, $b) use ($order) { return $order[$a[1]] <=> $order[$b[1]] ?: strcasecmp(employee_name($a[0]), employee_name($b[0])); });
+    return ['rows' => $rows, 'scan' => null, 'date' => $date];
+}
+
 /* ---------- Attendance corrections ---------- */
 
 /* An employee asks for a missing or wrong time to be fixed. It goes to HR as an HR request (Contact HR, topic
