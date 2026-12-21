@@ -67,7 +67,7 @@ function action_success_message(string $action, array $input): string
         'login' => 'Signed in successfully.',
         'logout' => 'Signed out successfully.',
         'employee.save' => empty($input['id']) ? 'Employee added successfully.' : 'Employee updated.',
-        'employee.status' => ($input['status'] ?? '') === 'Active' ? 'Employee reactivated.' : 'Employee offboarded.',
+        'employee.status' => ($input['status'] ?? '') === 'Active' ? 'Employee is active again and can sign in with their old username and password, if they have a login.' : 'Employee is now inactive and can no longer sign in.',
         'employee.delete' => 'Employee deleted.',
         'leave.create' => empty($input['approveNow']) ? 'Leave request submitted.' : 'Leave request approved.',
         'leave.decide' => ($input['status'] ?? '') === 'approved' ? 'Leave request approved.' : 'Leave request declined.',

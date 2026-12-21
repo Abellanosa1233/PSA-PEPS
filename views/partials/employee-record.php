@@ -16,13 +16,7 @@ function employee_record_panel(array $state, array $employee, array $back): void
     echo '<div class="employee-record-grid">';
     system_access_card($state, $employee);
     card('Employment status', 'employee-profile-status');
-    if ($employee['status'] === 'Active') {
-        post_form('employee.status', ['id' => $id, 'status' => 'Offboarded']);
-        field('endDate', 'Last working day', $state['today'], 'date');
-        end_form('Offboard');
-    } else {
-        action_button('employee.status', 'Reactivate', ['id' => $id, 'status' => 'Active']);
-    }
+    employee_status_controls($state, $employee);
     confirm_action('employee.delete', 'Delete employee', 'This also deletes the employee’s attendance and leave records, and their sign-in access.', ['id' => $id]);
     echo '</section>';
     dtr_card_form($id, false);

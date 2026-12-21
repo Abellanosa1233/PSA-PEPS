@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS employees (
   emp_type VARCHAR(40) NOT NULL DEFAULT 'Regular',
   start_date DATE NOT NULL,
   end_date DATE NULL,
+  end_reason VARCHAR(40) NULL, -- why they became inactive (EMPLOYEE_END_REASONS)
   salary DECIMAL(12,2) NOT NULL DEFAULT 0,
   manager_id INT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'Active',

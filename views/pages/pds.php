@@ -205,7 +205,7 @@ $viewUrl = page_url('pds', ['id' => $pdsId] + $listFilters);
             </div>
         </div>
         <div class="pds-hero-side">
-            <span class="badge <?= $person['status'] === 'Active' ? 'ok' : 'bad' ?>"><?= h($person['status']) ?></span>
+            <span class="badge <?= $person['status'] === 'Active' ? 'ok' : 'bad' ?>"><?= h($person['status'] === 'Active' ? 'Active' : 'Inactive') ?></span>
             <?php if ($editing): ?>
                 <a class="btn" href="<?= h($viewUrl) ?>" data-pds-cancel>Cancel</a>
                 <button class="btn primary" type="submit"><?= icon('check', 15) ?> <?= $isAdmin ? 'Save PDS' : 'Send to HR' ?></button>

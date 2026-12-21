@@ -5304,6 +5304,11 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
 .settings-access-dialog .modal-body { display: grid; gap: 12px; }
 .settings-access-dialog .modal-body > p { margin: 0; }
 .settings-access-dialog .modal-body .form-disclosure, .settings-access-dialog .modal-body .destructive-action { display: inline-block; margin-right: 6px; }
+.settings-access-status { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.settings-access-status h3 { margin: 0; font-size: 13px; }
+.employee-status-controls { display: grid; gap: 10px; justify-items: start; }
+.employee-status-controls p { margin: 0; }
+.employee-status-note { grid-column: 1 / -1; margin: 0; }
 .settings-access-pds { padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .settings-access-pds a { color: var(--primary); font-weight: 600; }
 @media (max-width: 640px) { .settings-access-filters .muted { width: 100%; margin-left: 0; } }

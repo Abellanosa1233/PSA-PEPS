@@ -181,6 +181,24 @@ function ensure_employee_branch(): void
     $checked = true;
 }
 
+/* Why someone became inactive (act_employee_status). */
+const EMPLOYEE_END_REASONS = ['Contract ended or not renewed', 'Resigned', 'Retired', 'Transferred to another office', 'Dismissed', 'Other'];
+
+function ensure_employee_end_reason(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    $has = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'employees' AND column_name = 'end_reason'", [DB_NAME])->fetchColumn();
+    if (!$has) {
+        try {
+            q('ALTER TABLE employees ADD COLUMN end_reason VARCHAR(40) NULL AFTER end_date');
+        } catch (PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) !== 1060) throw $e; // added by a request running at the same time
+        }
+    }
+    $checked = true;
+}
+
 /* Positions HR added in Settings (the built-in list is in employee_position_options), for the list there. */
 function employee_custom_positions(): array
 {
@@ -421,6 +439,7 @@ function current_user(bool $extend = true): ?array
     ensure_employee_requests_table();
     ensure_biometrics();
     ensure_employee_branch();
+    ensure_employee_end_reason();
     ensure_announcements();
     ensure_leave_extras();
     ensure_attendance_corrections();

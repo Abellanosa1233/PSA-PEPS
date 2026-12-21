@@ -50,7 +50,7 @@ function system_access_body(array $state, array $employee): void
     $level = staff_level($viewer);
     $isSelf = $empId === (int) ($viewer['selfEmployeeId'] ?? 0);
     if ($employee['status'] !== 'Active') {
-        echo '<p class="muted">Offboarded employees can’t sign in, so they have no access.</p>';
+        echo '<p class="muted">Inactive employees can’t sign in, so they have no access.</p>';
     } elseif ($role === 'office_head') {
         echo '<p class="muted">This role comes with the ' . h(OFFICE_HEAD_POSITION) . ' position and moves with it.</p>';
     } elseif ($isSelf) {
@@ -103,6 +103,47 @@ function system_access_body(array $state, array $employee): void
     }
 }
 
+/* Active / Inactive with the button to change it: in Manage (Settings › Roles & access) and on the PDS. */
+function employee_status_controls(array $state, array $employee): void
+{
+    $viewer = $state['user'];
+    $id = (int) $employee['id'];
+    $active = $employee['status'] === 'Active';
+    $name = employee_name($employee);
+    echo '<div class="employee-status-controls"><div class="system-access-current">' . ($active ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Inactive</span>');
+    if (!$active && $employee['endDate']) echo '<small>Left ' . h((new DateTimeImmutable($employee['endDate']))->format('M j, Y')) . ($employee['endReason'] ? ' · ' . h($employee['endReason']) : '') . '</small>';
+    echo '</div>';
+    if ($blocked = employee_status_blocked($viewer, $id)) {
+        echo '<p class="muted">' . h($blocked) . '</p></div>';
+        return;
+    }
+    if ($active) {
+        echo '<details class="form-disclosure destructive-action" data-form-dialog="form"><summary class="btn danger">Set as inactive</summary>';
+        post_form('employee.status', ['id' => $id, 'status' => 'Offboarded']);
+        echo '<p class="employee-status-note">' . h($name) . ' is signed out and can’t sign in anymore. Any HR role and leave requests still waiting for approval are removed. Their other records are kept.</p>';
+        echo '<label class="field"><span>Reason</span><select class="input" name="endReason" required><option value="">Choose…</option>';
+        foreach (EMPLOYEE_END_REASONS as $reason) echo '<option>' . h($reason) . '</option>';
+        echo '</select></label><label class="field"><span>Last working day</span><input class="input" type="date" name="endDate" value="' . h($state['today']) . '" max="' . h($state['today']) . '" required></label>';
+        end_form('Set as inactive');
+        echo '</details>';
+    } else {
+        confirm_action('employee.status', 'Reactivate', 'Make ' . $name . ' active again? If they have a login, their old username and password work again. They come back without an HR role.', ['id' => $id, 'status' => 'Active']);
+    }
+    echo '</div>';
+}
+
+/* Why the viewer can't change this person's status ('' when they can). The same rules as authorize_staff_action and act_employee_status. */
+function employee_status_blocked(array $viewer, int $empId): string
+{
+    if ($empId === (int) ($viewer['selfEmployeeId'] ?? 0)) return 'You can’t change your own status.';
+    $level = staff_level($viewer);
+    if ($level === 'super') return '';
+    $role = employee_staff_role($empId)['role'] ?? '';
+    if ($role === 'developer') return 'Only the Super Admin can make a Developer inactive.';
+    if ($level !== 'developer' && $role !== '' && staff_rank($role) >= staff_rank($level)) return 'Only someone ranked above ' . STAFF_ROLE_LABELS[$role] . ' can change their status.';
+    return '';
+}
+
 /* Settings › Roles & access: everyone's system access in one place. Each active employee is listed with their role
    (role holders first); Manage opens the same controls as the System access card on their PDS. */
 function roles_access_card(array $state): void
@@ -141,14 +182,15 @@ function roles_access_card(array $state): void
     foreach ($people as &$p) { // Active, or Inactive: offboarded, no longer working in the office
         $e = $p['empId'] ? ($byId[$p['empId']] ?? null) : null;
         $p['active'] = !$e || $e['status'] === 'Active';
-        $p['endDate'] = $e['end_date'] ?? ($e['endDate'] ?? null);
+        $p['endDate'] = $e['endDate'] ?? null;
+        $p['endReason'] = $e['endReason'] ?? null;
     }
     unset($p);
     $search = trim((string) ($_GET['accessQ'] ?? ''));
     $show = (string) ($_GET['accessShow'] ?? '');
     $status = (string) ($_GET['accessStatus'] ?? '');
     $rows = array_values(array_filter($people, function ($r) use ($search, $show, $status) {
-        if ($status === '' && !$r['active']) return false;
+        if ($status === '' && $search === '' && !$r['active']) return false; // a search finds people who left too
         if ($status === 'inactive' && $r['active']) return false;
         if ($search !== '' && stripos($r['name'] . ' ' . $r['title'] . ' ' . $r['username'], $search) === false) return false;
         if ($show === 'roles') return !in_array($r['role'], ['', 'nologin'], true) || $r['expired'];
@@ -156,28 +198,30 @@ function roles_access_card(array $state): void
         return true;
     }));
     $rank = ['super' => 0, 'developer' => 0, 'office_head' => 1, 'hr_head' => 2, 'admin' => 3, 'secretary' => 4, 'temporary' => 5, '' => 6, 'nologin' => 7];
-    usort($rows, function ($a, $b) use ($rank) { return [$rank[$a['expired'] ? '' : $a['role']] ?? 6, $a['name']] <=> [$rank[$b['expired'] ? '' : $b['role']] ?? 6, $b['name']]; });
+    usort($rows, function ($a, $b) use ($rank) { return [!$a['active'], $rank[$a['expired'] ? '' : $a['role']] ?? 6, $a['name']] <=> [!$b['active'], $rank[$b['expired'] ? '' : $b['role']] ?? 6, $b['name']]; });
 
-    echo '<form method="get" action="' . h(page_url('preferences')) . '" class="settings-access-filters"><input type="hidden" name="tab" value="access">'
+    echo '<form method="get" action="' . h(page_url('preferences')) . '" class="settings-access-filters" data-access-search><input type="hidden" name="tab" value="access">'
         . '<input class="input" type="search" name="accessQ" value="' . h($search) . '" placeholder="Find a person or position" aria-label="Find a person or position">'
         . '<select class="input" name="accessShow" aria-label="Show">';
     foreach (['' => 'Everyone', 'roles' => 'With a role', 'none' => 'Employee only'] as $value => $label) echo '<option value="' . h($value) . '"' . ($show === $value ? ' selected' : '') . '>' . h($label) . '</option>';
     echo '</select><select class="input" name="accessStatus" aria-label="Status">';
     foreach (['' => 'Active', 'inactive' => 'Inactive (left the office)', 'all' => 'Active and inactive'] as $value => $label) echo '<option value="' . h($value) . '"' . ($status === $value ? ' selected' : '') . '>' . h($label) . '</option>';
-    echo '</select><button class="btn" type="submit">Filter</button>';
-    if ($search !== '' || $show !== '' || $status !== '') echo '<a class="btn ghost" href="' . h(page_url('preferences', ['tab' => 'access'])) . '">Clear</a>';
-    echo '<span class="muted">' . count($rows) . ' ' . (count($rows) === 1 ? 'person' : 'people') . '</span></form>';
+    // The list follows the filters as you type (assets/js/access-search.js); the button is for browsers without JavaScript.
+    echo '</select><noscript><button class="btn" type="submit">Filter</button></noscript>';
+    echo '<a class="btn ghost" data-access-clear href="' . h(page_url('preferences', ['tab' => 'access'])) . '"' . ($search !== '' || $show !== '' || $status !== '' ? '' : ' hidden') . '>Clear</a>';
+    $inactive = $status === 'inactive' ? 0 : count(array_filter($rows, function ($r) { return !$r['active']; }));
+    echo '<span class="muted" role="status" data-access-count>' . count($rows) . ' ' . (count($rows) === 1 ? 'person' : 'people') . ($inactive ? ' (' . $inactive . ' inactive)' : '') . '</span></form>';
 
     $rolePage = paginate($rows, 'rolesPage', 10);
-    echo '<div class="table-wrap"><table class="data settings-access-table"><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Until</th><th scope="col" class="num"><span class="sr-only">Manage</span></th></tr></thead><tbody>';
+    echo '<div id="access-results"><div class="table-wrap"><table class="data settings-access-table"><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Until</th><th scope="col" class="num"><span class="sr-only">Manage</span></th></tr></thead><tbody>';
     if (!$rolePage['rows']) echo '<tr><td colspan="5"><div class="empty"><strong>No one matches</strong></div></td></tr>';
     $dialogs = [];
     foreach ($rolePage['rows'] as $r) {
         $badge = $r['role'] === 'nologin' ? '<span class="muted">No login</span>' : ($r['role'] === '' ? '<span class="muted">Employee</span>' : staff_role_badge($r['role'], $r['expired']));
         $employee = $r['empId'] ? ($byId[$r['empId']] ?? null) : null;
         echo '<tr' . ($employee ? ' class="is-clickable" data-access-open="access-' . $r['empId'] . '"' : '') . '><td><span class="settings-access-person">' . person_avatar($r['name'], 'sm') . '<span><strong>' . h($r['name']) . '</strong>'
-            . '<span class="sub">' . h($r['title'] ?: ($r['standalone'] ? 'Administrator account' : '')) . '</span>' . ($r['active'] ? '' : '<span class="badge plain settings-access-inactive-tag">Inactive</span>') . '</span></span></td><td>' . $badge . '</td><td>'
-            . ($r['active'] ? '<span class="badge ok">Active</span>' : '<span class="badge plain">Inactive</span>' . ($r['endDate'] ? '<small class="settings-access-left">Left ' . h((new DateTimeImmutable($r['endDate']))->format('M j, Y')) . '</small>' : '')) . '</td><td>'
+            . '<span class="sub">' . h($r['title'] ?: ($r['standalone'] ? 'Administrator account' : '')) . '</span>' . ($r['active'] ? '' : '<span class="badge bad settings-access-inactive-tag">Inactive</span>') . '</span></span></td><td>' . $badge . '</td><td>'
+            . ($r['active'] ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Inactive</span>' . ($r['endDate'] ? '<small class="settings-access-left">Left ' . h((new DateTimeImmutable($r['endDate']))->format('M j, Y')) . ($r['endReason'] ? ' · ' . h($r['endReason']) : '') . '</small>' : '')) . '</td><td>'
             . ($r['until'] ? h((new DateTimeImmutable($r['until']))->format('M j, Y')) : '<span class="muted">—</span>') . '</td><td class="num">';
         if ($employee) {
             echo '<button class="btn sm" type="button" data-access-open="access-' . $r['empId'] . '">Manage</button>';
@@ -187,18 +231,23 @@ function roles_access_card(array $state): void
     }
     echo '</tbody></table></div>';
     pagination($rolePage, 'preferences', ['tab' => 'access'] + array_diff_key($_GET, ['rolesPage' => true, 'page' => true, 'tab' => true]), 'people', 'rolesPage'); // stay on this tab
+    echo '</div>';
     echo '<p class="settings-card-description">Every approval, decline, edit and role change is recorded in the '
         . '<a href="' . h(page_url('system-log', ['category' => 'Roles'])) . '">System log</a>.</p>';
     echo '</section>';
 
+    echo '<div id="access-dialogs">';
     foreach ($dialogs as $employee) {
         $id = 'access-' . (int) $employee['id'];
         echo '<dialog class="modal sign-out-dialog settings-access-dialog" id="' . $id . '" aria-labelledby="' . $id . '-title">'
             . '<div class="modal-head"><div><span class="settings-access-kicker">SYSTEM ACCESS</span><h2 id="' . $id . '-title">' . h(employee_name($employee)) . '</h2><p class="muted">' . h($employee['title']) . '</p></div>'
             . '<form method="dialog"><button class="sq" type="submit" aria-label="Close">' . icon('x', 14) . '</button></form></div><div class="modal-body">';
         system_access_body($state, $employee);
-        echo '<p class="settings-access-pds"><a href="' . h(page_url('pds', ['id' => $employee['id'], 'tab' => 'record'])) . '">Open their Personal Data Sheet</a></p></div></dialog>';
+        echo '<div class="settings-access-status"><h3>Account status</h3>';
+        employee_status_controls($state, $employee);
+        echo '</div><p class="settings-access-pds"><a href="' . h(page_url('pds', ['id' => $employee['id'], 'tab' => 'record'])) . '">Open their Personal Data Sheet</a></p></div></dialog>';
     }
+    echo '</div><script src="' . h(versioned_asset('assets/js/access-search.js')) . '" defer></script>';
     echo '<script>document.addEventListener("click", function (event) {'
         . ' var trigger = event.target.closest("[data-access-open]"); if (!trigger) return;'
         . ' if (trigger.tagName === "TR" && event.target.closest("a, button, input, select, summary, form")) return;'
@@ -298,7 +347,7 @@ function system_access_tips(string $viewerLevel, string $role, bool $isSelf, boo
     $tips = [];
     $canChange = can_manage_roles(['accountRole' => 'admin', 'staffRole' => $viewerLevel, 'isSuper' => $viewerLevel === 'super']);
     if (!$active) {
-        $tips[] = 'They left the office, so they can’t sign in. To give them access again, set them back to <strong>Active</strong> on their Personal Data Sheet first.';
+        $tips[] = 'They left the office, so they can’t sign in. To give them access again, choose <strong>Reactivate</strong> first.';
     } elseif ($isSelf) {
         if (!in_array($viewerLevel, ['super', 'office_head', ''], true)) $tips[] = 'To give up your role, use <strong>Step down</strong> under <strong>Your role</strong> at the top of Roles &amp; access.';
     } else {
@@ -341,7 +390,8 @@ function roles_access_guide(array $viewer): void
     if (in_array($level, ['super', 'developer'], true)) $steps[] = ['When the Office Head seat is empty', 'Choose <strong>Manage</strong> on an Admin / HR or the HR Head → <strong>Appoint as Office Head</strong>. While someone holds the seat, only they can hand it over.'];
     if ($level !== 'super') $steps[] = ['Give up your own role or resign', 'Use <strong>Step down</strong> under <strong>Your role</strong> above.' . ($level === 'office_head' ? ' Choose <strong>Leave the office</strong> if you’re resigning or retiring; the seat stays empty until someone is appointed.' : '')];
     $steps[] = ['Someone has “No login”', 'They can’t sign in yet. Open their Personal Data Sheet → <strong>Employment &amp; access</strong> and give them a login, then come back to choose their role.'];
-    $steps[] = ['Find people who left the office', 'Set the status filter to <strong>Inactive (left the office)</strong>.'];
+    $steps[] = ['Someone’s contract ended or they left', '<strong>Manage</strong> → <strong>Set as inactive</strong>, then the reason and their last working day. They can’t sign in anymore, but their records are kept.'];
+    $steps[] = ['Someone came back', 'Set the status filter to <strong>Inactive (left the office)</strong>, then <strong>Manage</strong> → <strong>Reactivate</strong>. Give them a role again if they need one.'];
     echo '<details class="settings-access-guide"><summary>' . icon('help', 16) . '<span><strong>How do I…?</strong> A quick guide to roles and access</span>' . icon('chevDown', 14) . '</summary><ol>';
     foreach ($steps as [$title, $text]) echo '<li><strong class="guide-title">' . h($title) . '</strong><span>' . $text . '</span></li>';
     echo '</ol></details>';

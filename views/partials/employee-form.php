@@ -193,7 +193,7 @@ function employee_directory(array $state, string $page): void
             </div>
             <?php foreach ([
                 ['type', 'Employment type', ['' => 'All types'] + options(EMPLOYEE_TYPES), ''],
-                ['status', 'Employment status', ['' => 'Everyone'] + options(['Active', 'Offboarded']), 'Active'],
+                ['status', 'Employment status', ['' => 'Everyone', 'Active' => 'Active', 'Offboarded' => 'Inactive'], 'Active'],
                 ['todayStatus', 'Today’s attendance', ['' => 'Any status today'] + $attendanceOptions, ''],
                 ['role', 'System role', EMPLOYEE_ROLE_FILTERS, ''],
             ] as [$name, $label, $items, $default]): ?>

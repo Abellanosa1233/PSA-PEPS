@@ -264,7 +264,7 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             $text = 'Edited ' . system_log_name($emp) . '’s details' . ($changes ? ': ' . implode('; ', $changes) : (array_key_exists('loginUsername', $in) || array_key_exists('removeAccess', $in) ? ' (sign-in access)' : ''));
             return ['Employees', $text, (int) $emp['id']];
         case 'employee.status':
-            return ['Employees', (($in['status'] ?? '') === 'Offboarded' ? 'Offboarded ' . system_log_name($emp) . ' (last working day ' . system_log_dates($in['endDate'] ?? null) . ')' : 'Reactivated ' . system_log_name($emp)), $emp ? (int) $emp['id'] : null];
+            return ['Employees', (($in['status'] ?? '') === 'Offboarded' ? 'Set ' . system_log_name($emp) . ' as inactive (last working day ' . system_log_dates($in['endDate'] ?? null) . (($in['endReason'] ?? '') !== '' ? ', ' . $in['endReason'] : '') . ')' : 'Reactivated ' . system_log_name($emp)), $emp ? (int) $emp['id'] : null];
         case 'employee.delete':
             return ['Employees', 'Deleted the employee record of ' . system_log_name($emp) . ($emp ? ' (' . $emp['title'] . ')' : ''), $emp ? (int) $emp['id'] : null];
         case 'employee.import':

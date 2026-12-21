@@ -13,7 +13,7 @@ function build_state(array $user): array
         return [
             'id' => (int) $e['id'], 'firstName' => $e['first_name'], 'lastName' => $e['last_name'],
             'email' => (string) ($e['email'] ?? ''), 'phone' => $e['phone'], 'title' => $e['title'], 'department' => $e['department'],
-            'location' => $e['location'], 'type' => $e['emp_type'], 'startDate' => $e['start_date'], 'endDate' => $e['end_date'],
+            'location' => $e['location'], 'type' => $e['emp_type'], 'startDate' => $e['start_date'], 'endDate' => $e['end_date'], 'endReason' => $e['end_reason'] ?? null,
             'salary' => (float) $e['salary'], 'managerId' => $e['manager_id'] === null ? null : (int) $e['manager_id'], 'status' => $e['status'],
             'biometricId' => $e['biometric_id'] ?? null,
             'salaryGrade' => isset($e['salary_grade']) ? (int) $e['salary_grade'] : null, // SG 11 and above verify COE requests

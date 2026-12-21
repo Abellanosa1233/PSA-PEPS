@@ -364,19 +364,36 @@ function act_employee_import(array $file): array
     return ['imported' => $count, 'skipped' => $skipped];
 }
 
-function act_employee_status(array $in): array
+/* Active or inactive (stored as "Offboarded"). Inactive people can't sign in (current_user, login) but keep all their
+   records. Any HR role is removed too, so someone who comes back doesn't get HR access again without being given it. */
+function act_employee_status(array $in, array $user = []): array
 {
     $id = int_in($in, 'id');
-    employee_exists($id);
+    $employee = employee_exists($id);
     $status = one_of((string) ($in['status'] ?? ''), ['Active', 'Offboarded'], 'Status');
     if ($status === 'Offboarded') {
         $end = date_in($in, 'endDate', true, 'Last working day');
-        q("UPDATE employees SET status = 'Offboarded', end_date = ? WHERE id = ?", [$end, $id]);
+        if ($end > today()) fail('Access ends right away, so the last working day can’t be in the future. Do this on or after that day.', 422, 'endDate');
+        if ($employee['start_date'] && $end < $employee['start_date']) fail('The last working day can’t be before their start date.', 422, 'endDate');
+        $reason = trim((string) ($in['endReason'] ?? ''));
+        if ($reason !== '' && !in_array($reason, EMPLOYEE_END_REASONS, true)) fail('Choose a reason from the list.', 422, 'endReason');
+        $access = employee_staff_role($id);
+        if ($user && ($access['role'] ?? '') === 'developer' && staff_level($user) !== 'super') fail('Only the Super Admin can make a Developer inactive.', 403);
+        $ownTransaction = !db()->inTransaction(); // the Excel import already runs in one
+        if ($ownTransaction) db()->beginTransaction();
+        q("UPDATE employees SET status = 'Offboarded', end_date = ?, end_reason = ? WHERE id = ?", [$end, $reason ?: null, $id]);
         q("UPDATE employees SET manager_id = NULL WHERE manager_id = ?", [$id]);
         q("DELETE FROM leave_requests WHERE emp_id = ? AND status = 'pending'", [$id]);
+        if ($access && $access['stored'] !== '') {
+            q('UPDATE users SET staff_role = NULL, staff_role_until = NULL WHERE id = ?', [$access['userId']]);
+            record_role_change($access['userId'], $access['stored'], null, null, (int) ($user['id'] ?? 0));
+        }
+        if ($access) q("UPDATE role_transfer_requests SET status = 'cancelled', decided_by = ?, decided_at = NOW()
+            WHERE status = 'pending' AND (from_user_id = ? OR to_user_id = ?)", [$user['id'] ?? null, $access['userId'], $access['userId']]);
+        if ($ownTransaction) db()->commit();
     } else {
         assert_office_head_position_free((string) q('SELECT title FROM employees WHERE id = ?', [$id])->fetchColumn(), $id);
-        q("UPDATE employees SET status = 'Active', end_date = NULL WHERE id = ?", [$id]);
+        q("UPDATE employees SET status = 'Active', end_date = NULL, end_reason = NULL WHERE id = ?", [$id]);
     }
     return [];
 }
