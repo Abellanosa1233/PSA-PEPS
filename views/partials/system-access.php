@@ -113,8 +113,10 @@ function employee_status_controls(array $state, array $employee): void
     echo '<div class="employee-status-controls"><div class="system-access-current">' . ($active ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Inactive</span>');
     if (!$active && $employee['endDate']) echo '<small>Left ' . h((new DateTimeImmutable($employee['endDate']))->format('M j, Y')) . ($employee['endReason'] ? ' · ' . h($employee['endReason']) : '') . '</small>';
     echo '</div>';
-    if ($blocked = employee_status_blocked($viewer, $id)) {
-        echo '<p class="muted">' . h($blocked) . '</p></div>';
+    if ($blocked = employee_status_blocked($viewer, $id, $active)) {
+        // The button stays, but clicking it only shows why it can't be used.
+        echo '<details class="employee-status-blocked"><summary class="btn' . ($active ? ' danger' : '') . '" aria-disabled="true">' . ($active ? 'Set as inactive' : 'Reactivate') . '</summary>'
+            . '<p class="employee-status-warning" role="alert">' . icon('info', 15) . '<span>' . h($blocked) . '</span></p></details></div>';
         return;
     }
     if ($active) {
@@ -133,14 +135,13 @@ function employee_status_controls(array $state, array $employee): void
 }
 
 /* Why the viewer can't change this person's status ('' when they can). The same rules as authorize_staff_action and act_employee_status. */
-function employee_status_blocked(array $viewer, int $empId): string
+function employee_status_blocked(array $viewer, int $empId, bool $active): string
 {
     if ($empId === (int) ($viewer['selfEmployeeId'] ?? 0)) return 'You can’t change your own status.';
     $level = staff_level($viewer);
-    if ($level === 'super') return '';
     $role = employee_staff_role($empId)['role'] ?? '';
-    if ($role === 'developer') return 'Only the Super Admin can make a Developer inactive.';
-    if ($level !== 'developer' && $role !== '' && staff_rank($role) >= staff_rank($level)) return 'Only someone ranked above ' . STAFF_ROLE_LABELS[$role] . ' can change their status.';
+    if ($active && ($held = role_blocks_inactive($role))) return $held;
+    if (!in_array($level, ['super', 'developer'], true) && $role !== '' && staff_rank($role) >= staff_rank($level)) return 'Only someone ranked above ' . STAFF_ROLE_LABELS[$role] . ' can change their status.';
     return '';
 }
 
@@ -205,7 +206,7 @@ function roles_access_card(array $state): void
         . '<select class="input" name="accessShow" aria-label="Show">';
     foreach (['' => 'Everyone', 'roles' => 'With a role', 'none' => 'Employee only'] as $value => $label) echo '<option value="' . h($value) . '"' . ($show === $value ? ' selected' : '') . '>' . h($label) . '</option>';
     echo '</select><select class="input" name="accessStatus" aria-label="Status">';
-    foreach (['' => 'Active', 'inactive' => 'Inactive (left the office)', 'all' => 'Active and inactive'] as $value => $label) echo '<option value="' . h($value) . '"' . ($status === $value ? ' selected' : '') . '>' . h($label) . '</option>';
+    foreach (['' => 'Active', 'inactive' => 'Inactive', 'all' => 'Active and inactive'] as $value => $label) echo '<option value="' . h($value) . '"' . ($status === $value ? ' selected' : '') . '>' . h($label) . '</option>';
     // The list follows the filters as you type (assets/js/access-search.js); the button is for browsers without JavaScript.
     echo '</select><noscript><button class="btn" type="submit">Filter</button></noscript>';
     echo '<a class="btn ghost" data-access-clear href="' . h(page_url('preferences', ['tab' => 'access'])) . '"' . ($search !== '' || $show !== '' || $status !== '' ? '' : ' hidden') . '>Clear</a>';
@@ -390,8 +391,8 @@ function roles_access_guide(array $viewer): void
     if (in_array($level, ['super', 'developer'], true)) $steps[] = ['When the Office Head seat is empty', 'Choose <strong>Manage</strong> on an Admin / HR or the HR Head → <strong>Appoint as Office Head</strong>. While someone holds the seat, only they can hand it over.'];
     if ($level !== 'super') $steps[] = ['Give up your own role or resign', 'Use <strong>Step down</strong> under <strong>Your role</strong> above.' . ($level === 'office_head' ? ' Choose <strong>Leave the office</strong> if you’re resigning or retiring; the seat stays empty until someone is appointed.' : '')];
     $steps[] = ['Someone has “No login”', 'They can’t sign in yet. Open their Personal Data Sheet → <strong>Employment &amp; access</strong> and give them a login, then come back to choose their role.'];
-    $steps[] = ['Someone’s contract ended or they left', '<strong>Manage</strong> → <strong>Set as inactive</strong>, then the reason and their last working day. They can’t sign in anymore, but their records are kept.'];
-    $steps[] = ['Someone came back', 'Set the status filter to <strong>Inactive (left the office)</strong>, then <strong>Manage</strong> → <strong>Reactivate</strong>. Give them a role again if they need one.'];
+    $steps[] = ['Someone’s contract ended or they left', '<strong>Manage</strong> → <strong>Set as inactive</strong>, then the reason and their last working day. They can’t sign in anymore, but their records are kept. The Office Head, the HR Head and Developers give up their role first.'];
+    $steps[] = ['Someone came back', 'Set the status filter to <strong>Inactive</strong>, then <strong>Manage</strong> → <strong>Reactivate</strong>. Give them a role again if they need one.'];
     echo '<details class="settings-access-guide"><summary>' . icon('help', 16) . '<span><strong>How do I…?</strong> A quick guide to roles and access</span>' . icon('chevDown', 14) . '</summary><ol>';
     foreach ($steps as [$title, $text]) echo '<li><strong class="guide-title">' . h($title) . '</strong><span>' . $text . '</span></li>';
     echo '</ol></details>';

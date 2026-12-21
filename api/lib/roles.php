@@ -184,6 +184,18 @@ function authorize_staff_action(string $action, array &$in, array $user): void
     if ($self) block_own_request_decision($action, $in, $self, decides_own_requests($user));
 }
 
+/* The Office Head, HR Head and Developers give up their role before their account can be made inactive, whoever asks
+   (act_employee_status): '' when the role doesn't hold it back. Admin / HR and below can be made inactive directly. */
+function role_blocks_inactive(string $role): string
+{
+    $how = [
+        'office_head' => 'They hand over the role or step down first.',
+        'hr_head' => 'They transfer the role or step down first, or someone above them changes it with Change role.',
+        'developer' => 'They step down first, or the Super Admin removes the role with Change role.',
+    ][$role] ?? '';
+    return $how === '' ? '' : 'This person is still ' . ($role === 'developer' ? 'a ' : 'the ') . STAFF_ROLE_LABELS[$role] . ', so their account can’t be made inactive. ' . $how;
+}
+
 function staff_rank(string $role): int
 {
     return ['super' => 5, 'developer' => 5, 'office_head' => 4, 'hr_head' => 3, 'admin' => 2, 'secretary' => 1, 'temporary' => 1][$role] ?? 0;

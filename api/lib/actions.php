@@ -378,7 +378,7 @@ function act_employee_status(array $in, array $user = []): array
         $reason = trim((string) ($in['endReason'] ?? ''));
         if ($reason !== '' && !in_array($reason, EMPLOYEE_END_REASONS, true)) fail('Choose a reason from the list.', 422, 'endReason');
         $access = employee_staff_role($id);
-        if ($user && ($access['role'] ?? '') === 'developer' && staff_level($user) !== 'super') fail('Only the Super Admin can make a Developer inactive.', 403);
+        if ($held = role_blocks_inactive($access['role'] ?? '')) fail($held, 403);
         $ownTransaction = !db()->inTransaction(); // the Excel import already runs in one
         if ($ownTransaction) db()->beginTransaction();
         q("UPDATE employees SET status = 'Offboarded', end_date = ?, end_reason = ? WHERE id = ?", [$end, $reason ?: null, $id]);
