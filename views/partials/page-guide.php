@@ -132,6 +132,7 @@ function page_guides(): array
         'work-calendar' => ['title' => 'Work calendar', 'hr' => [
             ['Read the month', 'Signed Special Orders, Travel Orders, approved leave, released COEs, events and holidays. Click a day or an entry for details.'],
             ['Add an event', 'Choose <strong>Add event</strong>, or click a day.'],
+            ['Finished events', 'Click an event and choose <strong>Mark as done</strong>. It stays on the calendar, crossed out. You can undo it the same way.'],
             ['A day without work', 'When adding an event, set <strong>Work on this day</strong> to no work for the whole day, the morning or the afternoon. Nobody is marked absent or late for it.'],
         ], 'self' => [
             ['Read the month', 'Holidays, office events, and your approved leave and trips. Click a day or an entry for details.'],
@@ -156,7 +157,7 @@ function page_guides(): array
         ]],
         'my-profile' => ['title' => 'My profile', 'self' => [
             ['Your details', 'Your name, emails, phone, address and emergency contact. Changes go to HR to confirm first.'],
-            ['Photo and password', 'Change your profile photo and your password here.'],
+            ['Photo and sign-in', 'Change your profile photo here. Under <strong>Account</strong>, change your username, work email or password.'],
         ]],
         'preferences' => ['title' => 'Settings', 'hr' => [
             ['Office', 'Office name, office hours, leave allowances and the names printed on the leave form.', 'full'],

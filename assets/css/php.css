@@ -827,7 +827,16 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 @media (max-width: 560px) { .leave-review-facts { grid-template-columns: minmax(0, 1fr); } }
 .work-calendar-entry-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .work-calendar-entry-actions form { display: flex; margin: 0; }
-.work-calendar-entry-actions .web-inline { margin-right: auto; }
+.work-calendar-entry-actions .web-inline:first-child { margin-right: auto; }
+/* Events HR marked as done stay in place, crossed out. */
+:is(.work-calendar-item, .work-calendar-agenda-item, .work-calendar-day-entry).is-done { opacity: .7; }
+:is(.work-calendar-item, .work-calendar-agenda-item, .work-calendar-day-entry).is-done > strong,
+.sched-item.is-done .e > strong { text-decoration: line-through; }
+.work-calendar li[role="button"].is-done:hover strong { text-decoration: line-through underline; }
+.sched-item.is-done :is(.t, .e) > strong { color: var(--fg-3); }
+.work-calendar-dot.is-done { opacity: .45; }
+.sched-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 8px; }
+.sched-actions > * { margin: 0; }
 .work-calendar-entry-source { margin: 0; padding: 0 20px 12px; font-size: 12px; }
 .work-calendar-entry-notes { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
 .work-calendar-entry-notes h3 { margin: 0 0 5px; color: var(--fg-2); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
@@ -3077,6 +3086,16 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
 .self-rows dt, .self-rows dd { padding: 10px 0; border-bottom: 1px solid var(--line); margin: 0; }
 .self-rows dt { color: var(--fg-3); }
 .self-rows dd { overflow-wrap: anywhere; }
+/* My profile › Account: username, email and password, each with its own Change button. */
+.account-rows { margin: 0; padding: 0; list-style: none; }
+.account-rows > li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.account-rows > li:first-child { padding-top: 0; }
+.account-rows > li:last-child { padding-bottom: 0; border-bottom: 0; }
+.account-rows > li > div { display: grid; gap: 2px; min-width: 0; }
+.account-rows > li > div > span { color: var(--fg-3); font-size: 12px; }
+.account-rows strong { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.account-rows small { color: var(--fg-3); font-size: 11.5px; }
+.account-rows > li > details { flex: none; }
 .self-stack { display: flex; flex-direction: column; margin: 0 0 14px; }
 .self-stack dt { color: var(--fg-3); font-size: 12px; margin-top: 10px; }
 .self-stack dt:first-child { margin-top: 0; }

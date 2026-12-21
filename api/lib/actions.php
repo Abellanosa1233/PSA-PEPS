@@ -930,8 +930,10 @@ function act_event_save(array $in, array $user = []): array
     $was = $id ? q('SELECT event_date, no_work FROM events WHERE id = ?', [$id])->fetch() : null;
     $importance = one_of(str_in($in, 'importance', 10, false) ?: 'normal', array_keys(EVENT_IMPORTANCE), 'Importance');
     $vals = [date_in($in, 'date'), $start, $end, str_in($in, 'title', 160, true, 'Title'), str_in($in, 'detail', 255, false), 1, $importance, $noWork]; // every event is for everyone
-    if ($id) q('UPDATE events SET event_date=?, start_time=?, end_time=?, title=?, detail=?, for_employees=?, importance=?, no_work=? WHERE id = ?', array_merge($vals, [$id]));
-    else q('INSERT INTO events (event_date,start_time,end_time,title,detail,for_employees,importance,no_work,created_at,created_by) VALUES (?,?,?,?,?,?,?,?,NOW(),?)', array_merge($vals, [($user['id'] ?? 0) ?: null])); // everyone else is notified of it (calendar_event_updates)
+    if ($id) {
+        q('UPDATE events SET event_date=?, start_time=?, end_time=?, title=?, detail=?, for_employees=?, importance=?, no_work=? WHERE id = ?', array_merge($vals, [$id]));
+        if ($was['event_date'] !== $vals[0]) q('UPDATE events SET done_at = NULL WHERE id = ?', [$id]); // moved to another day: still to happen
+    } else q('INSERT INTO events (event_date,start_time,end_time,title,detail,for_employees,importance,no_work,created_at,created_by) VALUES (?,?,?,?,?,?,?,?,NOW(),?)', array_merge($vals, [($user['id'] ?? 0) ?: null])); // everyone else is notified of it (calendar_event_updates)
     event_no_work_changed(array_filter([$noWork ? $vals[0] : null, !empty($was['no_work']) ? $was['event_date'] : null]));
     return [];
 }
@@ -950,6 +952,17 @@ function event_editable(int $id): void
     $source = q('SELECT source FROM events WHERE id = ?', [$id])->fetch();
     if (!$source) fail('That event no longer exists.', 404);
     if ($source['source'] !== null) fail('This event was added by a Special Order, so it can’t be edited or deleted here. Change the Special Order instead.', 422);
+}
+
+/* Mark an event as done, or undo it. It stays on the calendar, crossed out; attendance isn't affected. */
+function act_event_done(array $in): array
+{
+    ensure_announcements();
+    $id = int_in($in, 'id');
+    event_editable($id);
+    if (!empty($in['done'])) q('UPDATE events SET done_at = NOW() WHERE id = ? AND done_at IS NULL', [$id]);
+    else q('UPDATE events SET done_at = NULL WHERE id = ?', [$id]);
+    return [];
 }
 
 function act_event_delete(array $in): array
@@ -1157,6 +1170,30 @@ function act_password_change(array $in, array $user): array
     $updated = q('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ? AND password_hash = ?', [$newHash, $user['id'], $oldHash]);
     if (!$updated->rowCount()) fail('Your password changed. Enter your current password and try again.', 422, 'currentPassword');
     return [];
+}
+
+/* People choose their own sign-in username (My profile › Account), confirmed with their password.
+   The built-in administrator keeps "admin": that name is what marks it as the Super Admin (ensure_staff_roles). */
+function act_username_change(array $in, array $user): array
+{
+    if (!is_string($in['username'] ?? null)) fail('Enter a username.', 422, 'username');
+    $username = strtolower(str_in($in, 'username', 60, true, 'Username'));
+    if (!preg_match('/^[a-z0-9._-]{3,60}$/', $username)) fail('Use 3 to 60 letters, numbers, periods, hyphens, or underscores.', 422, 'username');
+    $password = $in['currentPassword'] ?? '';
+    if (!is_string($password) || $password === '') fail('Enter your current password.', 422, 'currentPassword');
+    $hash = verified_account_password_hash($password, $user['id']);
+    $account = q("SELECT username FROM users WHERE id = ? AND account_role = 'employee'", [$user['id']])->fetch();
+    if (!$account) fail('The administrator account’s username can’t be changed.', 403);
+    if ($username === $account['username']) fail('That’s already your username. Enter a different one.', 422, 'username');
+    if ($username === DEFAULT_ADMIN_USERNAME) fail('That username is already taken. Choose another.', 422, 'username');
+    try {
+        $updated = q('UPDATE users SET username = ? WHERE id = ? AND BINARY password_hash = BINARY ?', [$username, $user['id'], $hash]);
+    } catch (PDOException $e) {
+        if ((int) ($e->errorInfo[1] ?? 0) !== 1062) throw $e;
+        fail('That username is already taken. Choose another.', 422, 'username');
+    }
+    if (!$updated->rowCount()) fail('Your account details changed. Check your current password and try again.', 422, 'currentPassword');
+    return ['from' => $account['username'], 'to' => $username];
 }
 
 function act_admin_create(array $in): array

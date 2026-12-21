@@ -47,11 +47,11 @@ $activities = q("SELECT r.id AS request_id, CONCAT(e.first_name, ' ', e.last_nam
                    ORDER BY employee, starts", [$through, $from, $through, $from])->fetchAll();
 $byDay = [];
 $entryDetails = [];
-// Urgent, then important events come first in a day, so they stay in view when a day shows only its first entries.
+// Urgent, then important events come first in a day (done ones last), so they stay in view when a day shows only its first entries.
 $rank = array_flip(array_keys(EVENT_IMPORTANCE));
 $calendarEvents = $state['events'];
 usort($calendarEvents, function ($a, $b) use ($rank) {
-    return [$a['date'], empty($a['noWork']), -($rank[$a['importance'] ?? 'normal'] ?? 0), $a['start']] <=> [$b['date'], empty($b['noWork']), -($rank[$b['importance'] ?? 'normal'] ?? 0), $b['start']];
+    return [$a['date'], empty($a['noWork']), !empty($a['doneAt']), -($rank[$a['importance'] ?? 'normal'] ?? 0), $a['start']] <=> [$b['date'], empty($b['noWork']), !empty($b['doneAt']), -($rank[$b['importance'] ?? 'normal'] ?? 0), $b['start']];
 });
 foreach ($calendarEvents as $event) {
     if ($event['date'] >= $from && $event['date'] <= $through) {
@@ -63,7 +63,9 @@ foreach ($calendarEvents as $event) {
             ['label' => 'Time', 'value' => $timeRange],
         ];
         $importance = $event['importance'] ?? 'normal';
-        $level = (!empty($event['noWork']) ? NO_WORK_LABELS[$event['noWork']] . ' · ' : '') . ($importance !== 'normal' ? EVENT_IMPORTANCE[$importance] . ' · ' : ''); // said in words too, not by color alone
+        $done = !empty($event['doneAt']);
+        if ($done) $facts[] = ['label' => 'Status', 'value' => 'Done · marked ' . date('M j, Y, g:i A', strtotime($event['doneAt']))];
+        $level = ($done ? 'Done · ' : '') . (!empty($event['noWork']) ? NO_WORK_LABELS[$event['noWork']] . ' · ' : '') . ($importance !== 'normal' ? EVENT_IMPORTANCE[$importance] . ' · ' : ''); // said in words too, not by color alone
         $facts[] = ['label' => 'Importance', 'value' => EVENT_IMPORTANCE[$importance]];
         if (!empty($event['noWork'])) $facts[] = ['label' => 'Attendance', 'value' => NO_WORK_LABELS[$event['noWork']] . ($event['noWork'] === 'full' ? ' on this day. Nobody is counted absent.' : '. The other half is a regular work day.')];
         if ($detail !== '') $facts[] = ['label' => 'Details', 'value' => $detail];
@@ -73,6 +75,7 @@ foreach ($calendarEvents as $event) {
                 'id' => (int) $event['id'], 'date' => $event['date'], 'start' => $event['start'], 'end' => $event['end'], 'title' => $event['title'],
                 'detail' => (string) $event['detail'], 'importance' => $importance, 'noWork' => $event['noWork'] ?? '',
             ] : null,
+            'done' => $done,
             'source' => $event['source'] ?? null];
         $byDay[$event['date']][] = [
             'label' => $event['title'],
@@ -81,6 +84,7 @@ foreach ($calendarEvents as $event) {
             'category' => 'event',
             'importance' => $importance,
             'noWork' => !empty($event['noWork']),
+            'done' => $done,
             'detailDialogId' => $detailId,
         ];
     }
@@ -234,15 +238,15 @@ $visibleCount = 2;
                                 <?php if ($date >= $first && $date <= $last): ?>
                                     <time datetime="<?= h($day) ?>"<?= $day === $state['today'] ? ' aria-current="date"' : '' ?>><?= h($date->format('j')) ?></time>
                                     <?php if ($entries): // On phones the day shows a dot per item instead of the items; tapping the day opens them. ?>
-                                        <span class="work-calendar-dots" aria-hidden="true"><?php foreach (array_slice($entries, 0, 3) as $item): ?><i class="work-calendar-dot<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?><?= !empty($item['noWork']) ? ' is-no-work' : '' ?>"></i><?php endforeach; ?><?php if (count($entries) > 3): ?><em>+<?= count($entries) - 3 ?></em><?php endif; ?></span>
+                                        <span class="work-calendar-dots" aria-hidden="true"><?php foreach (array_slice($entries, 0, 3) as $item): ?><i class="work-calendar-dot<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?><?= !empty($item['noWork']) ? ' is-no-work' : '' ?><?= !empty($item['done']) ? ' is-done' : '' ?>"></i><?php endforeach; ?><?php if (count($entries) > 3): ?><em>+<?= count($entries) - 3 ?></em><?php endif; ?></span>
                                     <?php endif; ?>
                                     <?php if ($entries): ?>
                                         <ul>
                                             <?php foreach (array_slice($entries, 0, $visibleCount) as $item): ?>
-                                                <li class="work-calendar-item<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?><?= !empty($item['noWork']) ? ' is-no-work' : '' ?>"
+                                                <li class="work-calendar-item<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?><?= !empty($item['noWork']) ? ' is-no-work' : '' ?><?= !empty($item['done']) ? ' is-done' : '' ?>"
                                                     role="button" tabindex="0" data-work-calendar-entry="<?= h($item['detailDialogId']) ?>"
                                                     aria-haspopup="dialog" aria-controls="<?= h($item['detailDialogId']) ?>"
-                                                    aria-label="<?= h('View details for ' . $item['label']) ?>"
+                                                    aria-label="<?= h('View details for ' . $item['label'] . (!empty($item['done']) ? ', done' : '')) ?>"
                                                     title="<?= h($item['tooltip'] ?? ($item['label'] . ' · ' . $item['detail'])) ?>">
                                                     <strong><?= h($item['label']) ?></strong><small><?= h($item['detail']) ?></small>
                                                 </li>
@@ -272,7 +276,7 @@ $visibleCount = 2;
                 <time datetime="<?= h($day) ?>"><strong><?= h($date->format('j')) ?></strong><span><?= h($day === $state['today'] ? 'Today' : $date->format('D')) ?></span></time>
                 <ul>
                     <?php foreach ($entries as $item): ?>
-                        <li class="work-calendar-agenda-item<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?><?= !empty($item['noWork']) ? ' is-no-work' : '' ?>" role="button" tabindex="0" data-work-calendar-entry="<?= h($item['detailDialogId']) ?>" aria-haspopup="dialog" aria-controls="<?= h($item['detailDialogId']) ?>">
+                        <li class="work-calendar-agenda-item<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?><?= !empty($item['noWork']) ? ' is-no-work' : '' ?><?= !empty($item['done']) ? ' is-done' : '' ?>" role="button" tabindex="0" data-work-calendar-entry="<?= h($item['detailDialogId']) ?>" aria-haspopup="dialog" aria-controls="<?= h($item['detailDialogId']) ?>">
                             <strong><?= h($item['label']) ?></strong><small><?= h($item['detail']) ?></small>
                         </li>
                     <?php endforeach; ?>
@@ -298,8 +302,8 @@ $visibleCount = 2;
             <?php if ($entries): ?>
                 <ul>
                     <?php foreach ($entries as $item): ?>
-                        <li class="work-calendar-day-entry<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?><?= !empty($item['noWork']) ? ' is-no-work' : '' ?>"<?= !empty($item['detailDialogId'])
-                            ? ' role="button" tabindex="0" data-work-calendar-entry="' . h($item['detailDialogId']) . '" aria-haspopup="dialog" aria-controls="' . h($item['detailDialogId']) . '" aria-label="' . h('View details for ' . $item['label']) . '"'
+                        <li class="work-calendar-day-entry<?= isset($item['holiday']) ? ' work-calendar-holiday is-' . h($item['holiday']) : ' is-' . h($item['category'] ?? 'assignment') ?><?= !empty($item['importance']) && $item['importance'] !== 'normal' ? ' is-' . h($item['importance']) : '' ?><?= !empty($item['noWork']) ? ' is-no-work' : '' ?><?= !empty($item['done']) ? ' is-done' : '' ?>"<?= !empty($item['detailDialogId'])
+                            ? ' role="button" tabindex="0" data-work-calendar-entry="' . h($item['detailDialogId']) . '" aria-haspopup="dialog" aria-controls="' . h($item['detailDialogId']) . '" aria-label="' . h('View details for ' . $item['label'] . (!empty($item['done']) ? ', done' : '')) . '"'
                             : '' ?>>
                             <strong><?= h($item['label']) ?></strong>
                             <?php if (!empty($item['detail'])): ?><small><?= h($item['detail']) ?></small><?php endif; ?>
@@ -348,6 +352,9 @@ $visibleCount = 2;
                     <button type="submit" class="btn danger" data-delete-work-calendar-event>Delete</button>
                 </form>
                 <button type="button" class="btn" data-edit-work-calendar-event="<?= h(json_encode($entryDetail['event'])) ?>">Edit</button>
+                <?php post_form('event.done', ['id' => $entryDetail['event']['id'], 'done' => $entryDetail['done'] ? '' : '1'], true); ?>
+                    <button type="submit" class="btn<?= $entryDetail['done'] ? '' : ' primary' ?>"><?= $entryDetail['done'] ? 'Mark as not done' : icon('check', 14) . ' Mark as done' ?></button>
+                </form>
             <?php endif; ?>
             <form method="dialog"><button type="submit" class="btn" autofocus>Close</button></form>
         </div>

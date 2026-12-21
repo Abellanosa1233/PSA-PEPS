@@ -18,11 +18,11 @@ function action_handler(string $action): string
         'leave.credits.save' => 'act_leave_credits_save', 'coc.add' => 'act_coc_add', 'coc.delete' => 'act_coc_delete', 'leave.balance.adjust' => 'act_leave_balance_adjust',
         'leave.import.apply' => 'act_leave_import_apply', 'leave.import.cancel' => 'act_leave_import_cancel', // api/lib/leave-import.php
         'attendance.set' => 'act_attendance_set', 'attendance.fill' => 'act_attendance_fill', 'attendance.clock' => 'act_attendance_clock',
-        'event.save' => 'act_event_save', 'event.delete' => 'act_event_delete',
+        'event.save' => 'act_event_save', 'event.delete' => 'act_event_delete', 'event.done' => 'act_event_done',
         'position.save' => 'act_position_save', 'position.status' => 'act_position_status', 'position.delete' => 'act_position_delete',
         'candidate.save' => 'act_candidate_save', 'candidate.move' => 'act_candidate_move',
         'settings.save' => 'act_settings_save', 'workspace.view' => 'act_workspace_view', 'profile.save' => 'act_profile_save',
-        'password.change' => 'act_password_change',
+        'password.change' => 'act_password_change', 'username.change' => 'act_username_change',
         'account.create' => 'act_account_create', 'account.password' => 'act_account_password', 'account.remove' => 'act_account_remove',
         'admin.create' => 'act_admin_create',
         'role.set' => 'act_role_set', 'role.transfer' => 'act_role_transfer', 'role.transfer.decide' => 'act_role_transfer_decide', 'role.transfer.cancel' => 'act_role_transfer_cancel', 'role.office.handover' => 'act_office_handover', 'role.office.stepdown' => 'act_office_stepdown', 'role.stepdown' => 'act_role_stepdown', 'workspace.switch' => 'act_workspace_switch',
@@ -65,6 +65,7 @@ function authorize_action(string $action, array &$in, array $user): void
             return;
 
         case 'password.change':
+        case 'username.change':
         case 'profile.email.save':
         case 'profile.photo':
         case 'profile.photo.remove':

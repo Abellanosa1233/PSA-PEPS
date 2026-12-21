@@ -202,21 +202,15 @@ function self_emergency_card(array $me, bool $editable): void
     echo '</div></section>';
 }
 
-function account_password_dialog(bool $open = false): void
+/* A password box with a show/hide button (assets/js/form-dialog.js). */
+function account_password_field(string $name, string $label, string $autocomplete, string $idPrefix = 'account'): void
 {
+    $id = $idPrefix . '-' . $name;
     ?>
-    <details data-form-dialog="form"<?= $open ? ' data-auto-open' : '' ?>>
-        <summary class="btn">Change password</summary>
-        <?php post_form('password.change'); ?>
-        <?php foreach ([
-            ['currentPassword', 'Current password', 'current-password'],
-            ['newPassword', 'New password', 'new-password'],
-            ['confirmPassword', 'Confirm new password', 'new-password'],
-        ] as [$name, $label, $autocomplete]): ?>
             <div class="field full">
-                <label for="account-<?= h($name) ?>"><?= h($label) ?></label>
+                <label for="<?= h($id) ?>"><?= h($label) ?></label>
                 <div class="account-password-input">
-                    <input class="input" id="account-<?= h($name) ?>" name="<?= h($name) ?>" type="password"
+                    <input class="input" id="<?= h($id) ?>" name="<?= h($name) ?>" type="password"
                         autocomplete="<?= h($autocomplete) ?>" required<?= $name === 'newPassword' ? ' minlength="8"' : '' ?>>
                     <button class="account-password-toggle" type="button" data-password-toggle hidden>
                         <span data-password-eye><?= icon('eye', 18) ?></span>
@@ -225,7 +219,20 @@ function account_password_dialog(bool $open = false): void
                 </div>
                 <?php if ($name === 'newPassword'): ?><small class="hint">Use at least 8 characters.</small><?php endif; ?>
             </div>
-        <?php endforeach; ?>
+    <?php
+}
+
+function account_password_dialog(bool $open = false, bool $inRow = false): void
+{
+    ?>
+    <details data-form-dialog="form"<?= $open ? ' data-auto-open' : '' ?>>
+        <summary class="btn<?= $inRow ? ' sm' : '' ?>">Change<?= $inRow ? '<span class="sr-only"> password</span>' : ' password' ?></summary>
+        <?php post_form('password.change'); ?>
+        <?php foreach ([
+            ['currentPassword', 'Current password', 'current-password'],
+            ['newPassword', 'New password', 'new-password'],
+            ['confirmPassword', 'Confirm new password', 'new-password'],
+        ] as [$name, $label, $autocomplete]) account_password_field($name, $label, $autocomplete); ?>
         <?php end_form('Change password'); ?>
     </details>
     <?php
@@ -240,19 +247,34 @@ function self_account_card(array $me, array $user, bool $openPassword): void
             <?php if (!empty($user['mustChangePassword'])): ?>
                 <p class="temp-password-note">You’re using a temporary password from HR. Choose a new one that only you know.</p>
             <?php endif; ?>
-            <dl class="self-rows">
-                <dt>Sign-in username</dt><dd><?= h($user['username']) ?></dd>
-            </dl>
-            <div class="actions">
-                <details class="form-disclosure" data-form-dialog="form">
-                    <summary class="btn">Change work email</summary>
-                    <?php post_form('profile.email.save'); ?>
-                    <?php field('workEmail', 'Work email', $me['email'], 'email', true, '', ['maxlength' => '160', 'autocomplete' => 'email']); ?>
-                    <?php field('currentPassword', 'Current password', '', 'password', true, '', ['autocomplete' => 'current-password']); ?>
-                    <?php end_form('Send to HR'); ?>
-                </details>
-                <?php account_password_dialog($openPassword); ?>
-            </div>
+            <ul class="account-rows">
+                <li>
+                    <div><span>Username</span><strong><?= h($user['username']) ?></strong><small>What you type to sign in.</small></div>
+                    <details data-form-dialog="form">
+                        <summary class="btn sm">Change<span class="sr-only"> username</span></summary>
+                        <?php post_form('username.change'); ?>
+                        <label class="field full"><span>New username</span>
+                            <input class="input" name="username" value="<?= h($user['username']) ?>" required maxlength="60" autocomplete="username" autocapitalize="none" spellcheck="false">
+                            <small class="hint">3 to 60 letters, numbers, periods, hyphens or underscores. Capital letters are saved as small letters.</small></label>
+                        <?php account_password_field('currentPassword', 'Current password', 'current-password', 'username'); ?>
+                        <?php end_form('Save username'); ?>
+                    </details>
+                </li>
+                <li>
+                    <div><span>Work email</span><strong><?= self_value($me['email']) ?></strong><small>HR confirms a new email before it changes.</small></div>
+                    <details data-form-dialog="form">
+                        <summary class="btn sm">Change<span class="sr-only"> work email</span></summary>
+                        <?php post_form('profile.email.save'); ?>
+                        <?php field('workEmail', 'Work email', $me['email'], 'email', true, '', ['maxlength' => '160', 'autocomplete' => 'email']); ?>
+                        <?php field('currentPassword', 'Current password', '', 'password', true, '', ['autocomplete' => 'current-password']); ?>
+                        <?php end_form('Send to HR'); ?>
+                    </details>
+                </li>
+                <li>
+                    <div><span>Password</span><strong aria-label="Hidden">••••••••</strong><small>Only you know it. HR can’t see it.</small></div>
+                    <?php account_password_dialog($openPassword, true); ?>
+                </li>
+            </ul>
         </div>
     </section>
     <?php

@@ -285,12 +285,12 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
     if (['profile.personal.save', 'profile.emergency.save'].includes(action)) {
       validate = contactValidation(form, action === 'profile.emergency.save');
     }
-    if (['profile.save', 'password.change', 'admin.create'].includes(action)) validate = accountValidation(form);
+    if (['profile.save', 'password.change', 'username.change', 'admin.create'].includes(action)) validate = accountValidation(form);
     form.addEventListener('submit', (submitEvent) => {
       submitEvent.preventDefault();
       if (validate && !validate()) return;
       finishDialog(() => {
-        if (['admin.create', 'password.change', 'coe.request', 'coe.verify', 'profile.personal.save',
+        if (['admin.create', 'password.change', 'username.change', 'coe.request', 'coe.verify', 'profile.personal.save',
           'profile.emergency.save', 'profile.email.save', 'profile.photo', 'profile.photo.remove'].includes(action)) {
           window.dispatchEvent(new Event('page-loading'));
         }

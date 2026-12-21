@@ -500,6 +500,7 @@ if ($isPost) {
         'profile.photo' => [],
         'profile.emergency.save' => ['emergencyName', 'emergencyRelationship', 'emergencyPhone'],
         'password.change' => [],
+        'username.change' => ['username'],
         'admin.create' => ['name', 'username'],
         'employee.position.add' => ['type', 'name', 'code'],
         'vehicle.add' => ['plate', 'name'],

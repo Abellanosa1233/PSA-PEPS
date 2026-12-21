@@ -530,6 +530,9 @@ function ensure_announcements(): void
     // A no-work day (a sudden break, an office party): nobody is counted absent (dtr_day_off).
     $col = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'no_work'", [DB_NAME])->fetchColumn();
     if (!$col) q('ALTER TABLE events ADD COLUMN no_work TINYINT(1) NOT NULL DEFAULT 0');
+    // When HR marked it as done (act_event_done): it stays on the calendar, crossed out.
+    $col = q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'events' AND column_name = 'done_at'", [DB_NAME])->fetchColumn();
+    if (!$col) q('ALTER TABLE events ADD COLUMN done_at DATETIME NULL');
     // Everything on the work calendar is for everyone (HR events, SO events); events from before were sometimes HR's only.
     q('UPDATE events SET for_employees = 1 WHERE for_employees = 0');
     $checked = true;

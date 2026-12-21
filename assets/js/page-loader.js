@@ -48,7 +48,7 @@
       const dialog = form.closest('dialog');
       if (dialog?.open) dialog.close();
       showLoader();
-    } else if (['login', 'admin.create', 'password.change', 'coe.request', 'profile.personal.save',
+    } else if (['login', 'admin.create', 'password.change', 'username.change', 'coe.request', 'profile.personal.save',
       'profile.emergency.save', 'profile.email.save', 'profile.photo', 'profile.photo.remove'].includes(action)) {
       showLoader();
     }

@@ -129,7 +129,7 @@ function system_log_snapshot(string $action, array $in): array
             case 'correction.decide': case 'correction.cancel':
                 $c = q('SELECT * FROM attendance_corrections WHERE id = ?', [$id])->fetch();
                 return ['correction' => $c ?: null];
-            case 'event.save': case 'event.delete':
+            case 'event.save': case 'event.delete': case 'event.done':
                 $e = $id ? q('SELECT title, event_date FROM events WHERE id = ?', [$id])->fetch() : null;
                 return ['event' => $e ?: null];
             case 'position.save': case 'position.status': case 'position.delete':
@@ -305,6 +305,7 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             return ['Employees', 'Edited ' . $who($empId) . ' Personal Data Sheet' . ($changes ? ': ' . mb_strimwidth(implode(', ', $changes), 0, 400, '…') : ''), $empId ?: null];
         case 'admin.create':
             return ['Accounts', 'Created the administrator account ' . trim((string) ($in['name'] ?? '')) . (!empty($in['username']) ? ' (' . strtolower(trim((string) $in['username'])) . ')' : ''), null];
+        case 'username.change': return ['Accounts', 'Changed their own username from ' . ($result['from'] ?? '') . ' to ' . ($result['to'] ?? ''), $self ?: null];
         case 'password.change': return ['Accounts', 'Changed their own password', $self ?: null];
         case 'profile.save': return ['Accounts', 'Edited their administrator profile', null];
         case 'profile.photo': return ['Accounts', 'Changed their profile photo', $self ?: null];
@@ -347,6 +348,8 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             return ['Recruitment', 'Moved candidate ' . ($before['candidate']['name'] ?? '#' . ($in['id'] ?? '?')) . ' to ' . ($in['stage'] ?? ''), null];
         case 'event.save':
             return ['Calendar', ($before['event'] ? 'Edited the event “' : 'Added the event “') . ($in['title'] ?? '') . '” on ' . system_log_dates($in['date'] ?? null) . (!empty($in['noWork']) ? ' (' . mb_strtolower(NO_WORK_LABELS[$in['noWork']] ?? '') . ')' : ''), null];
+        case 'event.done':
+            return ['Calendar', (!empty($in['done']) ? 'Marked as done the event “' : 'Marked as not done the event “') . ($before['event']['title'] ?? '') . '”' . (!empty($before['event']['event_date']) ? ' on ' . system_log_dates($before['event']['event_date']) : ''), null];
         case 'event.delete':
             return ['Calendar', 'Deleted the event “' . ($before['event']['title'] ?? '') . '”' . (!empty($before['event']['event_date']) ? ' on ' . system_log_dates($before['event']['event_date']) : ''), null];
         case 'document.upload':

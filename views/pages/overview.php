@@ -128,10 +128,18 @@ $eventGeneralError = $eventFormError && !in_array($eventErrorField, ['date', 'ti
         <?php if ($events): ?>
             <div class="sched" id="schedule-events">
                 <?php foreach ($events as $index => $event): ?>
-                    <div class="sched-item" data-schedule-event<?= $index >= 3 ? ' hidden' : '' ?>>
+                    <?php $done = !empty($event['doneAt']); ?>
+                    <div class="sched-item<?= $done ? ' is-done' : '' ?>" data-schedule-event<?= $index >= 3 ? ' hidden' : '' ?>>
                         <div class="t"><strong><?= h($event['startLabel']) ?></strong><small><?= h($event['endLabel']) ?></small></div><div class="rule"></div>
-                        <div class="e"><strong><?= h($event['title']) ?></strong><small><?= h($event['detail']) ?></small>
+                        <div class="e"><strong><?= h($event['title']) ?></strong><small><?= $done ? 'Done' . ($event['detail'] !== '' ? ' · ' : '') : '' ?><?= h($event['detail']) ?></small>
+                            <div class="sched-actions">
+                            <?php if ($event['source'] === null): ?>
+                                <?php post_form('event.done', ['id' => $event['id'], 'done' => $done ? '' : '1'], true); ?>
+                                    <button type="submit" class="btn sm"><?= $done ? 'Mark as not done' : icon('check', 14) . ' Mark as done' ?></button>
+                                </form>
+                            <?php endif; ?>
                             <?php confirm_action('event.delete', 'Remove', 'Remove this scheduled event?', ['id' => $event['id']]); ?>
+                            </div>
                         </div>
                     </div>
                 <?php endforeach; ?>

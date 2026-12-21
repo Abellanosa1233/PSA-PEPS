@@ -39,10 +39,10 @@ function settings_view(array $state): void
     $first = $importing ? 'admin' : (isset($tabs[(string) ($_GET['tab'] ?? '')]) ? (string) $_GET['tab'] : array_key_first($tabs));
     ?>
     <div class="page-head">
-        <div><h1>Settings</h1><p>Office details, leave allowances and the lists used across the system.<?= $builtInAdmin ? '' : ' Your photo and password are on <a href="' . h(page_url('my-profile')) . '">My profile</a>.' ?></p></div>
+        <div><h1>Settings</h1><p>Office details, leave allowances and the lists used across the system.<?= $builtInAdmin ? '' : ' Your photo, username and password are on <a href="' . h(page_url('my-profile')) . '">My profile</a>.' ?></p></div>
     </div>
     <?php if (!$tabs): ?>
-        <section class="card"><div class="empty"><strong>Nothing to set up here for your role</strong><span>Your photo and password are on <a href="<?= h(page_url('my-profile')) ?>">My profile</a>.</span></div></section>
+        <section class="card"><div class="empty"><strong>Nothing to set up here for your role</strong><span>Your photo, username and password are on <a href="<?= h(page_url('my-profile')) ?>">My profile</a>.</span></div></section>
         <?php return; endif; ?>
     <div class="settings-layout" data-settings-root>
         <nav class="settings-tabs" role="tablist" aria-label="Settings sections">

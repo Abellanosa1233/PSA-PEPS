@@ -122,7 +122,7 @@ Office hours are one general shift: 8:00–12:00 and 1:00–5:00, with lunch fro
 | Page | What it does |
 | --- | --- |
 | Overview | KPIs, weekly attendance chart, calendar with events, pending requests and who is out on official business today. Employees get their own: leave balances, today's attendance and clock in/out, schedule and announcements. |
-| Work calendar | Signed SOs, approved Travel Orders and leave, released COEs, company events and Philippine holidays, by month. HR can mark an event as a no-work day, which attendance and the DTR follow. |
+| Work calendar | Signed SOs, approved Travel Orders and leave, released COEs, company events and Philippine holidays, by month. HR can mark an event as a no-work day, which attendance and the DTR follow, or mark an event as done: it stays, crossed out, here and in today's schedule. |
 | Contact HR / HR requests | Employees send HR a request (topic, subject, message, attachment) and follow the replies. Attendance corrections arrive here too, and HR decides them inside the request. In **HR requests**, one HR member accepts a request; from then on only they can open and work on it, and they can pass it on to another HR member with a reason. The HR Head, Office Head and Super Admin can reassign any request or take it over. The employee always just sees "HR", and internal notes stay hidden from them. |
 | Mail | Internal mail between HR and employees with subjects, attachments, replies and an optional email alert. |
 | Chat | Instant messenger: one-to-one and group chats, pictures and files, emoji, GIFs, reactions, replies, edit/delete, "typing…" and "Seen". Chat stays inside the system; formal messages go through Mail. |
@@ -154,7 +154,7 @@ Everyone signs in with their own account. Someone who holds a role switches betw
 
 Nobody can approve, decide or issue their own requests, except the **Office Head**: with nobody above them in the office, they decide their own leave, Special and Travel Orders, attendance corrections and COEs (and are notified of them), and edit their own employee record (their CSS position still changes only with **Hand over Office Head**). Nobody can change their own role, attendance or employment status, and nobody else in HR can edit their own employee record. The rules are enforced on the server (`authorize_action()` in `api/lib/dispatch.php`, `api/lib/roles.php` and `scope_state_to_employee()` in `api/lib/state.php`), not only hidden in the menus. Offboarding or deleting an employee stops their sign-in immediately.
 
-Employee logins are created by HR in the **Add employee** / **Edit employee** form, under **Sign-in access**: a username and a temporary password, which the employee changes after signing in. Roles are given on each employee's PDS, under **Employment & access**.
+Employee logins are created by HR in the **Add employee** / **Edit employee** form, under **Sign-in access**: a username and a temporary password, which the employee changes after signing in. Under **My profile › Account** people change their own username and password (both ask for the current password), and send a new work email to HR to confirm. Roles are given on each employee's PDS, under **Employment & access**.
 
 ## Run it locally (XAMPP)
 

@@ -113,7 +113,8 @@ function self_schedule_card(array $state): void
     foreach ($today as $e) {
         $minutes = intdiv(strtotime($e['end']) - strtotime($e['start']), 60);
         $length = $minutes >= 60 ? (intdiv($minutes, 60) . ' hour' . (intdiv($minutes, 60) === 1 ? '' : 's') . ($minutes % 60 ? ' ' . ($minutes % 60) . ' min' : '')) : ($minutes . ' min');
-        echo '<div class="sched-item"><div class="t"><strong>' . h($e['start']) . '</strong></div><div class="rule"></div><div class="e"><strong>' . h($e['title']) . '</strong><small>' . h($length . ($e['detail'] ? ' · ' . $e['detail'] : '')) . '</small></div></div>';
+        $done = !empty($e['doneAt']);
+        echo '<div class="sched-item' . ($done ? ' is-done' : '') . '"><div class="t"><strong>' . h($e['start']) . '</strong></div><div class="rule"></div><div class="e"><strong>' . h($e['title']) . '</strong><small>' . ($done ? 'Done · ' : '') . h($length . ($e['detail'] ? ' · ' . $e['detail'] : '')) . '</small></div></div>';
     }
     echo '</div></section>';
 }
@@ -425,7 +426,7 @@ function calendar_event_updates(bool $allEvents, int $userId): array
     ensure_announcements(); // events.created_at / created_by on older databases
     $updates = [];
     $rows = q('SELECT id, event_date, start_time, title, importance, no_work, created_at FROM events
-                WHERE created_at >= ? AND (event_date >= CURDATE() OR no_work = 1) AND source IS NULL
+                WHERE created_at >= ? AND (event_date >= CURDATE() OR no_work = 1) AND source IS NULL AND (done_at IS NULL OR no_work = 1)
                   AND (created_by IS NULL OR created_by <> ?) ORDER BY created_at DESC LIMIT 5', [date('Y-m-d H:i:s', strtotime('-7 days')), $userId])->fetchAll();
     foreach ($rows as $e) {
         $updates[] = [
