@@ -63,21 +63,21 @@ function self_attendance_log(array $state, int $id): void
         $mon = $thisMonday->modify("-$i week");
         $weeks[$mon->format('Y-m-d')] = self_week_label($mon);
     }
-    // On Mondays the current week is nearly empty, so show last week by default.
-    $default = (int) $thisMonday->format('Ymd') === (int) str_replace('-', '', $state['today']) ? $thisMonday->modify('-1 week')->format('Y-m-d') : $thisMonday->format('Y-m-d');
-    $week = isset($weeks[(string) ($_GET['week'] ?? '')]) ? (string) $_GET['week'] : $default;
-    $mon = new DateTimeImmutable($week);
-    $card = dtr_card($people[$id], $mon, $mon->modify('+4 days'), $state['today']);
+    // Opens on the last 5 workdays, today included: any 7 days in a row hold exactly 5 (weekends are left out below).
+    $week = isset($weeks[(string) ($_GET['week'] ?? '')]) ? (string) $_GET['week'] : 'recent';
+    $weeks = ['recent' => 'Last 5 workdays'] + $weeks;
+    $from = new DateTimeImmutable($week === 'recent' ? $state['today'] : $week);
+    $card = $week === 'recent' ? dtr_card($people[$id], $from->modify('-6 days'), $from, $state['today']) : dtr_card($people[$id], $from, $from->modify('+4 days'), $state['today']);
     $lateFrom = ['amIn' => ATTENDANCE_AM_LATE, 'pmIn' => ATTENDANCE_PM_LATE];
 
-    echo '<section class="card self-attendance-log"><div class="card-head"><div><h3>Attendance log</h3><p class="muted self-log-hint">Review each day’s punches and hours for the selected week.</p></div>';
-    echo '<form method="get" action="' . h(page_url('my-attendance')) . '" class="toolbar self-filter"><select class="input sm" name="week" aria-label="Week">';
+    echo '<section class="card self-attendance-log" id="attendance-log"><div class="card-head"><div><h3>Attendance log</h3><p class="muted self-log-hint">' . ($week === 'recent' ? 'Your most recent workdays. Choose a week to look further back.' : 'Each day’s punches and hours for the selected week.') . '</p></div>';
+    echo '<form method="get" action="' . h(page_url('my-attendance')) . '#attendance-log" class="toolbar self-filter"><select class="input sm" name="week" aria-label="Days to show" onchange="this.form.submit()">';
     foreach ($weeks as $value => $label) echo '<option value="' . h($value) . '"' . ($value === $week ? ' selected' : '') . '>' . h($label) . '</option>';
-    echo '</select><button class="btn sm" type="submit">Show</button></form></div>';
+    echo '</select><noscript><button class="btn sm" type="submit">Show</button></noscript></form></div>';
     echo '<div class="table-wrap"><table class="data"><thead><tr><th scope="col">Date</th><th scope="col">Punches</th><th scope="col">Total hours</th><th scope="col">Status</th></tr></thead><tbody>';
     $shown = 0;
     foreach (array_reverse($card['rows']) as $row) {
-        if ($row['date'] > $state['today']) continue;
+        if ($row['date'] > $state['today'] || $row['weekend']) continue;
         $shown++;
         $slots = $row['slots'];
         $minutes = null;

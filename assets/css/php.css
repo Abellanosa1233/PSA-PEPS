@@ -5524,3 +5524,5 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
 @container (max-width: 700px) {
   .record-change-rows table.data tbody td:has(.dtr-change-times) { grid-column: 1 / -1; }
 }
+/* My attendance › Attendance log: choosing a week comes back to the log, clear of the top bar. */
+#attendance-log { scroll-margin-top: 84px; }
