@@ -52,26 +52,28 @@ function employee_leave_history_dialog(array $state, array $employee, array $bac
     }));
     $history = paginate($filteredLeaves, 'leavePage');
     ?>
+    <?php leave_live_dialogs(); ?>
     <dialog class="modal wide leave-history-dialog" id="leave-history-dialog" aria-labelledby="leave-history-title">
         <div class="modal-head">
             <div><h2 id="leave-history-title">Leave history</h2><p><?= h(employee_name($employee)) ?></p></div>
             <button class="sq" type="button" data-close-leave-history aria-label="Close"><?= icon('x', 14) ?></button>
         </div>
-        <form class="leave-history-filters" method="get" action="<?= h(page_url('pds')) ?>">
+        <form class="leave-history-filters" method="get" action="<?= h(page_url('pds')) ?>" data-live-search=".leave-history-body, .leave-history-pages">
             <?php foreach ($back as $key => $value): ?><input type="hidden" name="<?= h((string) $key) ?>" value="<?= h((string) $value) ?>"><?php endforeach; ?>
             <label class="field leave-history-search"><span>Search</span><input class="input" type="search" name="leaveSearch" value="<?= h($leaveSearch) ?>" placeholder="Search type, reason or status"></label>
             <label class="field"><span>From</span><input class="input" type="date" name="leaveFrom" value="<?= h($leaveFrom) ?>"></label>
             <label class="field"><span>To</span><input class="input" type="date" name="leaveTo" value="<?= h($leaveTo) ?>"></label>
             <label class="field"><span>Leave type</span><select class="input" name="leaveType"><option value="">All types</option><?php foreach (LEAVE_TYPES as $type): ?><option value="<?= h($type) ?>"<?= $leaveType === $type ? ' selected' : '' ?>><?= h($type) ?></option><?php endforeach; ?></select></label>
             <label class="field leave-history-status"><span>Status</span><select class="input" name="leaveStatus"><option value="">All statuses</option><?php foreach (['pending', 'approved', 'rejected', 'cancelled'] as $status): ?><option value="<?= h($status) ?>"<?= $leaveStatus === $status ? ' selected' : '' ?>><?= h(ucfirst($status)) ?></option><?php endforeach; ?></select></label>
-            <div class="leave-history-filter-actions"><button class="btn primary" type="submit">Apply filters</button></div>
+            <div class="leave-history-filter-actions"><noscript><button class="btn primary" type="submit">Apply filters</button></noscript>
+                <a class="btn" data-live-clear href="<?= h(page_url('pds', $back)) ?>"<?= $leaveSearch . $leaveFrom . $leaveTo . $leaveType . $leaveStatus === '' ? ' hidden' : '' ?>>Clear filters</a></div>
         </form>
         <div class="modal-body leave-history-body">
             <?php leave_table($state, $history['rows'], true, false, true); ?>
         </div>
-        <?php pagination($history, 'pds', $back + [
+        <div class="leave-history-pages"><?php pagination($history, 'pds', $back + [
             'leaveSearch' => $leaveSearch, 'leaveFrom' => $leaveFrom, 'leaveTo' => $leaveTo, 'leaveType' => $leaveType, 'leaveStatus' => $leaveStatus,
-        ], 'leave requests', 'leavePage'); ?>
+        ], 'leave requests', 'leavePage'); ?></div>
     </dialog>
     <script>
     (function () {

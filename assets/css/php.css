@@ -813,8 +813,8 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .pds-savebar .muted { margin-right: auto; font-size: 12.5px; }
 .pds-table td:first-child { font-weight: 600; }
 /* Time off: a leave request's details (leave_review_dialogs), opened by clicking its row. */
-.data tbody tr.is-clickable { cursor: pointer; }
-.data tbody tr.is-clickable:hover td { background: var(--surface-2); }
+.data tbody tr:is(.is-clickable, :has([data-leave-review])) { cursor: pointer; }
+.data tbody tr:is(.is-clickable, :has([data-leave-review])):hover td { background: var(--surface-2); }
 .leave-review-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .leave-review-facts > div { min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
 .leave-review-facts > div.wide { grid-column: 1 / -1; }
@@ -1430,19 +1430,7 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .web-directory .toolbar { border-bottom: 1px solid var(--line); }
 .web-directory .toolbar .input { width: auto; }
 .web-directory .toolbar .grow { min-width: min(220px, 100%); }
-.employee-search { position: relative; }
 .web-directory .employee-search .input { width: 100%; }
-:is(#employee-suggestions, #attendance-suggestions) {
-  position: absolute; inset: calc(100% + 4px) 0 auto; z-index: 5;
-  max-height: 280px; overflow-y: auto; padding: 4px;
-  border: 1px solid var(--line); border-radius: var(--radius);
-  background: var(--surface); box-shadow: var(--shadow);
-}
-:is(#employee-suggestions, #attendance-suggestions) [role="option"] { padding: 7px 9px; border-radius: var(--radius-sm); cursor: pointer; }
-:is(#employee-suggestions, #attendance-suggestions) [role="option"]:hover,
-:is(#employee-suggestions, #attendance-suggestions) [aria-selected="true"] { background: var(--surface-3); }
-:is(#employee-suggestions, #attendance-suggestions) :is(strong, small) { display: block; overflow-wrap: anywhere; }
-:is(#employee-suggestions, #attendance-suggestions) small { color: var(--fg-2); }
 .employee-profile { display: grid; gap: 20px; min-width: 0; }
 .employee-profile-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .employee-profile-person { display: flex; align-items: center; gap: 14px; min-width: 0; }
@@ -1559,7 +1547,7 @@ dialog.modal.work-calendar-day { width: min(620px, calc(100% - 32px)); }
 .leave-history-body table.data { table-layout: fixed; }
 .leave-history-body table.data th,
 .leave-history-body table.data td { padding: 14px 10px; overflow-wrap: anywhere; }
-.leave-history-dialog > .card-foot { flex: none; }
+.leave-history-pages { flex: none; }
 .web-directory .toolbar .muted { margin-left: auto; }
 .web-directory table .input.sm { min-width: 110px; }
 .page-head .actions form > input[type="date"] { width: auto; }

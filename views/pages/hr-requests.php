@@ -93,17 +93,18 @@ $filters = array_filter(['status' => $tab === 'new' ? '' : $tab, 'topic' => $top
             <a href="<?= h(page_url('hr-requests', array_filter(['status' => $key === 'new' ? '' : $key, 'topic' => $topic, 'q' => $search]))) ?>"<?= $key === $tab ? ' class="active" aria-current="page"' : '' ?>><?= h($label) ?><?= !empty($counts[$key]) ? '<span class="msg-pill">' . $counts[$key] . '</span>' : '' ?></a>
         <?php endforeach; ?>
     </nav>
-    <form class="card-body toolbar" method="get" action="<?= h(page_url('hr-requests')) ?>">
+    <form class="card-body toolbar" method="get" action="<?= h(page_url('hr-requests')) ?>" data-live-search=".hr-request-tabs, #hr-request-results">
         <?php if ($tab !== 'new'): ?><input type="hidden" name="status" value="<?= h($tab) ?>"><?php endif; ?>
-        <input class="input grow" type="search" name="q" value="<?= h($search) ?>" placeholder="Search employee, subject or message" aria-label="Search requests">
+        <input class="input grow" type="search" name="q" value="<?= h($search) ?>" placeholder="Search by employee name" aria-label="Search by employee name">
         <select class="input" name="topic" aria-label="Topic">
             <?php foreach (['' => 'All topics'] + HR_REQUEST_TOPICS as $value => $label): ?>
                 <option value="<?= h($value) ?>"<?= $value === $topic ? ' selected' : '' ?>><?= h($label) ?></option>
             <?php endforeach; ?>
         </select>
-        <button class="btn">Filter</button>
-        <?php if ($topic !== '' || $search !== '') link_to('hr-requests', 'Clear filters', $tab === 'new' ? [] : ['status' => $tab], 'btn ghost'); ?>
+        <noscript><button class="btn">Filter</button></noscript>
+        <a class="btn ghost" data-live-clear href="<?= h(page_url('hr-requests', $tab === 'new' ? [] : ['status' => $tab])) ?>"<?= $topic === '' && $search === '' ? ' hidden' : '' ?>>Clear filters</a>
     </form>
+    <div id="hr-request-results">
     <div class="table-wrap">
         <table class="data">
             <thead><tr><th scope="col">Employee</th><th scope="col">Request</th><th scope="col">Handled by</th><th scope="col">Status</th><th scope="col">Last update</th><th scope="col" class="num" aria-label="Open"></th></tr></thead>
@@ -133,6 +134,7 @@ $filters = array_filter(['status' => $tab === 'new' ? '' : $tab, 'topic' => $top
         </table>
     </div>
     <?php pagination($list, 'hr-requests', $filters, 'requests'); ?>
+    </div>
 </section>
 <script>
     // Clicking anywhere on a row opens that request (rows someone else handles stay locked).

@@ -90,7 +90,7 @@ $leaveList = function (array $list, string $empty) use ($employees) {
                         <a class="chip-btn<?= $value === $status ? ' on' : '' ?>" href="<?= h(page_url('time-off', ['status' => $value, 'type' => $type, 'q' => $search])) ?>"<?= $value === $status ? ' aria-current="page"' : '' ?>><?= h($label) ?> <span class="n"><?= $counts[$value] ?? 0 ?></span></a>
                     <?php endforeach; ?>
                 </div>
-                <?php get_form('time-off'); ?>
+                <form method="get" action="<?= h(page_url('time-off')) ?>" class="web-fields" data-live-search="#timeoff-panel-leave .timeoff-status-tabs, #timeoff-panel-leave .timeoff-match-count, #leave-request-results">
                 <input type="hidden" name="status" value="<?= h($status) ?>">
                 <input class="input sm timeoff-search" type="search" name="q" value="<?= h($search) ?>" placeholder="Find an employee" aria-label="Find an employee">
                 <select class="input sm timeoff-type" name="type" aria-label="Leave type">
@@ -98,11 +98,13 @@ $leaveList = function (array $list, string $empty) use ($employees) {
                         <option value="<?= h($value) ?>"<?= $type === $value ? ' selected' : '' ?>><?= h($label) ?></option>
                     <?php endforeach; ?>
                 </select>
-                <button class="btn sm">Filter</button></form>
-                <?php if ($search !== '' || $type !== ''): link_to('time-off', 'Clear', ['status' => $status], 'btn ghost sm timeoff-clear'); endif; ?>
-                <span class="muted timeoff-match-count"><?= count($requests) ?> <?= count($requests) === 1 ? 'request' : 'requests' ?></span>
+                <noscript><button class="btn sm">Filter</button></noscript></form>
+                <a class="btn ghost sm timeoff-clear" data-live-clear href="<?= h(page_url('time-off', ['status' => $status])) ?>"<?= $search === '' && $type === '' ? ' hidden' : '' ?>>Clear</a>
+                <span class="muted timeoff-match-count" role="status"><?= count($requests) ?> <?= count($requests) === 1 ? 'request' : 'requests' ?></span>
             </div>
         </div>
+        <?php leave_live_dialogs(); ?>
+        <div id="leave-request-results">
         <?php if ($requests): ?>
             <?php leave_table($state, $pageRows['rows'], true, false, false, false, true); ?>
             <?php pagination($pageRows, 'time-off', ['status' => $status, 'type' => $type, 'q' => $search], 'requests'); ?>
@@ -110,6 +112,7 @@ $leaveList = function (array $list, string $empty) use ($employees) {
             <div class="empty"><strong><?= $status === 'pending' && $search === '' && $type === '' ? 'No requests waiting' : 'No matching requests' ?></strong>
                 <span><?= $status === 'pending' && $search === '' && $type === '' ? 'New leave requests will appear here.' : 'Try another status or clear the filters.' ?></span></div>
         <?php endif; ?>
+        </div>
         </section>
         <section class="timeoff-tab-panel phone-cards" id="timeoff-panel-balances" role="tabpanel" aria-labelledby="timeoff-tab-balances" tabindex="0" data-timeoff-panel<?= $activeSection !== 'balances' ? ' hidden' : '' ?>>
             <?php leave_monitor_tab($state); ?>

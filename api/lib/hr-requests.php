@@ -310,9 +310,8 @@ function hr_requests_for_staff(string $topic, string $search): array
     $params = [];
     if ($topic !== '') { $where[] = 'r.topic = ?'; $params[] = $topic; }
     if ($search !== '') {
-        $where[] = "(r.subject LIKE ? OR CONCAT(e.first_name, ' ', e.last_name) LIKE ? OR EXISTS(SELECT 1 FROM hr_request_messages s WHERE s.request_id = r.id AND s.body LIKE ?))";
-        $like = '%' . addcslashes($search, '%_\\') . '%';
-        array_push($params, $like, $like, $like);
+        $where[] = "CONCAT(e.first_name, ' ', e.last_name) LIKE ?"; // the employee's name only
+        $params[] = '%' . addcslashes($search, '%_\\') . '%';
     }
     return q("SELECT r.*, e.first_name, e.last_name, e.title,
                      (SELECT COUNT(*) FROM hr_request_messages m WHERE m.request_id = r.id) AS message_count

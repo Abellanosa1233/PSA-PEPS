@@ -107,6 +107,30 @@ function leave_cancel_dialog(): void
     <?php
 }
 
+/* For a leave list that a live search replaces (assets/js/live-search.js): the Decline and Cancel boxes go before
+   the list, so they stay on the page and work for every request the search brings in. */
+function leave_live_dialogs(): void
+{
+    $GLOBALS['leaveDeclineUsed'] = $GLOBALS['leaveCancelUsed'] = true;
+    leave_decline_dialog();
+    leave_cancel_dialog();
+    ?>
+    <script>
+        // Clicking anywhere on a request's row opens its details (not the employee's name: that shows the employee).
+        document.addEventListener('click', function (event) {
+            if (event.target.matches('.leave-review-dialog')) { event.target.close(); return; }
+            var row = event.target.closest('tr');
+            var button = row && row.querySelector('[data-leave-review]');
+            var control = event.target.closest('a, button, input, select, textarea, summary, form');
+            if (!button || (control && control !== button)) return;
+            var dialog = document.getElementById(button.dataset.leaveReview);
+            dialog.showModal();
+            dialog.addEventListener('close', function () { button.focus(); }, { once: true });
+        });
+    </script>
+    <?php
+}
+
 function leave_decline_dialog(): void
 {
     if (empty($GLOBALS['leaveDeclineUsed']) || !empty($GLOBALS['leaveDeclineShown'])) return;
@@ -233,7 +257,7 @@ function leave_table(array $state, array $leaves, bool $canDecide = true, bool $
 
 /* The details of each leave request on the Time off page, opened by clicking its row: everything about the
    request, with Approve / Decline while it waits (not one's own request; Secretary and Temporary access decide
-   nothing: decision_allowed) and Cancel request where allowed. */
+   nothing: decision_allowed) and Cancel request where allowed. leave_live_dialogs() opens them. */
 function leave_review_dialogs(array $state, array $leaves, bool $canDecide, callable $canCancelLeave): void
 {
     $employees = array_column($state['employees'], null, 'id');
@@ -282,27 +306,7 @@ function leave_review_dialogs(array $state, array $leaves, bool $canDecide, call
                 <?php endif; ?>
             </div>
         </dialog>
-    <?php endforeach; ?>
-    <script>
-        (function () {
-            // Clicking anywhere on a request's row opens its details (not the employee's name: that shows the employee).
-            document.querySelectorAll('[data-leave-review]').forEach(function (button) {
-                var row = button.closest('tr');
-                var dialog = document.getElementById(button.dataset.leaveReview);
-                if (!row || !dialog) return;
-                row.classList.add('is-clickable');
-                var open = function () { dialog.showModal(); };
-                button.addEventListener('click', function (event) { event.stopPropagation(); open(); });
-                row.addEventListener('click', function (event) {
-                    if (event.target.closest('a, button, input, select, textarea, summary, form')) return;
-                    open();
-                });
-                dialog.addEventListener('close', function () { button.focus(); });
-                dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
-            });
-        }());
-    </script>
-    <?php
+    <?php endforeach;
 }
 
 /* One person's leave per leave type (leave_balance_for): the allowance or credits, the approved days (used), the days
@@ -409,7 +413,7 @@ function leave_monitor_tab(array $state): void
     <div class="card-head">
         <div><h3>Leave balances</h3><p>What each active employee has left in <?= h($filters['balYear']) ?>. Vacation and sick leave are earned credits, CTO is COC hours; pending requests aren’t deducted until approved. Click a row for the full picture.</p></div>
         <div class="leave-workbook-actions">
-            <a class="btn sm" href="<?= h(page_url('time-off', $query + ['export' => 'xlsx'])) ?>" title="The leave monitoring workbook for <?= h($filters['balYear']) ?>: monetized and non-monetized leave, COC and the leave logs"><?= icon('download') ?> Export Excel</a>
+            <a class="btn sm" id="leave-balance-export" href="<?= h(page_url('time-off', $query + ['export' => 'xlsx'])) ?>" title="The leave monitoring workbook for <?= h($filters['balYear']) ?>: monetized and non-monetized leave, COC and the leave logs"><?= icon('download') ?> Export Excel</a>
             <?php if (has_full_hr_access(current_user() ?? [])): ?>
             <details class="employee-import">
                 <summary class="btn sm"><?= icon('file') ?> Import Excel</summary>
@@ -445,7 +449,7 @@ function leave_monitor_tab(array $state): void
                     <a class="chip-btn<?= $value === $filters['balShow'] ? ' on' : '' ?>" href="<?= h(page_url('time-off', ['balShow' => $value, 'balPage' => null] + $query)) ?>"<?= $value === $filters['balShow'] ? ' aria-current="page"' : '' ?>><?= h($label) ?> <span class="n"><?= $monitor['counts'][$value] ?></span></a>
                 <?php endforeach; ?>
             </div>
-            <?php get_form('time-off'); ?>
+            <form method="get" action="<?= h(page_url('time-off')) ?>" class="web-fields" data-live-search=".leave-cat-tabs, .leave-balance-toolbar .timeoff-status-tabs, #leave-balance-results" data-live-links="#leave-balance-export">
             <input type="hidden" name="section" value="balances">
             <input type="hidden" name="balShow" value="<?= h($filters['balShow']) ?>">
             <input type="hidden" name="balCat" value="<?= h($filters['balCat']) ?>">
@@ -456,12 +460,25 @@ function leave_monitor_tab(array $state): void
             <select class="input sm timeoff-year" name="balYear" aria-label="Year">
                 <?php foreach ($monitor['years'] as $year): ?><option<?= $filters['balYear'] === $year ? ' selected' : '' ?>><?= h($year) ?></option><?php endforeach; ?>
             </select>
-            <button class="btn sm">Filter</button></form>
-            <?php link_to('time-off', 'Clear', ['section' => 'balances', 'balCat' => $filters['balCat']], 'btn ghost sm timeoff-clear'); ?>
+            <noscript><button class="btn sm">Filter</button></noscript></form>
+            <a class="btn ghost sm timeoff-clear" data-live-clear href="<?= h(page_url('time-off', ['section' => 'balances', 'balCat' => $filters['balCat']])) ?>">Clear</a>
         </div>
     </div>
+    <script>
+        // Clicking a person's row opens their leave for the year; also after a live search replaced the rows.
+        document.addEventListener('click', function (event) {
+            if (event.target.matches('.leave-balance-dialog')) { event.target.close(); return; }
+            var row = event.target.closest('tr');
+            var button = row && row.querySelector('[data-leave-balance]');
+            if (!button) return;
+            var dialog = document.getElementById(button.dataset.leaveBalance);
+            dialog.showModal();
+            dialog.addEventListener('close', function () { button.focus(); }, { once: true });
+        });
+    </script>
+    <div id="leave-balance-results">
     <?php if (!$page['rows']): ?>
-        <div class="empty"><strong>No employees match</strong><?php link_to('time-off', 'Clear filters', ['section' => 'balances', 'balCat' => $filters['balCat']], 'btn sm'); ?></div>
+        <div class="empty"><strong>No employees match</strong><?php link_to('time-off', 'Clear filters', ['section' => 'balances', 'balCat' => $filters['balCat']], 'btn sm'); ?></div></div>
         <?php return; endif; ?>
     <div class="table-wrap leave-monitor-wrap"><table class="data leave-monitor leave-monitor-<?= h($filters['balCat']) ?>">
         <?php
@@ -508,16 +525,12 @@ function leave_monitor_tab(array $state): void
     pagination($page, 'time-off', $query, 'employees', 'balPage');
     foreach ($page['rows'] as $row) leave_balance_dialog($state, $row, $filters['balYear']);
     ?>
+    </div>
     <script>
         (function () {
             var reopen = new URLSearchParams(location.search).get('leaveOpen'); // after HR changed their credits
-            document.querySelectorAll('[data-leave-balance]').forEach(function (button) {
-                var dialog = document.getElementById(button.dataset.leaveBalance);
-                button.closest('tr').addEventListener('click', function () { dialog.showModal(); });
-                dialog.addEventListener('close', function () { button.focus(); });
-                dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
-                if (reopen && button.dataset.leaveBalance === 'leave-balance-' + reopen) dialog.showModal();
-            });
+            var dialog = reopen && document.getElementById('leave-balance-' + reopen);
+            if (dialog) dialog.showModal();
         }());
     </script>
     <?php

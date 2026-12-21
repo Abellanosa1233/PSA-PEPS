@@ -165,23 +165,24 @@ function candidate_list(array $candidates, array $roleQuery): void
 {
     $query = $roleQuery + ['candidates' => 'all'];
     $search = trim((string) ($_GET['q'] ?? ''));
-    $matches = array_filter($candidates, function ($c) use ($search) { return $search === '' || mb_stripos($c['name'] . ' ' . $c['email'], $search) !== false; });
+    $matches = array_filter($candidates, function ($c) use ($search) { return $search === '' || mb_stripos($c['name'], $search) !== false; });
     $list = paginate($matches);
-    echo '<form method="get" class="card-body toolbar">';
-    hidden_inputs(['page' => 'recruitment'] + $query);
+    echo '<form method="get" action="' . h(page_url('recruitment')) . '" class="card-body toolbar" data-live-search="#candidate-count, #candidate-results">';
+    hidden_inputs($query);
     field('q', 'Find a candidate', $search, 'search', false);
-    echo '<button class="btn" type="submit">Filter</button>';
-    link_to('recruitment', 'Clear filters', $query, 'btn ghost');
-    echo '<span class="muted web-push">' . count($matches) . ' matches</span></form>';
+    echo '<noscript><button class="btn" type="submit">Filter</button></noscript>';
+    echo '<a class="btn ghost" data-live-clear href="' . h(page_url('recruitment', $query)) . '"' . ($search === '' ? ' hidden' : '') . '>Clear filters</a>';
+    echo '<span class="muted web-push" id="candidate-count" role="status">' . count($matches) . (count($matches) === 1 ? ' match' : ' matches') . '</span></form><div id="candidate-results">';
     if (!$matches) {
         echo '<div class="empty"><strong>No matching candidates</strong>';
         link_to('recruitment', 'Clear filters', $query, 'btn sm');
-        echo '</div>';
+        echo '</div></div>';
         return;
     }
     web_table(['Candidate', 'Email', 'Stage', 'Actions'], array_map(function ($candidate) use ($roleQuery) { return [$candidate['name'], $candidate['email'], $candidate['stage'], function () use ($candidate, $roleQuery) { return candidate_actions($candidate, $roleQuery['id']); }]; },
         $list['rows']));
     pagination($list, 'recruitment', $query + ['q' => $search], 'candidates');
+    echo '</div>';
 }
 
 function candidate_card(array $candidate, int $positionId): void

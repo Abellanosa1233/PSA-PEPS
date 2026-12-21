@@ -203,7 +203,8 @@ PSA-PEPS/
   views/partials/         shared forms, icons, the SO document and request form, the PDS form, the notification bell,
                           system access and roles, page-guide.php (the Help steps for every page)
   assets/css/             app.css (design tokens, light + dark), php.css, special-order.css
-  assets/js/              small enhancements (SO editor, chat, dialogs, live search, phone scan, page guides,
+  assets/js/              small enhancements (SO editor, chat, dialogs, phone scan, page guides, live-search.js for
+                          every search box: how to add one is explained at its top,
                           profile photo framing)
   api/index.php           profile photos and a JSON API
   api/config.php          settings and database connection (git-ignored; copy from config.example.php)

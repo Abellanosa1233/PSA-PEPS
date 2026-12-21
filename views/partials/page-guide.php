@@ -21,7 +21,7 @@ function page_guides(): array
             ['Announcements and schedule', 'News from HR and what is coming up this week.'],
         ]],
         'pds' => ['title' => 'Personal Data Sheet', 'hr' => [
-            ['Find someone', 'Type a name in the search box and press Enter, or use the filters. Click anyone’s row to open their Personal Data Sheet.'],
+            ['Find someone', 'Type a name in the search box, or use the filters: the list updates as you type. Click anyone’s row to open their Personal Data Sheet.'],
             ['Add an employee', 'Choose <strong>Add employee</strong> and fill in their name and position. Email and start date can be added later.', 'full'],
             ['Give someone a login', 'Open them → <strong>Employment &amp; access</strong> → <strong>Employment &amp; sign-in</strong>, and set their username and sign-in email. Their role is chosen in <strong>Settings › Roles &amp; access</strong>.', 'full'],
             ['Salary grade', 'Set it in <strong>Employment &amp; access</strong> → <strong>Employment &amp; sign-in</strong>. Everyone at SG ' . COE_FOCAL_MIN_GRADE . ' and above is a COE focal person and verifies COE requests.', 'full'],

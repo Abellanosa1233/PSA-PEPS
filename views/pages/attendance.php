@@ -21,9 +21,6 @@ foreach ($records as [$person, $record, $onLeave]) {
 $people = array_filter($records, function ($item) use ($search) { return $search === '' || mb_stripos(employee_name($item[0]), $search) !== false; });
 $filters = ['q' => $search];
 $pageRows = paginate($people, 'p', 10);
-$searchIndex = $future ? [] : array_values(array_map(function ($item) {
-    return ['name' => employee_name($item[0]), 'title' => $item[0]['title']];
-}, $records));
 $now = new DateTimeImmutable();
 // Full-day leave that date: empId => leave type. Like the DTR, these people (and those on an SO/TO)
 // show the leave type or order number instead of clock times, and aren't counted as working.
@@ -158,18 +155,19 @@ $orderLabel = function (int $empId) use ($date): string {
         </div>
         <?php if ($canEdit): ?><span class="attendance-edit-hint">Edit a day’s times; the employee is notified and their DTR shows the change.</span><?php else: ?><span class="attendance-readonly">Read-only</span><?php endif; ?>
     </div>
-    <form class="card-body toolbar attendance-directory-filter" method="get" action="<?= h(page_url('attendance')) ?>">
+    <form class="card-body toolbar attendance-directory-filter" method="get" action="<?= h(page_url('attendance')) ?>" data-live-search=".attendance-match-count, #attendance-results"
+        data-live-links=".attendance-date-controls a, .attendance-date-controls input[name=q], #attendance-edit form">
         <input type="hidden" name="date" value="<?= h($date) ?>">
         <div class="grow employee-search">
-            <input class="input" type="search" name="q" placeholder="Find a person" aria-label="Find a person" value="<?= h($search) ?>">
-            <div id="attendance-suggestions" role="listbox" aria-label="Attendance search suggestions" data-employees="<?= html_json($searchIndex) ?>" hidden></div>
+            <input autocomplete="off" class="input" type="search" name="q" placeholder="Find a person" aria-label="Find a person" value="<?= h($search) ?>">
         </div>
         <div class="attendance-filter-actions">
-            <button class="btn primary">Filter</button>
-            <?php link_to('attendance', 'Clear filters', ['date' => $date], 'btn ghost'); ?>
+            <noscript><button class="btn primary">Filter</button></noscript>
+            <a class="btn ghost" data-live-clear href="<?= h(page_url('attendance', ['date' => $date])) ?>"<?= $search === '' ? ' hidden' : '' ?>>Clear filters</a>
         </div>
-        <?php if (!$future): ?><span class="attendance-match-count"><strong><?= count($people) ?></strong> matches</span><?php endif; ?>
+        <?php if (!$future): ?><span class="attendance-match-count" role="status"><strong><?= count($people) ?></strong> <?= count($people) === 1 ? 'match' : 'matches' ?></span><?php endif; ?>
     </form>
+    <div id="attendance-results">
     <?php if ($future || !$people): ?>
         <div class="empty"><strong><?= $future ? "This day hasn't happened yet" : 'Nobody matches' ?></strong>
             <?php if (!$future && $search !== '') link_to('attendance', 'Clear filters', ['date' => $date], 'btn sm'); ?>
@@ -272,6 +270,7 @@ $orderLabel = function (int $empId) use ($date): string {
         </div>
         <?php pagination($pageRows, 'attendance', ['date' => $date] + $filters, 'employees'); ?>
     <?php endif; ?>
+    </div>
 </section>
 <?php hr_time_changes_card(); ?>
 <?php if ($canEdit && !$future): ?>
@@ -323,5 +322,4 @@ $orderLabel = function (int $empId) use ($date): string {
 }());
 </script>
 <?php endif; ?>
-<script src="<?= h(versioned_asset('assets/js/employee-search.js')) ?>" defer></script>
 </div>

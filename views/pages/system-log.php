@@ -19,22 +19,22 @@ function system_log_view(array $state): void
     <div class="page-head">
         <div><h1>System log</h1><p>Every change made in the system: who did it, with which role, to whom and when. Entries can’t be edited or deleted.</p></div>
         <div class="actions">
-            <a class="btn" href="<?= h(page_url('system-log', $query + ['export' => 'csv'])) ?>"><?= icon('download') ?> Download CSV</a>
+            <a class="btn" id="system-log-export" href="<?= h(page_url('system-log', $query + ['export' => 'csv'])) ?>"><?= icon('download') ?> Download CSV</a>
         </div>
     </div>
 
     <section class="card system-log-filters">
         <div class="card-body">
-            <?php get_form('system-log'); ?>
-                <?php field('q', 'Search', $filters['q'], 'search', false, '', ['placeholder' => 'Name, action or record']); ?>
+            <form method="get" action="<?= h(page_url('system-log')) ?>" class="web-fields" data-live-search=".system-log-card" data-live-links="#system-log-export">
+                <?php field('q', 'Search', $filters['q'], 'search', false, '', ['placeholder' => 'Search by name']); ?>
                 <?php choice('category', 'Area', ['' => 'All areas'] + options(SYSTEM_LOG_CATEGORIES), $filters['category']); ?>
                 <?php choice('emp', 'Employee', ['' => 'Anyone'] + $employees, $filters['emp'] ?: ''); ?>
                 <?php choice('outcome', 'Result', ['' => 'Any result'] + $outcomes, $filters['outcome']); ?>
                 <?php field('from', 'From', $filters['from'], 'date', false); ?>
                 <?php field('to', 'To', $filters['to'], 'date', false); ?>
                 <div class="system-log-filter-actions">
-                    <button type="submit" class="btn primary">Apply filters</button>
-                    <?php if ($query): ?><a class="btn" href="<?= h(page_url('system-log')) ?>">Clear</a><?php endif; ?>
+                    <noscript><button type="submit" class="btn primary">Apply filters</button></noscript>
+                    <a class="btn" data-live-clear href="<?= h(page_url('system-log')) ?>"<?= $query ? '' : ' hidden' ?>>Clear filters</a>
                 </div>
             </form>
         </div>

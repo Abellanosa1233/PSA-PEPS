@@ -34,9 +34,11 @@
   }
 
   async function refreshPage() {
-    const response = await fetch(window.location.href, { cache: 'no-store', credentials: 'same-origin' });
+    const address = window.location.href;
+    const response = await fetch(address, { cache: 'no-store', credentials: 'same-origin' });
     if (!response.ok) return false;
     const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+    if (window.location.href !== address) return false; // the search changed the list meanwhile: next check
     const nextPage = next.querySelector('[data-msg-sig]');
     if (!nextPage) return false; // signed out or the page changed: leave it to session-status.js
     const thread = document.querySelector('[data-live="thread"]');

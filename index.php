@@ -451,7 +451,7 @@ try {
         require __DIR__ . '/views/pages/coe-requests.php';
         exit;
     }
-    if (($_SERVER['HTTP_X_HORIZON_VIEW'] ?? '') !== 'employee-search') {
+    if (($_SERVER['HTTP_X_HORIZON_VIEW'] ?? '') !== 'live-search') { // assets/js/live-search.js reads only the list
         $notice = $_SESSION['web_notice'] ?? '';
         unset($_SESSION['web_notice']);
         if (($_SESSION['web_form_error']['page'] ?? null) === $page) {

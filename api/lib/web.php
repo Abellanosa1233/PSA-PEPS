@@ -379,7 +379,7 @@ function employee_list(array $state, ?array $todayStatuses = null): array
     $todayStatus = (string) ($_GET['todayStatus'] ?? '');
     $role = (string) ($_GET['role'] ?? '');
     if ($todayStatus !== '' && $todayStatuses === null) $todayStatuses = employee_today_statuses($state);
-    return array_values(array_filter($state['employees'], function ($e) use ($search, $status, $type, $todayStatus, $todayStatuses, $role) { return ($search === '' || mb_stripos(employee_name($e) . ' ' . $e['email'] . ' ' . $e['title'], $search) !== false)
+    return array_values(array_filter($state['employees'], function ($e) use ($search, $status, $type, $todayStatus, $todayStatuses, $role) { return ($search === '' || mb_stripos(employee_name($e), $search) !== false)
         && ($status === '' || $e['status'] === $status)
         && ($type === '' || $e['type'] === $type)
         && employee_role_matches((int) $e['id'], $role)

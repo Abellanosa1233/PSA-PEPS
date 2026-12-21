@@ -519,9 +519,10 @@ function system_log_where(array $f): array
     $where = [];
     $args = [];
     if ($f['q'] !== '') {
-        $where[] = '(summary LIKE ? OR actor_name LIKE ? OR actor_role LIKE ?)';
+        // Names only: who did it, or the employee it was about.
+        $where[] = "(actor_name LIKE ? OR target_emp_id IN (SELECT id FROM employees WHERE CONCAT(first_name, ' ', last_name) LIKE ?))";
         $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $f['q']) . '%';
-        array_push($args, $like, $like, $like);
+        array_push($args, $like, $like);
     }
     if ($f['category'] !== '') { $where[] = 'category = ?'; $args[] = $f['category']; }
     if ($f['outcome'] !== '') { $where[] = 'outcome = ?'; $args[] = $f['outcome']; }

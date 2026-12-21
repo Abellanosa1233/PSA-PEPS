@@ -133,7 +133,7 @@
     state.listKey = key;
     const ul = $('chat-list');
     ul.replaceChildren();
-    const rows = state.list.filter((c) => !filter || (c.title + ' ' + c.preview).toLowerCase().includes(filter));
+    const rows = state.list.filter((c) => !filter || c.title.toLowerCase().includes(filter));
     if (!rows.length) {
       ul.append(el('li', { class: 'chat-list-empty', text: state.list.length ? 'No chats match your search.' : 'No chats yet. Start one with the pencil button.' }));
       return;
@@ -815,9 +815,9 @@
       const online = state.presence[c.id] && state.presence[c.id].online;
       const inner = [avatar(c.name, { online }), el('span', { class: 'chat-person-text' }, [el('strong', { text: c.name }), el('small', { text: c.role })])];
       if (mode === 'start') {
-        ul.append(el('li', { dataset: { search: (c.name + ' ' + c.role).toLowerCase() } }, el('button', { type: 'button', class: 'chat-person', onclick: () => startWith(c.id) }, inner)));
+        ul.append(el('li', { dataset: { search: c.name.toLowerCase() } }, el('button', { type: 'button', class: 'chat-person', onclick: () => startWith(c.id) }, inner)));
       } else {
-        ul.append(el('li', { dataset: { search: (c.name + ' ' + c.role).toLowerCase() } }, el('label', { class: 'chat-person' }, [
+        ul.append(el('li', { dataset: { search: c.name.toLowerCase() } }, el('label', { class: 'chat-person' }, [
           ...inner, el('input', { type: 'checkbox', name: 'members', value: c.id, class: 'chat-check' }),
         ])));
       }

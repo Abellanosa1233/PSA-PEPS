@@ -148,17 +148,6 @@ function employee_directory(array $state, string $page): void
 {
     $todayStatuses = employee_today_statuses($state);
     $list = employee_list($state, $todayStatuses);
-    $searchIndex = array_values(array_map(function ($person) use ($todayStatuses, $page) {
-        return [
-            'name' => employee_name($person),
-            'email' => $person['email'],
-            'title' => $person['title'],
-            'type' => $person['type'],
-            'status' => $person['status'],
-            'todayStatus' => $todayStatuses[$person['id']] ?? 'none',
-            'profile' => page_url($page, ['id' => $person['id']]),
-        ];
-    }, $state['employees']));
     $filters = array_intersect_key($_GET, array_flip(['q', 'status', 'type', 'todayStatus', 'role']));
     $pagination = paginate($list, 'p', 10);
     $accounts = (array) ($state['accounts'] ?? []);
@@ -185,11 +174,10 @@ function employee_directory(array $state, string $page): void
         </div>
     </div>
     <section class="card web-directory" id="employee-directory">
-        <form class="card-body toolbar" method="get" action="<?= h(page_url($page)) ?>">
+        <form class="card-body toolbar" method="get" action="<?= h(page_url($page)) ?>" data-live-search="#employee-count, #employee-results"
+            data-live-links="#employee-export, [data-add-employee], #add-employee form">
             <div class="grow employee-search">
-                <input class="input" name="q" type="search" placeholder="Search by name, email or title" aria-label="Search by name, email or title" value="<?= h($_GET['q'] ?? '') ?>">
-                <div id="employee-suggestions" role="listbox" aria-label="Employee suggestions"
-                    data-employees="<?= html_json($searchIndex) ?>" hidden></div>
+                <input class="input" name="q" type="search" autocomplete="off" placeholder="Search by name" aria-label="Search by name" value="<?= h($_GET['q'] ?? '') ?>">
             </div>
             <?php foreach ([
                 ['type', 'Employment type', ['' => 'All types'] + options(EMPLOYEE_TYPES), ''],
@@ -203,7 +191,8 @@ function employee_directory(array $state, string $page): void
                     <?php endforeach; ?>
                 </select>
             <?php endforeach; ?>
-            <?php link_to($page, 'Clear filters', [], 'btn ghost'); ?>
+            <noscript><button class="btn">Filter</button></noscript>
+            <a class="btn ghost" data-live-clear href="<?= h(page_url($page)) ?>">Clear filters</a>
             <span class="muted" id="employee-count" role="status"><?= count($list) ?> <?= count($list) === 1 ? 'person' : 'people' ?></span>
         </form>
         <div id="employee-results">
@@ -232,7 +221,6 @@ function employee_directory(array $state, string $page): void
         <?php pagination($pagination, $page, $filters, 'employees'); ?>
         </div>
     </section>
-    <script src="<?= h(versioned_asset('assets/js/employee-search.js')) ?>" defer></script>
     <script>
         // Clicking anywhere on a person's row opens their PDS, like the other lists (links and buttons keep their own action).
         document.addEventListener('click', function (event) {

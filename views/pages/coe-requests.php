@@ -18,14 +18,11 @@ if ($selectedId === 0) {
             return [$b['sentAt'] ?? $b['createdAt'], (int) $b['id']] <=> [$a['sentAt'] ?? $a['createdAt'], (int) $a['id']];
         });
         if (!$fragment) {
-            foreach ($requests as $request) {
-                $suggestions[] = $request['employeeName'];
-                $suggestions[] = $request['purpose'];
-            }
+            foreach ($requests as $request) $suggestions[] = $request['employeeName'];
         }
         if ($search !== '') {
             $requests = array_values(array_filter($requests, function ($request) use ($search) {
-                foreach ([$request['employeeName'], $request['displayName'], $request['purpose']] as $value) {
+                foreach ([$request['employeeName'], $request['displayName']] as $value) {
                     if (mb_stripos($value, $search) !== false) return true;
                 }
                 return false;
@@ -62,7 +59,7 @@ $rows = array_map(function ($request) {
         <?php if ($archive): ?>
             <form class="toolbar coe-archive-search" method="get" action="<?= h(page_url('coe-requests')) ?>" data-coe-archive-search>
                 <input type="hidden" name="archive" value="1">
-                <input class="input grow" name="q" type="search" value="<?= h($search) ?>" placeholder="Search requester or project" aria-label="Search requester or project"
+                <input class="input grow" name="q" type="search" value="<?= h($search) ?>" placeholder="Search by requester name" aria-label="Search by requester name"
                     autocomplete="off" list="coe-archive-suggestions">
                 <datalist id="coe-archive-suggestions" data-options="<?= html_json(array_values(array_unique($suggestions))) ?>"></datalist>
                 <button type="submit" class="btn">Search</button>

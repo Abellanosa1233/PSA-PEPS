@@ -48,9 +48,12 @@ $steps = [
     ['On the calendar', 'The activity and names are added to the calendar for each day.'],
 ];
 if ($search !== '') {
-    $orders = array_values(array_filter($orders, function ($o) use ($search, $groups, $nameOf) {
-        $haystack = $o['purpose'] . ' ' . $o['destination'] . ' ' . special_order_plain_text((string) $o['soNumber']) . ' ' . implode(' ', array_map(function ($m) use ($nameOf) { return $nameOf($m['empId']); }, $groups[$o['docId']] ?? [$o]));
-        return mb_stripos($haystack, $search) !== false;
+    $orders = array_values(array_filter($orders, function ($o) use ($search, $groups, $nameOf, $isAdmin) {
+        if (!$isAdmin) { // their own orders: there is no name to search, so the activity, venue or number
+            return mb_stripos($o['purpose'] . ' ' . $o['destination'] . ' ' . special_order_plain_text((string) $o['soNumber']), $search) !== false;
+        }
+        foreach ($groups[$o['docId']] ?? [$o] as $m) if (mb_stripos($nameOf($m['empId']), $search) !== false) return true;
+        return false;
     }));
 }
 // A notification's link (special_order_link): ?open=<request id> shows that SO's details, on its page of the list.
@@ -120,11 +123,11 @@ $editFields = function (array $o) {
         </span>
     </nav>
     <?php if ($archive): ?>
-        <form class="toolbar" method="get" action="<?= h(page_url('special-orders')) ?>">
+        <form class="toolbar" method="get" action="<?= h(page_url('special-orders')) ?>" data-live-search="#so-requests-dashboard > .web-card, #so-dialogs">
             <input type="hidden" name="archive" value="1">
             <?php if ($stage !== ''): ?><input type="hidden" name="stage" value="<?= h($stage) ?>"><?php endif; ?>
-            <input class="input grow" name="q" type="search" value="<?= h($search) ?>" placeholder="<?= $isAdmin ? 'Search employee, activity or SO number' : 'Search activity or SO number' ?>" aria-label="Search">
-            <button type="submit" class="btn">Search</button>
+            <input class="input grow" name="q" type="search" value="<?= h($search) ?>" placeholder="<?= $isAdmin ? 'Search by employee name' : 'Search activity or SO number' ?>" aria-label="Search">
+            <noscript><button type="submit" class="btn">Search</button></noscript>
         </form>
     <?php endif; ?>
     <?php
@@ -168,6 +171,7 @@ $editFields = function (array $o) {
     pagination($pageRows, 'special-orders', $listQuery, 'requests');
     echo '</section>';
     ?>
+    <div id="so-dialogs">
     <?php foreach ($rows as $index => $o):
         $stage = special_order_stage($o);
         $members = $groups[$o['docId']] ?? [$o];
@@ -345,14 +349,13 @@ $editFields = function (array $o) {
             <?php endif; ?>
         </dialog>
     <?php endforeach; ?>
+    </div>
 </div>
 <script>
     (function () {
         var dashboard = document.getElementById('so-requests-dashboard');
-        dashboard.querySelectorAll('dialog[id^="so-details-"]').forEach(function (dialog) {
-            dialog.addEventListener('click', function (event) {
-                if (event.target === dialog) dialog.close();
-            });
+        dashboard.addEventListener('click', function (event) { // a click beside the dialog closes it
+            if (event.target.matches('dialog[id^="so-details-"]')) event.target.close();
         });
         dashboard.querySelectorAll('details[data-so-edit] form.web-fields').forEach(function (form) {
             var save = form.querySelector('button[type="submit"]');

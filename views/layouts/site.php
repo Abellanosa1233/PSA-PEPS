@@ -316,6 +316,7 @@
     <script src="<?= h(versioned_asset('assets/js/page-guide.js')) ?>" defer></script>
     <?php if (in_array($page, ['my-profile', 'preferences'], true)): ?><script src="<?= h(versioned_asset('assets/js/photo-crop.js')) ?>" defer></script><?php endif; ?>
     <script src="<?= h(versioned_asset('assets/js/messages-live.js')) ?>" defer></script>
+    <script src="<?= h(versioned_asset('assets/js/live-search.js')) ?>" defer></script>
     <?php if (in_array($page, ['recruitment', 'pds', 'preferences'], true)): ?>
         <script src="<?= h(versioned_asset('assets/js/employee-position.js')) ?>" defer></script>
         <script src="<?= h(versioned_asset('assets/js/system-access.js')) ?>" defer></script>

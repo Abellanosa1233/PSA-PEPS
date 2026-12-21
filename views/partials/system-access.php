@@ -193,7 +193,7 @@ function roles_access_card(array $state): void
     $rows = array_values(array_filter($people, function ($r) use ($search, $show, $status) {
         if ($status === '' && $search === '' && !$r['active']) return false; // a search finds people who left too
         if ($status === 'inactive' && $r['active']) return false;
-        if ($search !== '' && stripos($r['name'] . ' ' . $r['title'] . ' ' . $r['username'], $search) === false) return false;
+        if ($search !== '' && mb_stripos($r['name'], $search) === false) return false;
         if ($show === 'roles') return !in_array($r['role'], ['', 'nologin'], true) || $r['expired'];
         if ($show === 'none') return in_array($r['role'], ['', 'nologin'], true) && !$r['expired'];
         return true;
@@ -201,15 +201,15 @@ function roles_access_card(array $state): void
     $rank = ['super' => 0, 'developer' => 0, 'office_head' => 1, 'hr_head' => 2, 'admin' => 3, 'secretary' => 4, 'temporary' => 5, '' => 6, 'nologin' => 7];
     usort($rows, function ($a, $b) use ($rank) { return [!$a['active'], $rank[$a['expired'] ? '' : $a['role']] ?? 6, $a['name']] <=> [!$b['active'], $rank[$b['expired'] ? '' : $b['role']] ?? 6, $b['name']]; });
 
-    echo '<form method="get" action="' . h(page_url('preferences')) . '" class="settings-access-filters" data-access-search><input type="hidden" name="tab" value="access">'
-        . '<input class="input" type="search" name="accessQ" value="' . h($search) . '" placeholder="Find a person or position" aria-label="Find a person or position">'
+    echo '<form method="get" action="' . h(page_url('preferences')) . '" class="settings-access-filters" data-live-search="[data-access-count], #access-results, #access-dialogs" data-live-drop=".settings-access-dialog"><input type="hidden" name="tab" value="access">'
+        . '<input class="input" type="search" name="accessQ" value="' . h($search) . '" placeholder="Search by name" aria-label="Search by name">'
         . '<select class="input" name="accessShow" aria-label="Show">';
     foreach (['' => 'Everyone', 'roles' => 'With a role', 'none' => 'Employee only'] as $value => $label) echo '<option value="' . h($value) . '"' . ($show === $value ? ' selected' : '') . '>' . h($label) . '</option>';
     echo '</select><select class="input" name="accessStatus" aria-label="Status">';
     foreach (['' => 'Active', 'inactive' => 'Inactive', 'all' => 'Active and inactive'] as $value => $label) echo '<option value="' . h($value) . '"' . ($status === $value ? ' selected' : '') . '>' . h($label) . '</option>';
-    // The list follows the filters as you type (assets/js/access-search.js); the button is for browsers without JavaScript.
+    // The list follows the filters as you type (assets/js/live-search.js); the button is for browsers without JavaScript.
     echo '</select><noscript><button class="btn" type="submit">Filter</button></noscript>';
-    echo '<a class="btn ghost" data-access-clear href="' . h(page_url('preferences', ['tab' => 'access'])) . '"' . ($search !== '' || $show !== '' || $status !== '' ? '' : ' hidden') . '>Clear</a>';
+    echo '<a class="btn ghost" data-live-clear href="' . h(page_url('preferences', ['tab' => 'access'])) . '"' . ($search !== '' || $show !== '' || $status !== '' ? '' : ' hidden') . '>Clear</a>';
     $inactive = $status === 'inactive' ? 0 : count(array_filter($rows, function ($r) { return !$r['active']; }));
     echo '<span class="muted" role="status" data-access-count>' . count($rows) . ' ' . (count($rows) === 1 ? 'person' : 'people') . ($inactive ? ' (' . $inactive . ' inactive)' : '') . '</span></form>';
 
@@ -248,7 +248,7 @@ function roles_access_card(array $state): void
         employee_status_controls($state, $employee);
         echo '</div><p class="settings-access-pds"><a href="' . h(page_url('pds', ['id' => $employee['id'], 'tab' => 'record'])) . '">Open their Personal Data Sheet</a></p></div></dialog>';
     }
-    echo '</div><script src="' . h(versioned_asset('assets/js/access-search.js')) . '" defer></script>';
+    echo '</div>';
     echo '<script>document.addEventListener("click", function (event) {'
         . ' var trigger = event.target.closest("[data-access-open]"); if (!trigger) return;'
         . ' if (trigger.tagName === "TR" && event.target.closest("a, button, input, select, summary, form")) return;'

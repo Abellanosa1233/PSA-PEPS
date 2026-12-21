@@ -9,7 +9,7 @@ $search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 if ($search !== '') {
     $threads = array_values(array_filter($threads, function ($t) use ($search) {
         $other = message_person($t['other'] ?? 0);
-        return mb_stripos(($t['subject'] ?? '') . ' ' . $other['name'] . ' ' . $t['last']['body'], $search) !== false;
+        return mb_stripos($other['name'], $search) !== false;
     }));
 }
 $unread = message_unread_count($meId);
@@ -49,10 +49,10 @@ $to = (int) ($_GET['to'] ?? 0); // "Message" links elsewhere can preselect the r
                 <a href="<?= h(page_url('messages')) ?>"<?= $box === 'inbox' ? ' class="active" aria-current="page"' : '' ?>><?= icon('inbox', 16) ?>Inbox<?= $unread ? '<span class="msg-pill">' . $unread . '</span>' : '' ?></a>
                 <a href="<?= h(page_url('messages', ['box' => 'sent'])) ?>"<?= $box === 'sent' ? ' class="active" aria-current="page"' : '' ?>><?= icon('send', 15) ?>Sent</a>
             </nav>
-            <form class="msg-search" method="get" action="<?= h(page_url('messages')) ?>" role="search">
+            <form class="msg-search" method="get" action="<?= h(page_url('messages')) ?>" role="search" data-live-search="[data-live=list]">
                 <?php if ($box === 'sent'): ?><input type="hidden" name="box" value="sent"><?php endif; ?>
                 <?= icon('search', 16) ?>
-                <input name="q" type="search" value="<?= h($search) ?>" placeholder="Search name, subject or message" aria-label="Search messages">
+                <input name="q" type="search" value="<?= h($search) ?>" placeholder="Search by name" aria-label="Search by name">
             </form>
         </div>
         <div data-live="list">
@@ -60,7 +60,7 @@ $to = (int) ($_GET['to'] ?? 0); // "Message" links elsewhere can preselect the r
                 <div class="msg-empty">
                     <span class="msg-empty-icon"><?= icon($search !== '' ? 'search' : ($box === 'sent' ? 'send' : 'inbox'), 28) ?></span>
                     <strong><?= $search !== '' ? 'No conversations match “' . h($search) . '”' : ($box === 'sent' ? 'No sent messages yet' : 'Your inbox is empty') ?></strong>
-                    <p><?= $search !== '' ? 'Try a different name or word.' : 'Use New message to write to HR or an employee. New messages show up here by themselves.' ?></p>
+                    <p><?= $search !== '' ? 'Try a different name.' : 'Use New message to write to HR or an employee. New messages show up here by themselves.' ?></p>
                 </div>
             <?php else: ?>
                 <ul class="msg-list">
