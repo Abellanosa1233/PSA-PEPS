@@ -27,32 +27,6 @@ foreach ($holidayYears[$first->format('Y')] ?? [] as $md => [$name, $type]) {
     if ($type !== 'working' && substr($md, 0, 2) === $first->format('m')) $holidays[$first->format('Y-') . $md] = $name; // a working day isn't a day off
 }
 
-/* One day of one employee's DTR, as the calendar shows it: [status, label, times]. */
-$dayStatus = function (array $row, array $p) use ($today): array {
-    $s = $row['slots'];
-    $arrive = $s['amIn'] ?? $s['pmIn'];
-    $leave = $s['otOut'] ?? $s['pmOut'] ?? $s['amOut'];
-    $times = $arrive !== null ? date('g:i A', strtotime($arrive)) . ($leave !== null && $leave !== $arrive ? ' – ' . date('g:i A', strtotime($leave)) : '') : '';
-    $outside = $row['date'] < $p['startDate'] || ($p['endDate'] && $row['date'] > $p['endDate']);
-    if ($outside) return ['outside', '', ''];
-    if ($arrive !== null || $leave !== null) {
-        // Late in the morning (after 8:00) or back late from lunch (after 1:00); attendance_late skips days off and halves with no duty.
-        $late = attendance_late('amIn', $s['amIn'], $row) || attendance_late('pmIn', $s['pmIn'], $row);
-        if ($row['date'] < $today && ($leave === null || $leave === $arrive)) return ['incomplete', 'No time-out', $times];
-        if ($row['early']) return [$late ? 'late' : 'early', $late ? 'Late · left early' : 'Left early', $times]; // timed out during duty hours
-        return [$late ? 'late' : 'present', $late ? 'Late' : 'On time', $times];
-    }
-    if ($row['kind'] === 'leave') return ['leave', $row['note'], ''];
-    if ($row['kind'] === 'no_work') return ['nowork', $row['note'], ''];
-    if ($row['kind'] === 'holiday') return ['holiday', $row['note'], ''];
-    if ($row['kind'] !== '') return ['order', $row['note'], ''];
-    if ($row['weekend']) return ['weekend', '', ''];
-    if ($row['note'] === 'Remote work') return ['remote', 'Remote work', ''];
-    if ($row['date'] > $today) return ['future', '', ''];
-    if ($row['date'] === $today) return ['pending', 'No time-in yet', ''];
-    return ['absent', 'Absent', ''];
-};
-
 $cards = [];
 foreach ($single ? [$single] : array_filter($people, $employed) as $p) $cards[(int) $p['id']] = dtr_card($p, $first, $last, $today);
 
@@ -61,7 +35,7 @@ $days = [];
 $totals = ['present' => 0, 'late' => 0, 'early' => 0, 'incomplete' => 0, 'absent' => 0, 'leave' => 0, 'order' => 0];
 foreach ($cards as $id => $card) {
     foreach ($card['rows'] as $row) {
-        [$status, $label, $times] = $dayStatus($row, $people[$id]);
+        [$status, $label, $times] = attendance_day_status($row, $people[$id], $today);
         if ($single) $days[$row['date']] = ['status' => $status, 'label' => $label, 'times' => $times, 'hours' => $row['total'], 'early' => $row['early'], 'edited' => $row['edited'] !== null];
         else $days[$row['date']][$status] = ($days[$row['date']][$status] ?? 0) + 1;
         if (isset($totals[$status])) $totals[$status]++;

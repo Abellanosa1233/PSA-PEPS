@@ -811,7 +811,20 @@ function act_attendance_import(array $file): array
     if (!isset($columns['email']) && !isset($columns['name'])) { fclose($handle); fail('Include employee email or employee name.', 422, 'attendanceCsv'); }
     $employees = q('SELECT id, first_name, last_name, email, department FROM employees')->fetchAll();
     $byEmail = [];
-    foreach ($employees as $employee) $byEmail[strtolower($employee['email'])] = $employee;
+    foreach ($employees as $employee) if ((string) $employee['email'] !== '') $byEmail[strtolower($employee['email'])] = $employee; // not everyone has one
+    // Excel rewrites what it saves as CSV: 2026-12-21 becomes 12/21/2026, and 08:00 becomes 8:00, 8:00 AM or 8:00:00 AM.
+    $asDate = function (string $text): string {
+        return preg_match('~^(\d{1,2})/(\d{1,2})/(\d{4})$~', $text, $m) ? sprintf('%04d-%02d-%02d', $m[3], $m[1], $m[2]) : $text;
+    };
+    $asTime = function (string $text): string {
+        if (!preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)?$/i', $text, $m)) return $text;
+        $hour = (int) $m[1];
+        if (!empty($m[3])) {
+            if ($hour < 1 || $hour > 12) return $text;
+            $hour = $hour % 12 + (strtolower($m[3]) === 'pm' ? 12 : 0);
+        }
+        return sprintf('%02d:%s', $hour, $m[2]);
+    };
     $row = 1;
     $count = 0;
     $seen = [];
@@ -825,7 +838,7 @@ function act_attendance_import(array $file): array
             $value = function ($key) use ($columns, $values) { return isset($columns[$key]) ? trim((string) ($values[$columns[$key]] ?? '')) : ''; };
             $statusText = strtolower($value('status'));
             if ($statusText === '' || $statusText === 'leave' || $statusText === 'on leave') continue;
-            $date = date_in(['date' => $value('date')], 'date');
+            $date = date_in(['date' => $asDate($value('date'))], 'date');
             if ($value('email') !== '') {
                 $employee = $byEmail[strtolower($value('email'))] ?? null;
                 if (!$employee) fail('No employee found for email ' . $value('email') . '.', 422, 'attendanceCsv');
@@ -843,7 +856,7 @@ function act_attendance_import(array $file): array
             $key = $date . ':' . $employee['id'];
             if (isset($seen[$key])) fail('The same employee and date appear more than once.', 422, 'attendanceCsv');
             $seen[$key] = true;
-            act_attendance_set(['date' => $date, 'empId' => $employee['id'], 'status' => $statuses[$statusText], 'in' => $value('in'), 'out' => $value('out')]);
+            act_attendance_set(['date' => $date, 'empId' => $employee['id'], 'status' => $statuses[$statusText], 'in' => $asTime($value('in')), 'out' => $asTime($value('out'))]);
             $count++;
         }
         if (!$count) fail('The CSV does not contain any attendance records.', 422, 'attendanceCsv');

@@ -42,7 +42,7 @@ $orderLabel = function (int $empId) use ($date): string {
 <header class="page-head attendance-page-head">
     <div class="attendance-page-heading">
         <h1>Attendance</h1>
-        <p>Review where people worked and when they clocked in and out.</p>
+        <p>See who is at the office now, and review each day’s recorded times.</p>
     </div>
     <div class="attendance-clock">
         <span class="attendance-clock-icon"><?= icon('clock', 16) ?></span>
@@ -63,12 +63,12 @@ $orderLabel = function (int $empId) use ($date): string {
             <?php if ($date !== $state['today']) link_to('attendance', 'Today', $filters, 'btn'); ?>
         </div>
         <div class="attendance-toolbar-group attendance-data-tools" role="group" aria-label="Import and export">
-            <a class="btn" href="<?= h(page_url('attendance', ['date' => $date, 'export' => 'xlsx'])) ?>"><?= icon('download') ?> Export Excel</a>
+            <a class="btn" href="<?= h(page_url('attendance', ['date' => $date, 'export' => 'xlsx'])) ?>" title="<?= h('Sheet 1: ' . $day->format('F Y') . '. Sheet 2: the week of ' . $day->modify('-' . $day->format('w') . ' days')->format('F j') . '.') ?>"><?= icon('download') ?> Export Excel</a>
             <details class="attendance-import">
                 <summary class="btn"><?= icon('file') ?> Import CSV</summary>
                 <div class="attendance-import-panel">
                     <strong>Import attendance records</strong>
-                    <p>Use employee email to identify people, dates in YYYY-MM-DD format, and statuses office, remote, or away. Blank and leave rows are skipped.</p>
+                    <p>Give each person’s email or their full name (first and last name, as on record), dates as YYYY-MM-DD, and a status of office, remote or away. Rows with no status or on leave are skipped.</p>
                     <a href="<?= h(page_url('attendance', ['template' => 1])) ?>">Download CSV template</a>
                     <?php post_form('attendance.import', [], false, 'multipart/form-data'); ?>
                     <div class="field"><label for="attendanceCsv">CSV file</label><input class="input" id="attendanceCsv" name="attendanceCsv" type="file" accept=".csv,text/csv" required></div>
@@ -132,6 +132,91 @@ $orderLabel = function (int $empId) use ($date): string {
         <?php endforeach; ?>
     </div>
 </section>
+<?php if ($date === $state['today']):
+    require_once __DIR__ . '/../partials/attendance-present.php'; ?>
+<section class="card web-directory attendance-register attendance-presence" id="attendance-presence" aria-labelledby="attendance-presence-title">
+    <?php attendance_presence_card(attendance_presence($state)); ?>
+</section>
+<script>
+    /* The table comes with everyone in it: the search box, the status choice and the pages only show or hide rows. */
+    (function () {
+        const PER_PAGE = 10;
+        const card = document.getElementById('attendance-presence');
+        const search = card.querySelector('input[type=search]');
+        const status = card.querySelector('select');
+        const pager = card.querySelector('.list-pagination');
+        let page = 1;
+        let checking = false;
+
+        function pageButton(text, target, label) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn sm' + (label && target === page ? ' primary' : '');
+            button.textContent = text;
+            button.dataset.page = target;
+            if (label) button.setAttribute('aria-label', label);
+            if (label && target === page) button.setAttribute('aria-current', 'page');
+            return button;
+        }
+        function show() {
+            const text = search.value.trim().toLowerCase();
+            const rows = [...card.querySelectorAll('tbody tr[data-status]')];
+            const found = rows.filter((row) => (!status.value || row.dataset.status === status.value) && row.querySelector('strong').textContent.toLowerCase().includes(text));
+            const pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
+            page = Math.min(page, pages);
+            const first = (page - 1) * PER_PAGE;
+            const visible = new Set(found.slice(first, first + PER_PAGE));
+            rows.forEach((row) => { row.hidden = !visible.has(row); });
+            card.querySelector('[data-presence-none]').hidden = found.length > 0;
+            card.querySelector('.attendance-match-count').innerHTML = '<strong>' + found.length + '</strong> ' + (found.length === 1 ? 'match' : 'matches');
+            pager.hidden = !found.length;
+            pager.querySelector('span').textContent = 'Showing ' + (first + 1) + '–' + (first + visible.size) + ' of ' + found.length + ' employees';
+            const buttons = [];
+            if (pages > 1) {
+                if (page > 1) buttons.push(pageButton('Previous', page - 1));
+                for (let n = 1; n <= pages; n++) buttons.push(pageButton(n, n, 'Page ' + n));
+                if (page < pages) buttons.push(pageButton('Next', page + 1));
+            }
+            const bar = pager.querySelector('.toolbar');
+            bar.hidden = pages < 2;
+            bar.replaceChildren(...buttons);
+        }
+        async function refresh() {
+            if (!card.isConnected) { window.clearInterval(timer); return; }
+            if (checking || document.hidden) return;
+            checking = true;
+            try {
+                const response = await fetch('attendance-live', { cache: 'no-store', credentials: 'same-origin' });
+                const now = response.ok ? await response.json() : null;
+                if (!now || !now.html) return;
+                const fresh = new DOMParser().parseFromString(now.html, 'text/html');
+                // Only the totals and the rows: what HR typed or chose stays.
+                card.querySelectorAll('[data-presence-part]').forEach((part) => {
+                    const next = fresh.querySelector('[data-presence-part="' + part.dataset.presencePart + '"]');
+                    if (next) part.replaceChildren(...next.childNodes);
+                });
+                show();
+            } catch {
+                // Try again next time.
+            } finally {
+                checking = false;
+            }
+        }
+        search.addEventListener('input', () => { page = 1; show(); });
+        status.addEventListener('change', () => { page = 1; show(); });
+        pager.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-page]');
+            if (!button) return;
+            page = Number(button.dataset.page);
+            show();
+            pager.querySelector('[aria-current]')?.focus();
+        });
+        show();
+        const timer = window.setInterval(refresh, 60000);
+        document.addEventListener('visibilitychange', refresh);
+    }());
+</script>
+<?php endif; ?>
 <?php if ($halfOff): ?>
 <section class="card attendance-day-off"><div class="card-body">
     <?= icon('calendar', 18) ?>

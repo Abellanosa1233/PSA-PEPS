@@ -676,6 +676,86 @@ function dtr_card(array $employee, DateTimeImmutable $from, DateTimeImmutable $t
     return ['employee' => $employee, 'from' => $from, 'to' => $to, 'rows' => $rows, 'totals' => $totals];
 }
 
+/* One day of one employee's DTR (a dtr_card row), for the attendance calendar and the Excel export: [status, label, times].
+   Status: present, late, early, incomplete, absent, leave, order, holiday, nowork, remote, weekend, pending (today, nothing
+   recorded yet), future, or outside (not employed that day). */
+function attendance_day_status(array $row, array $p, string $today): array
+{
+    $s = $row['slots'];
+    $arrive = $s['amIn'] ?? $s['pmIn'];
+    $leave = $s['otOut'] ?? $s['pmOut'] ?? $s['amOut'];
+    $times = $arrive !== null ? date('g:i A', strtotime($arrive)) . ($leave !== null && $leave !== $arrive ? ' – ' . date('g:i A', strtotime($leave)) : '') : '';
+    $outside = $row['date'] < $p['startDate'] || ($p['endDate'] && $row['date'] > $p['endDate']);
+    if ($outside) return ['outside', '', ''];
+    if ($arrive !== null || $leave !== null) {
+        // Late in the morning (after 8:00) or back late from lunch (after 1:00); attendance_late skips days off and halves with no duty.
+        $late = attendance_late('amIn', $s['amIn'], $row) || attendance_late('pmIn', $s['pmIn'], $row);
+        if ($row['date'] < $today && ($leave === null || $leave === $arrive)) return ['incomplete', 'No time-out', $times];
+        if ($row['early']) return [$late ? 'late' : 'early', $late ? 'Late · left early' : 'Left early', $times]; // timed out during duty hours
+        return [$late ? 'late' : 'present', $late ? 'Late' : 'On time', $times];
+    }
+    if ($row['kind'] === 'leave') return ['leave', $row['note'], ''];
+    if ($row['kind'] === 'no_work') return ['nowork', $row['note'], ''];
+    if ($row['kind'] === 'holiday') return ['holiday', $row['note'], ''];
+    if ($row['kind'] !== '') return ['order', $row['note'], ''];
+    if ($row['weekend']) return ['weekend', '', ''];
+    if ($row['note'] === 'Remote work') return ['remote', 'Remote work', ''];
+    if ($row['date'] > $today) return ['future', '', ''];
+    if ($row['date'] === $today) return ['pending', 'No time-in yet', ''];
+    return ['absent', 'Absent', ''];
+}
+
+/* Where everyone is right now, for HR's Attendance page. ['rows' => [[employee, status, detail]], present first, 'scan' => the last
+   scanner time imported today ("HH:MM") or null]. Status, a key of PRESENCE_LABELS:
+   present  timed in today, with no time-out since (or marked in office without times)
+   out      timed out (also for lunch)
+   absent   nothing recorded today; it may still come, as scanner times only appear once the log is imported
+   off      nothing recorded on a weekend, holiday or no-work day (or half)
+   Times filled in automatically don't show that someone is at the office, and a time still to come today (an HR edit can hold
+   one) doesn't count yet. */
+const PRESENCE_LABELS = ['present' => ['Present', 'ok'], 'out' => ['Timed out', 'plain'], 'remote' => ['Remote', ''], 'order' => ['On order', ''], 'leave' => ['On leave', 'warn'],
+    'away' => ['Away', 'plain'], 'absent' => ['Absent', 'bad'], 'off' => ['No work', 'plain']];
+
+function attendance_presence(array $state): array
+{
+    ensure_biometrics();
+    $today = $state['today'];
+    $now = date('H:i');
+    $half = $now < '13:00' ? 'am' : 'pm';
+    $clock = function (string $t): string { return date('g:i A', strtotime($t)); };
+    $orders = attendance_assignments($state, $today);
+    $dayOff = dtr_day_off($today);
+    $halfOff = dtr_half_off($today);
+    $off = $dayOff['name'] ?? (($halfOff['part'] ?? '') === $half ? $halfOff['name'] : ((int) date('N', strtotime($today)) >= 6 ? date('l', strtotime($today)) : ''));
+    $leaves = [];
+    if (!$dayOff) foreach ($state['leaves'] as $l) {
+        if ($l['status'] === 'approved' && $l['start'] <= $today && $l['end'] >= $today) $leaves[$l['empId']] = [$l['dayLength'] ?? 'full', $l['type']];
+    }
+    $rows = [];
+    foreach (attendance_records($state, $today) as [$employee, $record]) {
+        if ($employee['status'] !== 'Active') continue;
+        $id = (int) $employee['id'];
+        [$part, $leaveType] = $leaves[$id] ?? ['', ''];
+        if (isset($orders[$id])) { $rows[] = [$employee, 'order', dtr_official_orders($id, $today, $today)[0]['label'] ?? '']; continue; }
+        if ($part === 'full') { $rows[] = [$employee, 'leave', $leaveType]; continue; }
+        if (in_array($record['status'], ['remote', 'away'], true)) { $rows[] = [$employee, $record['status'], '']; continue; }
+        $punches = attendance_day_punches($id, $today);
+        $automatic = array_filter($punches, function ($p) { return strpos($p['source'], 'auto:') === 0; });
+        if ($punches && count($automatic) === count($punches) && !dtr_edits($id, $today, $today)) { $rows[] = [$employee, 'order', 'Times filled in automatically']; continue; }
+        $latest = $at = '';
+        foreach (attendance_day_slots($id, $today, $record) as $slot => $time) if ($time !== null && $time <= $now) [$latest, $at] = [$slot, $time];
+        if ($latest !== '') $rows[] = substr($latest, -2) === 'In' ? [$employee, 'present', 'In since ' . $clock($at)] : [$employee, 'out', 'Out at ' . $clock($at)];
+        elseif ($record['status'] === 'office') $rows[] = [$employee, 'present', 'Marked in office'];
+        elseif ($part === $half) $rows[] = [$employee, 'leave', $leaveType . ($half === 'am' ? ' (morning)' : ' (afternoon)')];
+        elseif ($off !== '') $rows[] = [$employee, 'off', $off];
+        else $rows[] = [$employee, 'absent', 'No time-in yet'];
+    }
+    $order = array_flip(array_keys(PRESENCE_LABELS));
+    usort($rows, function ($a, $b) use ($order) { return $order[$a[1]] <=> $order[$b[1]] ?: strcasecmp(employee_name($a[0]), employee_name($b[0])); });
+    $scan = q("SELECT DATE_FORMAT(MAX(punched_at), '%H:%i') FROM attendance_punches WHERE source = 'biometric' AND punched_at >= ? AND punched_at < DATE_ADD(?, INTERVAL 1 DAY)", [$today, $today])->fetchColumn();
+    return ['rows' => $rows, 'scan' => $scan ?: null];
+}
+
 /* ---------- Attendance corrections ---------- */
 
 /* An employee asks for a missing or wrong time to be fixed. It goes to HR as an HR request (Contact HR, topic

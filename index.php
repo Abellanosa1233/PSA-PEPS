@@ -172,6 +172,30 @@ if (!$entry && $route === 'notifications-live') {
     }
     exit;
 }
+if (!$entry && $route === 'attendance-live') {
+    // "Who is in today" on HR's Attendance page (views/partials/attendance-present.php), refreshed every minute by that
+    // page. Doesn't extend the sign-in.
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    try {
+        $liveUser = current_user(false);
+        session_write_close();
+        if (!$liveUser || !is_admin($liveUser)) {
+            http_response_code($liveUser ? 403 : 401);
+            echo $liveUser ? '{"error":true}' : '{"signedIn":false}';
+            exit;
+        }
+        require_once __DIR__ . '/views/partials/attendance-present.php';
+        ob_start();
+        attendance_presence_card(attendance_presence(build_state($liveUser)));
+        echo json_encode(['signedIn' => true, 'html' => ob_get_clean()]);
+    } catch (Throwable $e) {
+        error_log((string) $e);
+        http_response_code(500);
+        echo '{"error":true}';
+    }
+    exit;
+}
 if (!$entry && $route === 'message-live') {
     // Live Mail and Chat counts (assets/js/messages-live.js), on every page: Mail's unread count and
     // fingerprint, Chat's unread count, and HR requests (hr_request_live_counts). Also marks the account online for Chat.

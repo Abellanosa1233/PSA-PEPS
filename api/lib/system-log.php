@@ -445,7 +445,14 @@ function system_log_export(array $user, string $page): void
     $xlsx = ($_GET['export'] ?? '') === 'xlsx' ? ' (Excel)' : ' (CSV)';
     switch ($page) {
         case 'pds': system_log_access($user, 'export', 'Employees', 'Exported the employee list' . $xlsx); return;
-        case 'attendance': system_log_access($user, 'export', 'Attendance', 'Exported the attendance for ' . system_log_dates(selected_date(date('Y-m-d'))) . $xlsx); return;
+        case 'attendance':
+            if ($xlsx === ' (Excel)') { // one month and one week
+                $day = new DateTimeImmutable(selected_date(date('Y-m-d')));
+                $sunday = $day->modify('-' . $day->format('w') . ' days');
+                system_log_access($user, 'export', 'Attendance', 'Exported the attendance for ' . $day->format('F Y') . ' and the week of ' . system_log_dates($sunday->format('Y-m-d')) . $xlsx);
+                return;
+            }
+            system_log_access($user, 'export', 'Attendance', 'Exported the attendance for ' . system_log_dates(selected_date(date('Y-m-d'))) . $xlsx); return;
         case 'time-off': system_log_access($user, 'export', 'Leave', 'Exported the leave balances' . $xlsx); return;
         case 'reports': system_log_access($user, 'export', 'Reports', 'Exported a report' . $xlsx); return;
         case 'system-log': if (can_view_system_log($user)) system_log_access($user, 'export', 'Settings', 'Exported the system log' . $xlsx); return;

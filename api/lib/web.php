@@ -675,14 +675,14 @@ function export_page(string $page, array $state): void
             }
             break;
         case 'attendance':
-            $rows = [['Date', 'Employee', 'Employee email', 'Status', 'Clock in', 'Clock out']];
             $date = selected_date($state['today']);
+            if (($_GET['export'] ?? '') === 'xlsx') { // the date's month and week
+                require_once __DIR__ . '/attendance-workbook.php';
+                download_attendance_workbook($state, $date);
+            }
+            $rows = [['Date', 'Employee', 'Employee email', 'Status', 'Clock in', 'Clock out']];
             foreach (attendance_records($state, $date) as [$e, $record, $onLeave]) {
                 $rows[] = [$date, employee_name($e), $e['email'], $onLeave ? 'Leave' : $record['status'], $record['in'], $record['out']];
-            }
-            if (($_GET['export'] ?? '') === 'xlsx') {
-                require_once __DIR__ . '/attendance-workbook.php';
-                download_attendance_workbook($date, $rows);
             }
             break;
         case 'time-off': // the Leave balances tab, with its filters: the leave monitoring workbook, which Import reads back
@@ -726,7 +726,7 @@ function attendance_import_template(): void
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="attendance-import-template.csv"');
     $output = fopen('php://output', 'w');
-    fputcsv($output, ['Date', 'Employee email', 'Status', 'Clock in', 'Clock out']);
+    fputcsv($output, ['Date', 'Employee', 'Employee email', 'Status', 'Clock in', 'Clock out']); // a name or an email is enough
     fclose($output);
     exit;
 }

@@ -40,6 +40,8 @@ function page_guides(): array
             ['Waiting for HR', 'HR checks your change with you before saving it. You can withdraw it while it waits.'],
         ]],
         'attendance' => ['title' => 'Attendance', 'hr' => [
+            ['Who is in today', 'The first table shows everyone’s status right now: present, timed out, on leave, on an order or absent. Choose a status or search a name. It follows the scanner’s log, so import the latest one for an up-to-date list.'],
+            ['Export to Excel', '<strong>Export Excel</strong> gives the month of the day you have open on sheet 1, and its week on sheet 2.'],
             ['Pick a day', 'Choose a date to see everyone’s times that day. Late arrivals and early time-outs show in red.'],
             ['Bring in the biometric log', 'Export the log from the biometric device, then choose <strong>Import biometrics</strong> and upload the file. Punches already imported are skipped, so importing twice is safe.', 'full'],
             ['Fix someone’s times', 'Edit a day’s times from the register, with a reason. The employee is notified, and the old times are kept under <strong>Recent time changes</strong>.', 'full'],
