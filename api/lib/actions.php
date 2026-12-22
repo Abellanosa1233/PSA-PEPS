@@ -147,6 +147,13 @@ function save_employee(array $in, bool $importing = false): array
         if ($grade !== '' && (!ctype_digit($grade) || (int) $grade < 1 || (int) $grade > 33)) fail('Salary grade is a whole number from 1 to 33. Leave it empty if they have none.', 422, 'salaryGrade');
         $f['salary_grade'] = $grade === '' ? null : (int) $grade;
     }
+    // A new employee, or one whose position changed, gets the new position's grade unless HR typed another one.
+    if (!$samePosition) {
+        ensure_salary_grade();
+        $before = isset($existing['salary_grade']) ? (int) $existing['salary_grade'] : null;
+        $asked = $f['salary_grade'] ?? null;
+        if ($asked === null || $asked === $before) $f['salary_grade'] = position_salary_grade($title, $type);
+    }
     if ($noEmailYet && $email === '') $f['email'] = null; // added later in Employment & sign-in
     elseif (strlen($email) > 160 || !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid email address, like name@company.com.', 422, 'email');
     $minimumSalary = 0; // 0 means not entered yet

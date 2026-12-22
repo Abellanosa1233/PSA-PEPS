@@ -88,6 +88,25 @@ const EMPLOYEE_TYPES = ['Regular', 'Job Order', 'Contract of Service Worker', 'C
 // Employees at this salary grade or above are COE focal persons: they verify a COE request's details before HR sends it.
 const COE_FOCAL_MIN_GRADE = 11;
 
+/* The salary grade of each position: DBM Index of Occupational Services, Occupational Groups, Classes and Salary Grades (CY 2018).
+   Without a level, a position has this office's: Statistical Specialist is SS II, Registration Officer RO II, Administrative Assistant ADAS III. */
+const POSITION_SALARY_GRADES = [
+    'Chief Statistical Specialist' => 24, 'Chief Administrative Officer' => 24, 'Supervising Statistical Specialist' => 22, 'Registration Officer IV' => 22,
+    'Senior Statistical Specialist' => 19, 'Accountant III' => 19, 'Registration Officer III' => 18,
+    'Statistical Specialist II' => 16, 'Statistical Specialist' => 16, 'Information Systems Analyst II' => 16, 'Administrative Officer IV' => 15,
+    'Registration Officer II' => 14, 'Registration Officer' => 14, 'Administrative Officer III' => 14,
+    'Accountant I' => 12, 'Information Systems Analyst I' => 12, 'Statistical Analyst' => 11, 'Information Officer I' => 11,
+    'Administrative Officer I' => 10, 'Registration Officer I' => 10, 'Assistant Statistician' => 9,
+    'Administrative Assistant III' => 9, 'Administrative Assistant' => 9, 'Administrative Assistant II' => 8, 'Administrative Assistant I' => 7,
+    'Administrative Aide VI' => 6, 'Administrative Aide IV - Driver' => 4, 'Administrative Aide III' => 3,
+];
+
+/* Only Regular and Co-Term staff hold a graded position; Job Order and Contract of Service workers have no salary grade. */
+function position_salary_grade(string $title, string $type): ?int
+{
+    return in_array($type, ['Regular', 'Co-Term'], true) ? POSITION_SALARY_GRADES[$title] ?? null : null;
+}
+
 /* The offices of PSA Region X (RSSO 10), as written on the regional list of participants. This system
    serves one of them, PSO Misamis Oriental (DEFAULT_SYSTEM_OFFICE), and all its employees belong to it;
    the others are for SO participants from other offices. */
@@ -742,15 +761,22 @@ function ensure_employee_requests_table(): void
 }
 
 /* Each employee's salary grade (SG 1–33), set by HR on Employment & access. Added for databases created before
-   it existed, and filled in once from the current job in each Personal Data Sheet ("11-1" is SG 11, step 1). */
+   it existed, and filled in once from the current job in each Personal Data Sheet ("11-1" is SG 11, step 1), then
+   (also once) from the position of those still without one. After that save_employee keeps it in step with the position. */
 function ensure_salary_grade(): void
 {
     static $checked = false;
     if ($checked) return;
     $checked = true;
-    if (q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'employees' AND column_name = 'salary_grade'", [DB_NAME])->fetchColumn()) return;
+    if (q("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'employees' AND column_name = 'salary_grade'", [DB_NAME])->fetchColumn()) {
+        fill_salary_grades_from_positions();
+        return;
+    }
     q('ALTER TABLE employees ADD COLUMN salary_grade TINYINT UNSIGNED NULL');
-    if (!db_table_exists('employee_pds')) return;
+    if (!db_table_exists('employee_pds')) {
+        fill_salary_grades_from_positions();
+        return;
+    }
     foreach (q('SELECT emp_id, data FROM employee_pds')->fetchAll() as $row) {
         $data = json_decode((string) $row['data'], true);
         foreach ((array) ($data['work'] ?? []) as $job) {
@@ -760,6 +786,17 @@ function ensure_salary_grade(): void
             }
         }
     }
+    fill_salary_grades_from_positions();
+}
+
+function fill_salary_grades_from_positions(): void
+{
+    if (q("SELECT 1 FROM settings WHERE k = 'salary-grades-filled'")->fetchColumn()) return;
+    foreach (q('SELECT id, title, emp_type FROM employees WHERE salary_grade IS NULL')->fetchAll() as $e) {
+        $grade = position_salary_grade((string) $e['title'], (string) $e['emp_type']);
+        if ($grade !== null) q('UPDATE employees SET salary_grade = ? WHERE id = ? AND salary_grade IS NULL', [$grade, $e['id']]);
+    }
+    q("INSERT IGNORE INTO settings (k, v) VALUES ('salary-grades-filled', '1')");
 }
 
 /* Who verified a COE request (a focal person, SG 11 and above) and when. HR sends the certificate only once it's verified. */
