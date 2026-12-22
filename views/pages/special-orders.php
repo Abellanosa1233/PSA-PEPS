@@ -27,7 +27,7 @@ $nameOf = function (int $empId) use ($people) { return isset($people[$empId]) ? 
 $fmt = function (?string $date) { return $date ? (new DateTimeImmutable($date))->format('M j, Y') : '—'; };
 
 $archive = ($_GET['archive'] ?? '') === '1';
-$search = $archive && is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+$search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 // HR: one row per SO (participants are listed inside it). Employees: their own requests.
 $orders = array_values(array_filter($allOrders, function ($r) use ($isAdmin, $me, $archive) {
     if ($isAdmin ? $r['groupId'] !== null : $r['empId'] !== $me) return false;
@@ -118,14 +118,12 @@ $steps = [
             <?php endforeach; ?>
         </span>
     </nav>
-    <?php if ($archive): ?>
-        <form class="toolbar" method="get" action="<?= h(page_url('special-orders')) ?>" data-live-search="#so-requests-dashboard > .web-card, #so-dialogs">
-            <input type="hidden" name="archive" value="1">
-            <?php if ($stage !== ''): ?><input type="hidden" name="stage" value="<?= h($stage) ?>"><?php endif; ?>
-            <input class="input grow" name="q" type="search" value="<?= h($search) ?>" placeholder="<?= $isAdmin ? 'Search by employee name' : 'Search activity or SO number' ?>" aria-label="Search">
-            <noscript><button type="submit" class="btn">Search</button></noscript>
-        </form>
-    <?php endif; ?>
+    <form class="toolbar" method="get" action="<?= h(page_url('special-orders')) ?>" data-live-search="#so-requests-dashboard > .web-card, #so-dialogs">
+        <?php if ($archive): ?><input type="hidden" name="archive" value="1"><?php endif; ?>
+        <?php if ($stage !== ''): ?><input type="hidden" name="stage" value="<?= h($stage) ?>"><?php endif; ?>
+        <input class="input grow" name="q" type="search" value="<?= h($search) ?>" placeholder="<?= $isAdmin ? 'Search by employee name' : 'Search activity or SO number' ?>" aria-label="Search">
+        <noscript><button type="submit" class="btn">Search</button></noscript>
+    </form>
     <?php
     card($archive ? 'Archived Special Orders' : ($isAdmin ? 'Special Order requests' : 'My Special Order requests'));
     $headers = $isAdmin ? ['Employee', 'SO No.', 'Activity', 'Dates', $archive ? 'Signed' : 'Submitted', 'Filed by', 'Current stage'] : ['Activity', 'SO No.', 'Venue', 'Dates', $archive ? 'Signed' : 'Submitted', 'Filed by', 'Current stage'];
@@ -353,23 +351,21 @@ $steps = [
         dashboard.addEventListener('click', function (event) { // a click beside the dialog closes it
             if (event.target.matches('dialog[id^="so-details-"]')) event.target.close();
         });
-        dashboard.querySelectorAll('details[data-so-edit] form.web-fields').forEach(function (form) {
-            var save = form.querySelector('button[type="submit"]');
-            var updateSaveVisibility = function () {
-                var changed = Array.from(form.elements).some(function (control) {
-                    if (!control.name || control.disabled || control.type === 'hidden') return false;
-                    if (control.type === 'checkbox' || control.type === 'radio') return control.checked !== control.defaultChecked;
-                    if (control.tagName === 'SELECT') {
-                        return Array.from(control.options).some(function (option) { return option.selected !== option.defaultSelected; });
-                    }
-                    return control.value !== control.defaultValue;
-                });
-                save.hidden = !changed;
-            };
-            form.addEventListener('input', updateSaveVisibility);
-            form.addEventListener('change', updateSaveVisibility);
-            updateSaveVisibility();
-        });
+        // Save corrections shows once something changed; listened for on the page, so it also works on searched rows.
+        function updateSaveVisibility(event) {
+            var form = event.target.closest('details[data-so-edit] form.web-fields');
+            if (!form) return;
+            form.querySelector('button[type="submit"]').hidden = !Array.from(form.elements).some(function (control) {
+                if (!control.name || control.disabled || control.type === 'hidden') return false;
+                if (control.type === 'checkbox' || control.type === 'radio') return control.checked !== control.defaultChecked;
+                if (control.tagName === 'SELECT') {
+                    return Array.from(control.options).some(function (option) { return option.selected !== option.defaultSelected; });
+                }
+                return control.value !== control.defaultValue;
+            });
+        }
+        dashboard.addEventListener('input', updateSaveVisibility);
+        dashboard.addEventListener('change', updateSaveVisibility);
         dashboard.addEventListener('change', function (event) {
             var input = event.target.closest('input[name="signedFile"]');
             if (input) input.closest('.coe-pdf-picker').querySelector('[data-so-filename]').textContent = input.files[0] ? input.files[0].name : 'No file selected';

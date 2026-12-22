@@ -158,13 +158,13 @@ $orderLabel = function (int $empId) use ($date): string {
 </div></section>
 <?php endif; ?>
 <?php hr_corrections_card($state); ?>
-<section class="card attendance-tab-workspace" data-attendance-tabs>
+<section class="card attendance-tab-workspace" data-slide-tabs>
     <nav class="attendance-tabs" role="tablist" aria-label="Attendance sections">
         <?php if (!$future): ?>
-        <button class="attendance-tab" id="attendance-tab-presence" type="button" role="tab" aria-selected="<?= $attendanceTab === 'presence' ? 'true' : 'false' ?>" aria-controls="attendance-presence" tabindex="<?= $attendanceTab === 'presence' ? '0' : '-1' ?>" data-attendance-tab><?= icon('users', 15) ?> <?= $date === $state['today'] ? 'Who is in today' : 'Who was in' ?></button>
+        <button class="attendance-tab" id="attendance-tab-presence" type="button" role="tab" aria-selected="<?= $attendanceTab === 'presence' ? 'true' : 'false' ?>" aria-controls="attendance-presence" tabindex="<?= $attendanceTab === 'presence' ? '0' : '-1' ?>" data-slide-tab><?= icon('users', 15) ?> <?= $date === $state['today'] ? 'Who is in today' : 'Who was in' ?></button>
         <?php endif; ?>
-        <button class="attendance-tab" id="attendance-tab-register" type="button" role="tab" aria-selected="<?= $attendanceTab === 'register' ? 'true' : 'false' ?>" aria-controls="attendance-directory" tabindex="<?= $attendanceTab === 'register' ? '0' : '-1' ?>" data-attendance-tab><?= icon('clock', 15) ?> Daily register</button>
-        <button class="attendance-tab" id="attendance-tab-changes" type="button" role="tab" aria-selected="<?= $attendanceTab === 'changes' ? 'true' : 'false' ?>" aria-controls="time-changes" tabindex="<?= $attendanceTab === 'changes' ? '0' : '-1' ?>" data-attendance-tab><?= icon('history', 15) ?> Recent time changes</button>
+        <button class="attendance-tab" id="attendance-tab-register" type="button" role="tab" aria-selected="<?= $attendanceTab === 'register' ? 'true' : 'false' ?>" aria-controls="attendance-directory" tabindex="<?= $attendanceTab === 'register' ? '0' : '-1' ?>" data-slide-tab><?= icon('clock', 15) ?> Daily register</button>
+        <button class="attendance-tab" id="attendance-tab-changes" type="button" role="tab" aria-selected="<?= $attendanceTab === 'changes' ? 'true' : 'false' ?>" aria-controls="time-changes" tabindex="<?= $attendanceTab === 'changes' ? '0' : '-1' ?>" data-slide-tab><?= icon('history', 15) ?> Recent time changes</button>
     </nav>
 <?php if (!$future):
     require_once __DIR__ . '/../partials/attendance-present.php'; ?>
@@ -420,46 +420,5 @@ $orderLabel = function (int $empId) use ($date): string {
 }());
 </script>
 <?php endif; ?>
-<script>
-(function () {
-    var root = document.querySelector('[data-attendance-tabs]');
-    if (!root) return;
-    var tabs = Array.from(root.querySelectorAll('[data-attendance-tab]'));
-
-    function activate(tab, moveFocus) {
-        tabs.forEach(function (item) {
-            var active = item === tab;
-            item.setAttribute('aria-selected', String(active));
-            item.tabIndex = active ? 0 : -1;
-            var panel = document.getElementById(item.getAttribute('aria-controls'));
-            if (panel) panel.hidden = !active;
-        });
-        if (moveFocus) tab.focus();
-    }
-
-    tabs.forEach(function (tab, index) {
-        tab.addEventListener('click', function () { activate(tab, false); });
-        tab.addEventListener('keydown', function (event) {
-            var nextIndex;
-            if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
-            else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
-            else if (event.key === 'Home') nextIndex = 0;
-            else if (event.key === 'End') nextIndex = tabs.length - 1;
-            else return;
-            event.preventDefault();
-            activate(tabs[nextIndex], true);
-        });
-    });
-
-    if (window.location.hash === '#attendance-directory') {
-        var registerTab = tabs.find(function (tab) { return tab.id === 'attendance-tab-register'; });
-        if (registerTab) {
-            activate(registerTab, false);
-            window.requestAnimationFrame(function () {
-                document.getElementById('attendance-directory').scrollIntoView({ block: 'start' });
-            });
-        }
-    }
-}());
-</script>
+<script src="<?= h(versioned_asset('assets/js/slide-tabs.js')) ?>" defer></script>
 </div>

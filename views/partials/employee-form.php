@@ -173,7 +173,17 @@ function employee_directory(array $state, string $page): void
             <?php add_employee_button($page, array_intersect_key($_GET, ['p' => true]) + $filters); ?>
         </div>
     </div>
-    <section class="card web-directory" id="employee-directory">
+    <?php
+    $changes = record_changes_recent((int) $state['user']['id'], '-60 days', 10);
+    $waiting = count(array_filter($changes, function ($c) { return $c['status'] === 'pending'; }));
+    $changesOpen = ($_GET['tab'] ?? '') === 'changes';
+    ?>
+    <section class="card attendance-tab-workspace" data-slide-tabs="tab">
+    <nav class="attendance-tabs" role="tablist" aria-label="Personal Data Sheet sections">
+        <button class="attendance-tab" id="pds-tab-list" type="button" role="tab" aria-selected="<?= $changesOpen ? 'false' : 'true' ?>" aria-controls="employee-directory" tabindex="<?= $changesOpen ? '-1' : '0' ?>" data-slide-tab><?= icon('userCheck', 15) ?> PDS</button>
+        <button class="attendance-tab" id="pds-tab-changes" type="button" role="tab" aria-selected="<?= $changesOpen ? 'true' : 'false' ?>" aria-controls="changes" tabindex="<?= $changesOpen ? '0' : '-1' ?>" data-slide-tab><?= icon('history', 15) ?> Changes<?php if ($waiting): ?> <span class="badge warn"><?= $waiting ?> waiting for you</span><?php endif; ?></button>
+    </nav>
+    <section class="web-directory attendance-tab-panel" id="employee-directory" role="tabpanel" aria-labelledby="pds-tab-list" tabindex="0"<?= $changesOpen ? ' hidden' : '' ?>>
         <form class="card-body toolbar" method="get" action="<?= h(page_url($page)) ?>" data-live-search="#employee-count, #employee-results"
             data-live-links="#employee-export, [data-add-employee], #add-employee form">
             <div class="grow employee-search">
@@ -221,6 +231,9 @@ function employee_directory(array $state, string $page): void
         <?php pagination($pagination, $page, $filters, 'employees'); ?>
         </div>
     </section>
+    <?php record_change_hr_panel($changes, $changesOpen); ?>
+    </section>
+    <script src="<?= h(versioned_asset('assets/js/slide-tabs.js')) ?>" defer></script>
     <script>
         // Clicking anywhere on a person's row opens their PDS, like the other lists (links and buttons keep their own action).
         document.addEventListener('click', function (event) {

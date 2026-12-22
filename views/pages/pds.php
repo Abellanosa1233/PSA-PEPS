@@ -11,8 +11,8 @@ $person = $people[$pdsId] ?? null;
 
 if ($isAdmin && !$person) {
     // The same list as Employees (search, filters, Export, Import, Add employee); a name opens that employee's PDS.
+    // Its second tab is the latest changes to employees' details.
     employee_directory($state, 'pds');
-    record_change_hr_card((int) $state['user']['id']);
     return;
 }
 

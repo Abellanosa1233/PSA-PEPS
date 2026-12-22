@@ -815,7 +815,7 @@ function web_breadcrumbs(string $page, array $pages, ?array $state, bool $isAdmi
             break;
         case 'record-change': // listed below the PDS
             if (!$isAdmin) $up('my-profile');
-            $up('pds');
+            $up('pds', $isAdmin && ($_GET['via'] ?? '') === 'pds' ? ['tab' => 'changes'] : []);
             if ($id) {
                 // Back to where it was opened (?via=): the PDS page's card, one employee's PDS, or else the full list.
                 $via = $_GET['via'] ?? '';

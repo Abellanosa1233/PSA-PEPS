@@ -92,7 +92,7 @@ Every change is recorded in the **System log**.
 * Employees edit their own details in **My profile** (name, work and personal email, phone, home address and emergency contact) and in their **Personal Data Sheet**. Personal and emergency details are visible only to the employee and HR.
 * **HR confirms employees' edits.** An employee's edit is sent to HR and isn't saved yet. HR sees every field before and after, asks the employee in person whether they made the change and whether it's correct, then confirms it or declines it with a reason. The employee can withdraw it while it waits.
 * **Employees proofread HR's edits.** When HR changes an employee's details, the change is saved and the employee is notified, with a before-and-after preview. They mark it as reviewed or report a mistake.
-* **Changes to details**, the card below the PDS and below HR's PDS list, shows these edits; click a row to open one.
+* **Changes to details**, the card below a PDS and the **Changes** tab of HR's PDS list, shows these edits; click a row to open one.
 * HR shares documents with one employee from their PDS (**Employment & access**), or with everyone under **Settings → Admin tools → Office documents**, and sees who has acknowledged them.
 
 ### 5. Attendance and the Daily Time Record (DTR)

@@ -27,7 +27,7 @@ function page_guides(): array
             ['Salary grade', 'Set it in <strong>Employment &amp; access</strong> → <strong>Employment &amp; sign-in</strong>. Everyone at SG ' . COE_FOCAL_MIN_GRADE . ' and above is a COE focal person and verifies COE requests.', 'full'],
             ['When someone leaves', 'Open them → <strong>Employment &amp; access</strong> and offboard them with their last day. They can no longer sign in; their records stay.', 'full'],
             ['Many people at once', '<strong>Export Excel</strong> downloads the list; fill in new rows and bring it back with <strong>Import Excel</strong>. People already on record are skipped.', 'full'],
-            ['Changes employees sent', 'Edits an employee makes to their own details wait for you under <strong>Changes to details</strong>. Check with them in person, then confirm or decline.', 'full'],
+            ['Changes employees sent', 'Edits an employee makes to their own details wait for you in the <strong>Changes</strong> tab. Check with them in person, then confirm or decline.', 'full'],
         ], 'self' => [
             ['Your Personal Data Sheet', 'Your details as HR has them. Fill in or correct anything that is missing.'],
             ['Changes go to HR first', 'When you change something, HR checks it with you before it is saved. You can withdraw it while it waits.'],

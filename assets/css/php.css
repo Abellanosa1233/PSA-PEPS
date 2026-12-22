@@ -4361,7 +4361,8 @@ html.sidebar-collapsed .workspace-toggle button span { display: none; }
 .attendance-day.is-today .attendance-day-when { background: var(--ok-bg); color: var(--ok); }
 @media (max-width: 640px) { .attendance-day h2 { font-size: 16px; } }
 .attendance-date-mark { display: inline-block; padding: 1px 8px; border-radius: 6px; background: var(--primary); color: var(--primary-fg); font-weight: 650; }
-.attendance-tab-workspace { min-width: 0; }
+/* Tabs in a card, also on HR's PDS list. With assets/js/slide-tabs.js the line and the panels slide. */
+.attendance-tab-workspace { min-width: 0; overflow-x: clip; }
 .attendance-tabs {
   display: flex;
   gap: 4px;
@@ -4396,6 +4397,15 @@ html.sidebar-collapsed .workspace-toggle button span { display: none; }
 .attendance-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
 .attendance-tab-panel { min-width: 0; margin: 0; }
 .attendance-tab-panel[hidden] { display: none !important; }
+.attendance-tab-panel:focus-visible { outline-offset: -2px; }
+.attendance-tab .badge { height: 20px; font-size: 11px; }
+[data-ready] > .attendance-tabs { position: relative; }
+[data-ready] > .attendance-tabs::after { content: ""; position: absolute; bottom: 0; left: 0; width: var(--tab-w); height: 2px; background: var(--primary); transform: translateX(var(--tab-x)); transition: transform .28s ease, width .28s ease; }
+[data-ready] > .attendance-tabs .attendance-tab[aria-selected="true"] { border-bottom-color: transparent; }
+.slide-from-right { animation: slide-from-right .28s ease; }
+.slide-from-left { animation: slide-from-left .28s ease; }
+@keyframes slide-from-right { from { opacity: 0; transform: translateX(48px); } }
+@keyframes slide-from-left { from { opacity: 0; transform: translateX(-48px); } }
 /* Who is in today (views/partials/attendance-present.php): a table like the daily register's */
 .attendance-presence [hidden] { display: none !important; }
 .attendance-presence .attendance-register-head > p { color: var(--fg-3); font-size: 11.5px; }
@@ -4944,7 +4954,6 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .record-change-table tbody tr:last-child th { border-bottom: 0; }
 .record-change-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; border-top: 1px solid var(--line); }
 .record-change-actions form { margin: 0; }
-.record-change-card.is-below-list { margin-top: 16px; }
 .record-change-card table.data th:last-child { text-align: right; }
 .record-change-asked { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
 /* Lists of changes: the whole row opens the change (its first link covers the row) and glows under the mouse. */
