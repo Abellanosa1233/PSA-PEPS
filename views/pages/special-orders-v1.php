@@ -40,8 +40,9 @@ $steps = [
     ['On the calendar', 'The activity and names are added to the calendar for each day.'],
 ];
 // HR completes the SO/RTA on the document itself (views/pages/special-order-edit.php).
-$generateLink = function (array $o) {
+$generateLink = function (array $o) use ($user) {
     $editing = !empty($o['generatedAt']);
+    if (document_view_only($user) !== '') return; // HR Head and Admin / HR only view
     echo '<a class="btn sm' . ($editing ? '' : ' primary') . '" href="' . h(page_url('special-order-edit', ['id' => $o['id']])) . '">' . ($editing ? 'Edit SO/RTA' : 'Generate SO/RTA') . '</a>';
 };
 ?>

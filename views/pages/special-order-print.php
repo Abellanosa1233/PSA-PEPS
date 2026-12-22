@@ -70,7 +70,7 @@ if ($draft) {
         <a class="btn" href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a>
         <?php if ($doc): ?>
             <?php if ($past): ?><a class="btn" href="<?= h(page_url('special-order-print', ['id' => $doc['id']])) ?>">Current version</a><?php endif; ?>
-            <?php if ($isAdmin && !$doc['signed'] && !$past): ?><a class="btn<?= $draft ? ' primary' : '' ?>" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>"><?= $draft ? 'Prepare SO' : 'Edit' ?></a><?php endif; ?>
+            <?php if ($isAdmin && document_view_only($user) === '' && !$doc['signed'] && !$past): ?><a class="btn<?= $draft ? ' primary' : '' ?>" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>"><?= $draft ? 'Prepare SO' : 'Edit' ?></a><?php endif; ?>
             <?php if (!$draft): ?><button class="btn primary" type="button" onclick="window.print()">Print SO/RTA</button><?php endif; ?>
         <?php endif; ?>
     </div>

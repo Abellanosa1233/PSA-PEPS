@@ -641,8 +641,9 @@ function act_coe_verify(array $in, array $user): array
     if (!is_coe_focal($user)) fail('Only focal persons (salary grade ' . COE_FOCAL_MIN_GRADE . ' and above) can verify COE requests.', 403);
     ensure_coe_verification();
     $id = int_in($in, 'requestId');
-    $request = q("SELECT emp_id, details, coe_document_id, coe_verified_at FROM employee_requests WHERE id = ? AND request_type = 'coe'", [$id])->fetch();
+    $request = q("SELECT id, emp_id, purpose, destination, start_date AS start, end_date AS end, details, coe_document_id, coe_verified_at FROM employee_requests WHERE id = ? AND request_type = 'coe'", [$id])->fetch();
     if (!$request) fail('That COE request no longer exists.', 404);
+    if (document_view_only($user) !== '') $in = coe_verify_values($request, true); // they verify it as it is, without corrections
     if ((int) $request['emp_id'] === (int) $user['selfEmployeeId']) fail('Another focal person verifies your own COE request.', 403);
     if ($request['coe_document_id']) fail('HR already sent this certificate.', 409);
     if ($request['coe_verified_at']) fail('Another focal person already verified this request.', 409);

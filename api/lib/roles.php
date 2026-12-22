@@ -16,9 +16,10 @@ declare(strict_types=1);
 
    The Super Admin is a fail-safe: nothing shown to anyone else mentions it, and its own
    rows are left out of the role lists, role histories and System log they see.
-   HR Head       One employee at a time. Full HR work, and gives or removes the Admin,
+   HR Head       One employee at a time. Full HR work (views Special Orders and COEs without editing them), and gives or removes the Admin,
                  Secretary and Temporary roles. Hands HR Head over with "Transfer".
-   Admin         Employees doing HR work: everything HR does, but no role changes.
+   Admin         Employees doing HR work: everything HR does, but no role changes. Views Special Orders and COEs
+                 without editing them (DOCUMENT_VIEW_ONLY_ROLES).
    Secretary     Prepares COEs and Special Orders: generate, print, upload the signed copy, send.
    Temporary     Like Secretary, with an end date (e.g. OJT trainees in HR). Stops by itself.
    Employee      Everyone else: only their own records.
@@ -39,8 +40,8 @@ const STAFF_ROLE_LABELS = [
 const STAFF_ROLE_HINTS = [
     'developer' => 'Develops and manages the system: the same access as the Super Admin, including every role change. Only the Super Admin gives or removes it.',
     'office_head' => 'Comes with the Chief Statistical Specialist (CSS) position, which only one person can hold. Full HR access, approves HR Head transfers, and gives or removes every role below, including HR Head.',
-    'hr_head' => 'Full HR access, and gives or removes the Admin, Secretary and Temporary roles. Only one person at a time.',
-    'admin' => 'Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Can’t change roles.',
+    'hr_head' => 'Full HR access, and gives or removes the Admin, Secretary and Temporary roles. Views Special Orders and COEs but can’t edit them. Only one person at a time.',
+    'admin' => 'Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Views Special Orders and COEs but can’t edit them, and can’t change roles.',
     'secretary' => 'Prepares COEs and Special Orders: generate, print, upload the signed copy and send. No approvals.',
     'temporary' => 'Same as Secretary, until the end date (e.g. OJT trainees). Switches off automatically.',
     '' => 'Only their own records.',
@@ -51,6 +52,18 @@ const DOCUMENT_ROLE_PAGES = ['coe-requests', 'coe-certificate', 'special-orders'
 // What they can do there: document work only.
 const DOCUMENT_ROLE_ACTIONS = ['specialorder.generate', 'specialorder.numbering', 'specialorder.update', 'specialorder.email', 'specialorder.sign',
     'coe.update', 'coe.send', 'coe.verify', 'message.send', 'password.change', 'username.change', 'profile.photo', 'profile.photo.remove', 'workspace.switch'];
+
+// Roles that open Special Orders and COEs without editing them. To let a role edit again, take it out of this list (to be confirmed with HR).
+const DOCUMENT_VIEW_ONLY_ROLES = ['hr_head', 'admin'];
+// What counts as editing. Verifying, sending the signed copy and declining a request stay allowed.
+const DOCUMENT_EDIT_ACTIONS = ['specialorder.generate', 'specialorder.update', 'specialorder.numbering', 'coe.update'];
+
+/* Why this person can't edit Special Orders and COEs in the HR workspace, or '' when they can. */
+function document_view_only(array $user): string
+{
+    if (!in_array(staff_level($user), DOCUMENT_VIEW_ONLY_ROLES, true)) return '';
+    return 'Your role (' . STAFF_ROLE_LABELS[staff_level($user)] . ') can view Special Orders and COEs but not edit them. Ask the Secretary to make changes.';
+}
 
 function ensure_staff_roles(): void
 {
@@ -171,6 +184,7 @@ function authorize_staff_action(string $action, array &$in, array $user): void
     if (is_document_role($user) && !in_array($action, DOCUMENT_ROLE_ACTIONS, true)) {
         fail('Your role (' . STAFF_ROLE_LABELS[$level] . ') can prepare COEs and Special Orders only. Ask the HR Head for anything else.', 403);
     }
+    if (in_array($action, DOCUMENT_EDIT_ACTIONS, true) && ($viewOnly = document_view_only($user)) !== '') fail($viewOnly, 403);
     // A login reset would let someone sign in as that person, and offboarding ends their access:
     // only allowed on people ranked below you.
     $targets = ['account.create' => 'empId', 'account.password' => 'empId', 'account.remove' => 'empId',

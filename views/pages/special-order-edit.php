@@ -38,7 +38,8 @@ $active = array_values(array_filter($soData['employees'], function ($e) use ($on
     return $e['status'] === 'Active' && (special_order_type_allowed($e) || in_array((string) $e['id'], $onDoc, true));
 }));
 usort($active, function ($a, $b) { return [$a['lastName'], $a['firstName']] <=> [$b['lastName'], $b['firstName']]; });
-$signed = $doc['signed'];
+$viewOnly = document_view_only($user);
+$signed = $doc['signed'] || $viewOnly !== ''; // read-only either way
 so_document_assets(!$signed);
 ?>
 <form method="post" enctype="multipart/form-data" data-so-editor class="so-editor">
@@ -46,11 +47,11 @@ so_document_assets(!$signed);
     <div class="page-head so-editor-head">
         <div class="so-editor-copy">
             <h1><?= $doc['generated'] ? 'Special Order ' . h(special_order_plain_text((string) $doc['number'])) : 'Generate SO/RTA' ?></h1>
-            <p class="so-editor-help"><?= $signed
+            <p class="so-editor-help"><?= $viewOnly !== '' ? h($viewOnly) : ($signed
                 ? 'This Special Order is signed and can no longer be changed.'
                 : ($isAdmin
                     ? 'Prepare the official three-page SO/RTA below. Format its content, update participants, and select the required RTA options. Font size and family follow the template.'
-                    : 'Edit your Special Order below until it’s signed: format its content, add or remove participants on the list (the person who requested it always stays) and select the required RTA options. The SO number is set by HR.') ?></p>
+                    : 'Edit your Special Order below until it’s signed: format its content, add or remove participants on the list (the person who requested it always stays) and select the required RTA options. The SO number is set by HR.')) ?></p>
             <?php if ($suggested): ?>
                 <p class="so-editor-suggestion" role="status"><?= count($suggested) ?> other employee<?= count($suggested) === 1 ? '' : 's' ?> requested the same activity and <?= count($suggested) === 1 ? 'is' : 'are' ?> already included in the participant list.</p>
             <?php endif; ?>

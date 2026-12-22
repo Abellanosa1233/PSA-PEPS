@@ -89,8 +89,9 @@ function page_guides(): array
         ]],
         'coe-requests' => ['title' => 'Certificate of Employment', 'hr' => [
             ['Wait for the focal person', 'A focal person (salary grade ' . COE_FOCAL_MIN_GRADE . ' and above) checks each request first. Until then it shows <strong>To verify</strong> and can’t be printed or sent. The salary grade comes from each employee’s position; correct it in their <strong>Employment &amp; access</strong> → <strong>Employment &amp; sign-in</strong>.'],
-            ['Verify it yourself', 'You’re a focal person: open a request, check the details (fix them with <strong>Edit request</strong>), then choose <strong>Verify details</strong>. Someone else verifies your own.', 'focal'],
-            ['Open a request', 'Click a request to see the certificate. Correct the name, designation, project, activity or date issued if needed.'],
+            ['Verify it yourself', 'You’re a focal person: open a request, check the details, then choose <strong>Verify details</strong>. Someone else verifies your own.', 'focal'],
+            ['Open a request', 'Click a request to see the certificate. Correct the name, designation, project, activity or date issued if needed.', 'doc-edit'],
+            ['Open a request', 'Click a request to see its details and the certificate. Your role can view it but not edit it: ask the Secretary for corrections.', 'doc-view'],
             ['Print and sign', 'Once it shows <strong>Verified</strong>, print it for signature.'],
             ['Send the signed copy', 'Attach the signed copy with <strong>Choose PDF</strong>, or <strong>Scan with phone</strong> (scan the QR code and take a photo), then <strong>Send to employee</strong>. They get it by email too.'],
         ], 'self' => [
@@ -105,8 +106,9 @@ function page_guides(): array
             ['Verify others’ requests', 'You’re a focal person: under <strong>Requests to verify</strong>, choose <strong>Check and verify</strong>, compare the details with the employee’s records, fix anything wrong, then <strong>Verify details</strong>.', 'focal'],
         ]],
         'special-orders' => ['title' => 'Special Orders', 'hr' => [
-            ['Prepare the SO', 'Open a request and choose <strong>Prepare SO</strong>. Complete the Special Order, the Request for Travel Authority and the list of participants. The SO number is given automatically.'],
-            ['Vehicle and expenses', 'With an official vehicle, add the plate number and driver. Under <strong>Others</strong>, say what the expense is.'],
+            ['Prepare the SO', 'Open a request and choose <strong>Prepare SO</strong>. Complete the Special Order, the Request for Travel Authority and the list of participants. The SO number is given automatically.', 'doc-edit'],
+            ['View the SO', 'Open a request to see its details, and <strong>Preview SO</strong> to see it on paper. Your role can view it but not edit it: the Secretary prepares and corrects it.', 'doc-view'],
+            ['Vehicle and expenses', 'With an official vehicle, add the plate number and driver. Under <strong>Others</strong>, say what the expense is.', 'doc-edit'],
             ['Sign and send', 'Print it for the CSS to sign. Then <strong>Send signed copy</strong> uploads the scan and emails everyone on the SO.'],
             ['On the calendar', 'Once signed, it shows on the work calendar and counts for attendance.'],
         ], 'self' => [
@@ -122,7 +124,8 @@ function page_guides(): array
         ]],
         'special-order-edit' => ['title' => 'Prepare the Special Order', 'hr' => [
             ['Three pages', 'The Special Order, the Request for Travel Authority and the list of official participants. Required parts are checked before saving.'],
-            ['Still editable', 'You can change it until it is signed.'],
+            ['Still editable', 'You can change it until it is signed.', 'doc-edit'],
+            ['View only', 'Your role can view it but not edit it. The Secretary makes changes.', 'doc-view'],
         ]],
         'recruitment' => ['title' => 'Recruitment', 'hr' => [
             ['Not ready yet', 'Recruitment is still being planned with HR. The page lists what it is expected to cover.'],
@@ -203,6 +206,8 @@ function page_guide_steps(string $page, array $user): array
         if ($only === 'full') return !($side === 'hr' && $document);
         if ($only === 'roles') return $manages;
         if ($only === 'no-roles') return !$manages;
+        if ($only === 'doc-edit') return document_view_only($user) === '';
+        if ($only === 'doc-view') return document_view_only($user) !== '';
         if ($only === 'focal') return is_coe_focal($user); // COE focal person: salary grade 11 and above
         return true;
     }));

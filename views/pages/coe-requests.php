@@ -32,6 +32,7 @@ if ($selectedId === 0) {
 }
 $pageRows = paginate($requests, 'p', 10);
 $canVerify = is_coe_focal($state['user']);
+$viewOnly = document_view_only($state['user']); // HR Head and Admin / HR: no Edit request
 $selfId = (int) ($state['user']['selfEmployeeId'] ?? 0);
 $verifyError = ($formError['shared']['action'] ?? '') === 'coe.verify' ? $formError['shared'] : [];
 $editError = ($formError['shared']['action'] ?? '') === 'coe.update' ? $formError['shared'] : [];
@@ -46,7 +47,7 @@ $rows = array_map(function ($request) {
 <?php if (!$fragment): ?>
 <div class="employee-dashboard" id="coe-requests-dashboard">
     <div class="page-head">
-        <div><h1>COE requests</h1><p>View employee requests, correct details, and print certificates. A focal person (salary grade <?= COE_FOCAL_MIN_GRADE ?> and above) verifies each request before it’s printed or sent.</p></div>
+        <div><h1>COE requests</h1><p>View employee requests<?= $viewOnly === '' ? ', correct details,' : '' ?> and print certificates. A focal person (salary grade <?= COE_FOCAL_MIN_GRADE ?> and above) verifies each request before it’s printed or sent.</p></div>
         <?php if ($selectedId > 0): ?>
             <div class="actions"><?php link_to('coe-requests', $archive ? 'Back to archive' : 'Open requests', $archive ? ['archive' => 1] : [], 'btn'); ?></div>
         <?php endif; ?>
@@ -114,7 +115,7 @@ $rows = array_map(function ($request) {
                 <?php if (!$request['archived'] && !$request['verifiedAt'] && $canVerify && (int) $request['empId'] !== $selfId): // a focal person working in the HR workspace ?>
                     <form method="post" class="coe-verify-inline">
                         <?php hidden_inputs(['_action' => 'coe.verify', '_token' => $_SESSION['web_csrf'] ?? ''] + coe_verify_values($request, true)); ?>
-                        <span class="muted">You’re a focal person. Check the details (use Edit request to fix them), then verify.</span>
+                        <span class="muted">You’re a focal person. Check the details<?= $viewOnly !== '' ? '' : ' (use Edit request to fix them)' ?>, then verify.</span>
                         <button class="btn primary sm" type="submit">Verify details</button>
                     </form>
                 <?php endif; ?>
@@ -164,7 +165,7 @@ $rows = array_map(function ($request) {
                     </details>
                 </section>
                 <?php endif; ?>
-                <?php if (!$request['archived']): ?>
+                <?php if (!$request['archived'] && $viewOnly === ''): ?>
                 <?php $values = coe_verify_values($request); unset($values['requestId']); ?>
                 <details class="form-disclosure" data-coe-edit<?= $failedEdit ? ' open' : '' ?><?= $failedManualSend ? ' hidden' : '' ?>>
                     <summary class="btn">Edit request</summary>

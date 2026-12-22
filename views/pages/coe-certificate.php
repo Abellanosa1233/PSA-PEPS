@@ -6,6 +6,8 @@ $complete = $certificate && !empty($details['name']) && !empty($details['positio
     && $certificate['destination'] !== '' && $certificate['end'] !== null;
 // Nothing is printed until a focal person verified the request. Certificates already sent (some before verifying was required) still can be.
 $printBlocked = $complete && !$certificate['verifiedAt'] && !$certificate['archived'] ? coe_unverified_reason((int) $certificate['empId']) : '';
+$viewOnly = document_view_only($user); // HR Head and Admin / HR: no editing tools, and the text can't be typed on
+$editable = $viewOnly === '' ? 'true' : 'false';
 $trainingStart = $details['trainingStart'] ?? $details['training'] ?? null;
 $trainingEnd = $details['trainingEnd'] ?? $trainingStart;
 $onContract = in_array($certificate['employmentType'] ?? '', ['Job Order', 'Contract of Service Worker', 'Contract'], true);
@@ -66,6 +68,9 @@ $mandays = function (string $start, string $end): string {
             border-radius: 10px;
             background: #fff;
         }
+        .view-only .editor-toolbar, .view-only #certificate-restore-defaults { display: none; }
+        .view-only .certificate { pointer-events: none; }
+        .view-only .certificate * { outline: 0 !important; }
         .editor-actions :is(button, .editor-btn), .preview-bar button {
             display: inline-flex;
             align-items: center;
@@ -374,12 +379,12 @@ $mandays = function (string $start, string $end): string {
     </style>
 </head>
 
-<body<?= $printBlocked !== '' ? ' class="print-blocked"' : '' ?>>
+<body class="<?= trim(($printBlocked !== '' ? 'print-blocked' : '') . ($viewOnly !== '' ? ' view-only' : '')) ?>">
     <div class="controls" id="certificate-editor">
         <div class="editor-top">
             <div class="editor-title">
                 <h1>Certificate of Employment</h1>
-                <?php if ($complete): ?><p class="editor-help">Click a text area to edit it, or choose a section in the toolbar. Changes apply to this print copy.</p><?php endif; ?>
+                <?php if ($complete && $viewOnly === ''): ?><p class="editor-help">Click a text area to edit it, or choose a section in the toolbar. Changes apply to this print copy.</p><?php endif; ?>
             </div>
         </div>
         <?php if ($complete && $chiefName === ''): ?>
@@ -454,9 +459,9 @@ $mandays = function (string $start, string $end): string {
             <header class="letterhead">
                 <img id="certificate-logo" src="assets/coe-psa-seal.webp" alt="Philippine Statistics Authority seal">
                 <div class="letterhead-copy">
-                    <div id="certificate-country" class="editable" contenteditable="true" role="textbox" aria-label="Header country">Republic of the Philippines</div>
-                    <div id="certificate-agency" class="editable letterhead-agency" contenteditable="true" role="textbox" aria-label="Header agency"><u>Philippine Statistics Authority</u></div>
-                    <div id="certificate-office" class="editable letterhead-office" contenteditable="true" role="textbox" aria-label="Header office">Misamis Oriental</div>
+                    <div id="certificate-country" class="editable" contenteditable="<?= $editable ?>" role="textbox" aria-label="Header country">Republic of the Philippines</div>
+                    <div id="certificate-agency" class="editable letterhead-agency" contenteditable="<?= $editable ?>" role="textbox" aria-label="Header agency"><u>Philippine Statistics Authority</u></div>
+                    <div id="certificate-office" class="editable letterhead-office" contenteditable="<?= $editable ?>" role="textbox" aria-label="Header office">Misamis Oriental</div>
                 </div>
                 <img id="certificate-right-logo" src="assets/coe-bagong-pilipinas.png" alt="Bagong Pilipinas logo">
             </header>
@@ -474,7 +479,7 @@ $mandays = function (string $start, string $end): string {
             </div>
             <footer class="letter-footer">
                 <img id="certificate-footer-image" src="assets/coe-footer-certification.png" alt="Certification and QR code">
-                <div id="certificate-footer-text" class="editable" contenteditable="true" role="textbox" aria-label="Certificate footer" aria-multiline="true">3rd Floor, Limketkai Module-2 BPO &amp; Cyberpark Bldg., Rosario Crescent<br>Limketkai Center, Brgy. 31, Cagayan de Oro City<br>Contact Number: 09565766106<br>Email: misamisoriental@psa.gov.ph</div>
+                <div id="certificate-footer-text" class="editable" contenteditable="<?= $editable ?>" role="textbox" aria-label="Certificate footer" aria-multiline="true">3rd Floor, Limketkai Module-2 BPO &amp; Cyberpark Bldg., Rosario Crescent<br>Limketkai Center, Brgy. 31, Cagayan de Oro City<br>Contact Number: 09565766106<br>Email: misamisoriental@psa.gov.ph</div>
             </footer>
         </article>
         <dialog id="certificate-preview" aria-labelledby="certificate-preview-title">

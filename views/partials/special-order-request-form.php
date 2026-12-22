@@ -56,7 +56,7 @@ while (count($nameLines) < SO_NAMED_PEOPLE) $nameLines[] = ''; // the paper form
 <div class="toolbar">
     <a class="btn" href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a>
     <button class="btn primary" type="button" onclick="window.print()">Print request</button>
-    <?php if ($isAdmin && !$order['generatedAt'] && special_order_stage($order) !== 'declined'): ?><a class="btn" href="<?= h(page_url('special-order-edit', ['id' => $order['id']])) ?>">Prepare SO</a><?php endif; ?>
+    <?php if ($isAdmin && document_view_only($user) === '' && !$order['generatedAt'] && special_order_stage($order) !== 'declined'): ?><a class="btn" href="<?= h(page_url('special-order-edit', ['id' => $order['id']])) ?>">Prepare SO</a><?php endif; ?>
 </div>
 <div data-fit-paper>
 <article class="sheet">

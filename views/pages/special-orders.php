@@ -11,6 +11,7 @@ if (($_GET['view'] ?? '') === 'classic') {
     return;
 }
 $isAdmin = is_admin($user);
+$viewOnly = document_view_only($user); // HR Head and Admin / HR: no Edit, Prepare or SO numbering
 $me = $isAdmin ? 0 : (int) $user['employeeId'];
 $people = array_column($state['employees'], null, 'id');
 if (!$isAdmin) {
@@ -78,9 +79,9 @@ $editFields = function (array $o) {
 <div class="employee-dashboard<?= $isAdmin ? ' so-admin' : '' ?>" id="so-requests-dashboard">
     <div class="page-head">
         <div><h1>Special Orders</h1><p><?= $isAdmin
-            ? 'View employee requests, correct details, prepare the SO/RTA and send the signed copy.'
+            ? ($viewOnly !== '' ? 'View employee requests and their SO/RTA, and send the signed copy.' : 'View employee requests, correct details, prepare the SO/RTA and send the signed copy.')
             : 'Request a Special Order, check what you submitted and correct it until it’s signed.' ?></p></div>
-        <?php if ($isAdmin):
+        <?php if ($isAdmin && $viewOnly === ''):
             // SO numbering (act_special_order_numbering): continue after SOs already issued outside the system.
             $thisYear = (int) date('Y');
             $startAt = settings()['soNumberStart'] ?? [];
@@ -302,7 +303,7 @@ $editFields = function (array $o) {
                 <?php if (!$isAdmin && in_array($stage, ['requested', 'for_signature'], true) && $o['docId'] === $o['id'] && $o['empId'] === $me): ?>
                     <?php // The requester edits the whole request form (persons included); once the SO is prepared, people can only be added. ?>
                     <a class="btn" href="<?= h(page_url('special-order-request', ['id' => $o['id']])) ?>">Edit request</a>
-                <?php elseif ($editable): ?>
+                <?php elseif ($editable && $viewOnly === ''): ?>
                     <details class="form-disclosure" data-so-edit>
                         <summary class="btn">Edit request</summary>
                         <?php
@@ -329,7 +330,7 @@ $editFields = function (array $o) {
                 <div class="so-request-primary-actions">
                 <?php if ($isAdmin): ?>
                     <?php if ($stage === 'requested' && $o['status'] === 'pending' && decision_allowed((int) $o['empId'])) action_button('employee.request.decide', 'Decline', ['id' => $o['id'], 'status' => 'rejected']); ?>
-                    <?php if ($stage === 'requested' || $stage === 'for_signature'): ?>
+                    <?php if ($editable && $viewOnly === ''): ?>
                         <a class="btn primary" href="<?= h(page_url('special-order-edit', ['id' => $o['id']])) ?>"><?= $stage === 'requested' ? 'Prepare SO' : 'Edit SO' ?></a>
                     <?php endif; ?>
                     <?php if ($stage === 'for_signature'): ?>
