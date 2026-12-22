@@ -4886,27 +4886,16 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .correction-spacer { display: block; }
 @media (max-width: 640px) { .correction-spacer { display: none; } }
 
-/* Counts in the sidebar and the top bar's tools menu: each part in its own colour, so it's clear at a glance where
-   something is new. Mail blue, Chat green, HR requests / Contact HR orange, Time off and team requests purple,
-   Attendance teal, Certificate of Employment pink, Special Orders slate. The row's icon takes the colour while it has news. */
-:root { --news-leave: #7c3aed; }
-:root[data-theme="dark"] { --news-leave: #c4b5fd; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --news-leave: #c4b5fd; } }
-:is(.nav, .utility-menu) a[href="messages"] { --menu-news: var(--primary); }
-:is(.nav, .utility-menu) a:is([href="messenger"]) { --menu-news: var(--ok); --menu-news-dark-fg: #10141c; }
-:is(.nav, .utility-menu) a:is([href="hr-requests"], [href="contact-hr"]) { --menu-news: var(--important); --menu-news-dark-fg: #10141c; }
-:is(.nav, .utility-menu) a:is([href="time-off"], [href="supervisor"]) { --menu-news: var(--news-leave); --menu-news-dark-fg: #10141c; }
-:is(.nav, .utility-menu) a[href="attendance"] { --menu-news: #0f766e; --menu-news-dark-fg: #10141c; }
-:is(.nav, .utility-menu) a[href="special-orders"] { --menu-news: var(--info); --menu-news-dark-fg: #10141c; }
-:root { --news-coe: #be185d; }
-:root[data-theme="dark"] { --news-coe: #f9a8d4; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --news-coe: #f9a8d4; } }
-:is(.nav, .utility-menu) a[href="coe-requests"] { --menu-news: var(--news-coe); --menu-news-dark-fg: #10141c; }
-:root[data-theme="dark"] :is(.nav, .utility-menu) a[href="attendance"] { --menu-news: #5eead4; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.nav, .utility-menu) a[href="attendance"] { --menu-news: #5eead4; } }
+/* Counts in the sidebar and the top bar's tools menu. The sidebar's are all the same gray, and its icons stay as they are.
+   In the tools menu each part has its own colour, which its icon takes too while it has news: Mail blue, Chat green,
+   HR requests / Contact HR orange. */
+.nav a { --menu-news: var(--info); --menu-news-dark-fg: #10141c; }
+.utility-menu a[href="messages"] { --menu-news: var(--primary); }
+.utility-menu a[href="messenger"] { --menu-news: var(--ok); --menu-news-dark-fg: #10141c; }
+.utility-menu a:is([href="hr-requests"], [href="contact-hr"]) { --menu-news: var(--important); --menu-news-dark-fg: #10141c; }
 :is(.nav, .utility-menu) a .count { min-width: 20px; padding: 0 7px; border-radius: 999px; background: var(--menu-news, var(--bad)); color: var(--menu-news-fg, #fff); font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 :is(.nav, .utility-menu) a:has(.count) { font-weight: 600; }
-:is(.nav, .utility-menu) a:has(.count) > .ic { color: var(--menu-news, var(--bad)); }
+.utility-menu a:has(.count) > .ic { color: var(--menu-news, var(--bad)); }
 /* Dark theme: most of these colours are light there, so their numbers are dark. */
 :root[data-theme="dark"] :is(.nav, .utility-menu) a { --menu-news-fg: var(--menu-news-dark-fg, #fff); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.nav, .utility-menu) a { --menu-news-fg: var(--menu-news-dark-fg, #fff); } }
