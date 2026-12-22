@@ -35,7 +35,7 @@ $title = $document ? 'Scan the signed ' . $document['name'] : 'Scan a signed doc
         <ul class="scan-tips">
             <li>Lay the page flat on something darker than the paper.</li>
             <li>Fit the whole page in the picture, with a little of the table around it.</li>
-            <li>A shadow or a slight angle is fine: the page is straightened and cleaned for you.</li>
+            <li>A shadow, an angle or a sideways page is fine: it is straightened, turned upright and cleaned for you.</li>
         </ul>
         <label class="scan-btn primary"><?= icon('image', 18) ?> Take a photo<input type="file" accept="image/*" capture="environment" data-take></label>
         <label class="scan-btn">Choose from the gallery<input type="file" accept="image/*" multiple data-take></label>

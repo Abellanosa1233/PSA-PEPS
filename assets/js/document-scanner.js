@@ -1,5 +1,6 @@
 /* The phone's document scanner (views/pages/coe-scan.php), for a signed COE or Special Order. Each photo's paper is found
-   and cut out, straightened to a flat page and cleaned (shadows gone, white paper, dark ink). Pages can be added, turned,
+   and cut out, straightened to a flat page, lined up by its text (level and upright, even when the paper's edges can't be seen)
+   and cleaned (shadows gone, white paper, dark ink). Pages can be added, turned,
    cropped by hand or taken again; then they are sent as JPGs and the server makes one PDF (api/lib/coe-scan.php).
    Everything happens on the phone, without a library or another website. The photo functions are on window.DocumentScanner. */
 (() => {
@@ -31,17 +32,34 @@
     }
   }
 
-  /* Each pixel becomes the largest (or smallest) of its neighbours within r, one direction at a time. */
+  /* Each pixel becomes the largest (or smallest) of its neighbours within r, one direction at a time. Running bests from
+     both ends of blocks as wide as the neighbourhood, so a large r takes no longer than a small one. */
   function spread(source, w, h, r, largest) {
-    const pick = largest ? Math.max : Math.min;
+    const size = 2 * r + 1;
+    const worst = largest ? -Infinity : Infinity;
     let from = source;
     for (const [step, count, lineStep, lines] of [[1, w, w, h], [w, h, 1, w]]) {
       const to = new Float32Array(from.length);
-      for (let line = 0; line < lines; line++) {
+      const length = Math.ceil((count + 2 * r) / size) * size;
+      const line = new Float32Array(length);
+      const left = new Float32Array(length);
+      const right = new Float32Array(length);
+      for (let n = 0; n < lines; n++) {
+        const start = n * lineStep;
+        line.fill(worst);
+        for (let i = 0; i < count; i++) line[i + r] = from[start + i * step];
+        for (let i = 0; i < length; i++) {
+          const v = line[i];
+          left[i] = i % size === 0 || (largest ? v > left[i - 1] : v < left[i - 1]) ? v : left[i - 1];
+        }
+        for (let i = length - 1; i >= 0; i--) {
+          const v = line[i];
+          right[i] = i % size === size - 1 || (largest ? v > right[i + 1] : v < right[i + 1]) ? v : right[i + 1];
+        }
         for (let i = 0; i < count; i++) {
-          let value = from[line * lineStep + i * step];
-          for (let k = Math.max(0, i - r); k <= Math.min(count - 1, i + r); k++) value = pick(value, from[line * lineStep + k * step]);
-          to[line * lineStep + i * step] = value;
+          const a = right[i];
+          const b = left[i + 2 * r];
+          to[start + i * step] = largest ? (a > b ? a : b) : (a < b ? a : b);
         }
       }
       from = to;
@@ -117,10 +135,15 @@
         }
       }
     }
-    const strongest = (upright) => {
+    // The page's sides are sought in two directions at right angles, a quarter turn wide each: first about upright (base 0),
+    // then about 45° (base 45), for a page lying diagonally.
+    const strongest = (upright, base) => {
       const lines = [];
       const taken = [];
-      const angles = Array.from({ length: 180 }, (_, t) => t).filter((t) => (upright ? t <= 40 || t >= 140 : t >= 50 && t <= 130));
+      const angles = Array.from({ length: 180 }, (_, t) => t).filter((t) => {
+        const off = Math.abs(((t - base - (upright ? 0 : 90)) % 180 + 270) % 180 - 90);
+        return off <= 42;
+      });
       while (lines.length < 14) {
         let best = 0;
         let at = null;
@@ -141,11 +164,13 @@
         lines.push([cos[at[0]], sin[at[0]], at[1] - reach]);
       }
       // The photo's own borders, for a page that runs out of the picture.
+      if (base) return lines;
       return lines.concat(upright ? [[1, 0, 0], [1, 0, w - 1]] : [[0, 1, 0], [0, 1, h - 1]]);
     };
-    const across = (line, upright) => (upright ? (line[2] - line[1] * h / 2) / line[0] : (line[2] - line[0] * w / 2) / line[1]);
-    const pairs = (lines, upright, least) => {
-      const sorted = lines.map((line) => [across(line, upright), line]).sort((a, b) => a[0] - b[0]);
+    // How far a line is from the middle of the photo, along the direction its family faces.
+    const across = (line, facing) => (line[2] - line[0] * w / 2 - line[1] * h / 2) / (line[0] * Math.cos(facing) + line[1] * Math.sin(facing));
+    const pairs = (lines, facing, least) => {
+      const sorted = lines.map((line) => [across(line, facing), line]).sort((a, b) => a[0] - b[0]);
       const out = [];
       for (let i = 0; i < sorted.length; i++) {
         for (let j = i + 1; j < sorted.length; j++) if (sorted[j][0] - sorted[i][0] > least) out.push([sorted[i][1], sorted[j][1]]);
@@ -175,9 +200,11 @@
     };
     let best = 0;
     let found = null;
-    const uprights = pairs(strongest(true), true, w * 0.25);
-    for (const [top, bottom] of pairs(strongest(false), false, h * 0.25)) {
-      for (const [left, right] of uprights) {
+    for (const base of [0, 45]) {
+      if (base && best > 0.45) break; // clearly found already
+      const facing = base * Math.PI / 180;
+      const uprights = pairs(strongest(true, base), facing, (base ? Math.min(w, h) : w) * 0.25);
+      for (const [top, bottom] of pairs(strongest(false, base), facing + Math.PI / 2, (base ? Math.min(w, h) : h) * 0.25)) for (const [left, right] of uprights) {
         const c = [crossing(top, left), crossing(top, right), crossing(bottom, right), crossing(bottom, left)];
         if (c.some((p) => !p || p[0] < -w * 0.03 || p[1] < -h * 0.03 || p[0] > w * 1.03 || p[1] > h * 1.03)) continue;
         const share = areaOf(c) / (w * h);
@@ -262,13 +289,37 @@
     return tall ? snapped : 1 / snapped;
   }
 
-  /* The part of the photo between the corners, as a flat page. */
-  function flatten(photo, c, expected) {
-    const ratio = snapRatio(pageRatio(c, photo.width, photo.height), expected);
+  /* The perspective that takes a page's points (0 to 1 across and down) to the photo's, from its corners:
+     [a, b, c, e, f, g, k, m] in x = (a·u + b·v + c) / (k·u + m·v + 1), y = (e·u + f·v + g) / (the same). */
+  function perspective([p0, p1, p2, p3]) {
+    const dx1 = p1[0] - p2[0];
+    const dx2 = p3[0] - p2[0];
+    const sx = p0[0] - p1[0] + p2[0] - p3[0];
+    const dy1 = p1[1] - p2[1];
+    const dy2 = p3[1] - p2[1];
+    const sy = p0[1] - p1[1] + p2[1] - p3[1];
+    const den = dx1 * dy2 - dx2 * dy1;
+    const k = (sx * dy2 - dx2 * sy) / den;
+    const m = (dx1 * sy - sx * dy1) / den;
+    return [p1[0] - p0[0] + k * p1[0], p3[0] - p0[0] + m * p3[0], p0[0], p1[1] - p0[1] + k * p1[1], p3[1] - p0[1] + m * p3[1], p0[1], k, m];
+  }
+
+  const insideOf = (corners, slack) => {
+    const sides = corners.map((p, i) => {
+      const q = corners[(i + 1) % 4];
+      const length = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      return [-(q[1] - p[1]) / length, (q[0] - p[0]) / length, ((q[1] - p[1]) * p[0] - (q[0] - p[0]) * p[1]) / length + slack];
+    });
+    return (x, y) => sides.every((side) => side[0] * x + side[1] * y + side[2] >= 0);
+  };
+
+  /* The part of the photo between the corners, as a flat page. ratio: its height ÷ width, when known. paper: the page's own
+     outline, when the corners were moved to line up the text; what is outside it, or outside the photo, is left see-through (enhance makes it white). */
+  function flatten(photo, c, expected, { ratio = snapRatio(pageRatio(c, photo.width, photo.height), expected), paper = null, width = PAGE_WIDTH } = {}) {
     const side = (i, j) => Math.hypot(c[i][0] - c[j][0], c[i][1] - c[j][1]);
     const seen = Math.max(side(0, 1), side(3, 2), Math.max(side(0, 3), side(1, 2)) / ratio); // no larger than the photo shows it
-    const w = Math.round(Math.min(seen, ratio >= 1 ? PAGE_WIDTH : PAGE_WIDTH / ratio));
-    const h = Math.round(w * ratio);
+    const w = Math.max(1, Math.round(Math.min(seen, ratio >= 1 ? width : width / ratio)));
+    const h = Math.max(1, Math.round(w * ratio));
     const page = canvasOf(w, h);
     const context = page.getContext('2d', { willReadFrequently: true });
     const out = context.createImageData(w, h);
@@ -277,26 +328,21 @@
     const sh = photo.height;
     const s = from.data;
     const d = out.data;
-    // The perspective that takes the page's corners to the photo's.
-    const [p0, p1, p2, p3] = c;
-    const dx1 = p1[0] - p2[0];
-    const dx2 = p3[0] - p2[0];
-    const sx = p0[0] - p1[0] + p2[0] - p3[0];
-    const dy1 = p1[1] - p2[1];
-    const dy2 = p3[1] - p2[1];
-    const sy = p0[1] - p1[1] + p2[1] - p3[1];
-    const den = dx1 * dy2 - dx2 * dy1;
-    const g = (sx * dy2 - dx2 * sy) / den;
-    const k = (dx1 * sy - sx * dy1) / den;
-    const [a, b] = [p1[0] - p0[0] + g * p1[0], p3[0] - p0[0] + k * p3[0]];
-    const [e, f] = [p1[1] - p0[1] + g * p1[1], p3[1] - p0[1] + k * p3[1]];
+    const [a, b, x0, e, f, y0, k, m] = perspective(c);
+    const inside = paper && insideOf(paper, -1);
     for (let y = 0, i = 0; y < h; y++) {
       const v = (y + 0.5) / h;
       for (let x = 0; x < w; x++, i += 4) {
         const u = (x + 0.5) / w;
-        const z = g * u + k * v + 1;
-        const px = Math.max(0, Math.min(sw - 1.001, (a * u + b * v + p0[0]) / z - 0.5));
-        const py = Math.max(0, Math.min(sh - 1.001, (e * u + f * v + p0[1]) / z - 0.5));
+        const z = k * u + m * v + 1;
+        const atX = (a * u + b * v + x0) / z - 0.5;
+        const atY = (e * u + f * v + y0) / z - 0.5;
+        if (inside && (atX < -1 || atY < -1 || atX > sw || atY > sh || !inside(atX, atY))) {
+          continue;
+        }
+        d[i + 3] = 255;
+        const px = Math.max(0, Math.min(sw - 1.001, atX));
+        const py = Math.max(0, Math.min(sh - 1.001, atY));
         const ix = px | 0;
         const iy = py | 0;
         const fx = px - ix;
@@ -306,20 +352,326 @@
         for (let n = 0; n < 3; n++) {
           d[i + n] = (s[j + n] * (1 - fx) + s[j + n + 4] * fx) * (1 - fy) + (s[j + n + row] * (1 - fx) + s[j + n + row + 4] * fx) * fy;
         }
-        d[i + 3] = 255;
       }
     }
     context.putImageData(out, 0, 0);
     return page;
   }
 
+  /* ---------- Lining a page up by its text ---------- */
+
+  /* The writing on a page: its dark marks thinner than a few millimetres, as [x, y] points from the page's middle.
+     Edges of the paper, shadows and the table aren't such marks. Each point is nudged within its pixel, or the pixel grid
+     itself would look like rows. */
+  function writingOn(page) {
+    const w = page.width;
+    const h = page.height;
+    const rgba = page.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    const gray = new Float32Array(w * h);
+    for (let i = 0; i < gray.length; i++) gray[i] = rgba[i * 4 + 3] ? rgba[i * 4] * 0.3 + rgba[i * 4 + 1] * 0.59 + rgba[i * 4 + 2] * 0.11 : 255;
+    const r = Math.max(3, Math.round(Math.min(w, h) / 140));
+    const filled = spread(spread(gray, w, h, r, true), w, h, r, false);
+    const points = [];
+    const edge = r + 2;
+    for (let y = edge; y < h - edge; y++) {
+      for (let x = edge; x < w - edge; x++) {
+        const i = y * w + x;
+        if (filled[i] > 70 && gray[i] < filled[i] * 0.72) points.push([x - w / 2, y - h / 2]);
+      }
+    }
+    const every = Math.max(1, points.length / 24000); // enough to go by
+    let nudge = 1;
+    const within = () => (nudge = nudge * 16807 % 2147483647) / 2147483647 - 0.5;
+    const kept = [];
+    for (let i = 0; i < points.length; i += every) { const p = points[i | 0]; kept.push([p[0] + within(), p[1] + within()]); }
+    return kept;
+  }
+
+  /* How sharply the points fall into rows when the page is turned by an angle (degrees): lines of text give full and empty rows. */
+  function sharpness(points, angle) {
+    const sin = Math.sin(angle * Math.PI / 180);
+    const cos = Math.cos(angle * Math.PI / 180);
+    const bins = new Float32Array(4000);
+    for (const p of points) bins[Math.round(p[1] * cos - p[0] * sin) + 2000]++;
+    let sum = 0;
+    for (let i = 1; i < bins.length; i++) sum += (bins[i] - bins[i - 1]) ** 2;
+    return sum;
+  }
+
+  /* The angle between from and to at which the points fall into the sharpest rows, and how much it stands out. */
+  function rowAngle(points, from, to, coarse) {
+    const scores = [];
+    for (let angle = from; angle <= to; angle += coarse) scores.push([sharpness(points, angle), angle]);
+    const middle = scores.map((s) => s[0]).sort((a, b) => a - b)[scores.length >> 1];
+    let best = scores.reduce((a, b) => (b[0] > a[0] ? b : a));
+    for (let by = coarse / 2; by > 0.03; by /= 2) {
+      for (const angle of [best[1] - by, best[1] + by]) {
+        const score = sharpness(points, angle);
+        if (score > best[0]) best = [score, angle];
+      }
+    }
+    return { angle: best[1], score: best[0], clear: best[0] / (middle || 1) };
+  }
+
+  /* How rows still lean, as slopes at the page's top and bottom (size: its height): the two values that make them sharpest,
+     tried together over all the points. Turned points (x and y swapped) give the lean of columns: the letters' upright
+     strokes and the margins. null when nothing stands out. */
+  function leanOf(points, size, reach, least = 1.3) {
+    const bins = new Float32Array(4000);
+    const score = (list, middle, change) => {
+      bins.fill(0);
+      for (const p of list) bins[Math.round(p[1] - (middle + change * p[1] / size) * p[0]) + 2000]++;
+      let sum = 0;
+      for (let i = 1; i < 4000; i++) sum += (bins[i] - bins[i - 1]) ** 2;
+      return sum;
+    };
+    const few = points.filter((_, i) => i % 4 === 0);
+    const step = 0.01;
+    const scores = [];
+    let best = [0, 0, 0];
+    for (let middle = -reach; middle <= reach + 1e-6; middle += step) {
+      for (let change = -reach; change <= reach + 1e-6; change += step * 2) {
+        const value = score(few, middle, change);
+        scores.push(value);
+        if (value > best[0]) best = [value, middle, change];
+      }
+    }
+    const clear = best[0] / (scores.sort((a, b) => a - b)[scores.length >> 1] || 1);
+    best[0] = score(points, best[1], best[2]);
+    for (let by = step; by > 0.0008; by /= 2) {
+      for (const [a, b] of [[-1, 0], [1, 0], [0, -2], [0, 2], [-1, -2], [1, 2], [-1, 2], [1, -2]]) {
+        const [middle, change] = [best[1] + a * by, best[2] + b * by];
+        const value = score(points, middle, change);
+        if (value > best[0]) best = [value, middle, change];
+      }
+    }
+    const [value, middle, change] = best;
+    if (clear < least || value < score(points, 0, 0) * 1.05) return null;
+    return [middle - change / 2, middle + change / 2];
+  }
+
+  /* The lines of level text: { ys: how many points each row of pixels has, points }, top to bottom. */
+  function textLines(points) {
+    const rows = new Float32Array(4000);
+    for (const p of points) rows[Math.round(p[1]) + 2000]++;
+    const some = Array.from(rows).filter((n) => n > 0).sort((a, b) => a - b);
+    if (!some.length) return [];
+    const least = some[Math.floor(some.length * 0.9)] * 0.06;
+    const lines = [];
+    const lineAt = new Int16Array(4000).fill(-1);
+    for (let i = 0; i < 4000; i++) {
+      if (rows[i] <= least) continue;
+      let end = i;
+      while (rows[end] > least) end++;
+      if (end - i >= 6 && end - i <= 45) {
+        lineAt.fill(lines.length, i, end);
+        lines.push({ ys: rows.slice(i, end), points: [] });
+      }
+      i = end;
+    }
+    for (const p of points) {
+      const line = lineAt[Math.round(p[1]) + 2000];
+      if (line >= 0) lines[line].points.push(p);
+    }
+    return lines.filter((line) => line.points.length > 40);
+  }
+
+  /* The margins of level text: the straight line most text lines start at (left) and end at (right), as
+     { slope, at, count }: x = at + slope·y, and how many lines keep to it. */
+  function marginsOf(lines, reach) {
+    return [false, true].map((right) => {
+      const ends = lines.map((line) => {
+        const xs = line.points.map((p) => p[0]).sort((a, b) => a - b);
+        const k = Math.min(2, xs.length - 1); // not a lone speck
+        const ys = line.points.reduce((sum, p) => sum + p[1], 0) / line.points.length;
+        return [right ? xs[xs.length - 1 - k] : xs[k], ys];
+      });
+      let best = { slope: 0, at: 0, count: 0, miss: Infinity };
+      for (let i = 0; i < ends.length; i++) {
+        for (let j = i + 1; j < ends.length; j++) {
+          const apart = ends[j][1] - ends[i][1];
+          const slope = (ends[j][0] - ends[i][0]) / apart;
+          if (apart < 60 || Math.abs(slope) > reach) continue;
+          const at = ends[i][0] - slope * ends[i][1];
+          let count = 0;
+          let miss = 0;
+          for (const [x, y] of ends) {
+            const off = Math.abs(x - at - slope * y);
+            if (off <= 4) { count++; miss += off; }
+          }
+          if (count > best.count || (count === best.count && miss < best.miss)) best = { slope, at, count, miss };
+        }
+      }
+      const on = ends.filter(([x, y]) => Math.abs(x - best.at - best.slope * y) <= 4);
+      if (on.length > 2) { // the line through all of them
+        const mx = on.reduce((sum, p) => sum + p[0], 0) / on.length;
+        const my = on.reduce((sum, p) => sum + p[1], 0) / on.length;
+        const spreadOf = on.reduce((sum, p) => sum + (p[1] - my) ** 2, 0);
+        if (spreadOf) best.slope = on.reduce((sum, p) => sum + (p[1] - my) * (p[0] - mx), 0) / spreadOf;
+        best.at = mx - best.slope * my;
+      }
+      return best;
+    });
+  }
+
+  /* How columns lean, as slopes at the page's left and right, from its margins. With only one clear margin the other is
+     taken to lean the opposite way, as when a page is photographed from above or below its middle. */
+  function marginLean(lines, w, reach) {
+    const clear = marginsOf(lines, reach).filter((margin) => margin.count >= 5 && margin.count >= lines.length * 0.3 && Math.abs(margin.at) > w * 0.12);
+    if (!clear.length) return null;
+    const [a, b] = clear.length === 2 ? clear : [clear[0], { slope: -clear[0].slope, at: -clear[0].at }];
+    if (Math.abs(b.at - a.at) < w * 0.3) return null;
+    const per = (b.slope - a.slope) / (b.at - a.at);
+    const slopes = [a.slope + per * (-w / 2 - a.at), a.slope + per * (w / 2 - a.at)];
+    return slopes.some((slope) => Math.abs(slope) > 0.35) ? null : slopes;
+  }
+
+  /* Whether level text is upside down. Letters reach above their line (b, d, h, capitals) more often than below it
+     (g, p, y), and lines start at one margin but end anywhere. */
+  function isUpsideDown(lines) {
+    if (lines.length < 5) return false;
+    let above = 0;
+    let below = 0;
+    for (const { ys } of lines) {
+      const peak = Math.max(...ys);
+      const total = ys.reduce((sum, n) => sum + n, 0);
+      let first = 0;
+      let last = ys.length - 1;
+      while (ys[first] < peak * 0.6) above += ys[first++] / total;
+      while (ys[last] < peak * 0.6) below += ys[last--] / total;
+    }
+    const letters = (above - below) / (above + below || 1);
+    const [left, right] = marginsOf(lines, 0.02);
+    const margins = (left.count - right.count) / lines.length;
+    return letters + margins < -0.15;
+  }
+
+  /* Whether a side of the outline is just the picture's border: the page runs out of it, or its real edge wasn't seen. */
+  function onBorder(photo, corners) {
+    const near = Math.max(photo.width, photo.height) * 0.012;
+    return corners.some((p, i) => {
+      const q = corners[(i + 1) % 4];
+      return [0, 1].some((axis) => {
+        const end = axis ? photo.height : photo.width;
+        return (p[axis] < near && q[axis] < near) || (p[axis] > end - near && q[axis] > end - near);
+      });
+    });
+  }
+
+  /* Corners for a level, upright page. paper: the page's outline in the photo; found: whether it is really the paper's edges
+     (else it is the whole photo). Returns { corners, ratio, paper, sure }: paper is what to keep, sure when there was enough
+     text to go by. */
+  function align(photo, paper, found, expected) {
+    const small = Math.min(1, 1500 / Math.max(photo.width, photo.height));
+    const copy = canvasOf(photo.width * small, photo.height * small);
+    const context = copy.getContext('2d', { willReadFrequently: true });
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(photo, 0, 0, copy.width, copy.height);
+    let outline = paper.map((p) => [p[0] * small, p[1] * small]);
+    let corners = outline;
+    if (onBorder(copy, outline)) {
+      // The picture's own border says nothing about how the page lies: only the text counts. The outline still cuts away
+      // the table, unless there is writing outside it.
+      found = false;
+      const box = (list) => {
+        const [x0, x1, y0, y1] = [[0, Math.min], [0, Math.max], [1, Math.min], [1, Math.max]].map(([axis, pick]) => pick(...list.map((p) => p[axis])));
+        return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      };
+      const inside = insideOf(outline, 0);
+      const marks = writingOn(copy);
+      const lost = marks.filter(([x, y]) => !inside(x + copy.width / 2, y + copy.height / 2)).length;
+      if (lost > marks.length * 0.01) outline = [[0, 0], [copy.width, 0], [copy.width, copy.height], [0, copy.height]];
+      corners = box(outline);
+    }
+    const span = (i, j) => Math.hypot(corners[i][0] - corners[j][0], corners[i][1] - corners[j][1]);
+    let ratio = found ? snapRatio(pageRatio(outline, copy.width, copy.height), expected) : (span(0, 3) + span(1, 2)) / (span(0, 1) + span(3, 2));
+    const result = (sure) => ({ corners: corners.map((p) => [p[0] / small, p[1] / small]), ratio, paper: outline.map((p) => [p[0] / small, p[1] / small]), sure });
+    // The page as first cut out; from here only its size and its points move.
+    const page = flatten(copy, corners, 0, { ratio, paper: outline, width: 1000 });
+    let w = page.width;
+    let h = page.height;
+    let points = writingOn(page);
+    // New corners, given in pixels from the page's middle; the page takes the size nw × nh.
+    const move = (spots, nw, nh) => {
+      const [a, b, x0, e, f, y0, k, m] = perspective(corners);
+      corners = spots.map(([x, y]) => {
+        const u = x / w + 0.5;
+        const v = y / h + 0.5;
+        const z = k * u + m * v + 1;
+        return [(a * u + b * v + x0) / z, (e * u + f * v + y0) / z];
+      });
+      // The same for the points, the other way: from the old page to the new one.
+      const [A, B, C, D, E, F, G, H] = perspective(spots);
+      const back = [E - F * H, C * H - B, B * F - C * E, F * G - D, A - C * G, C * D - A * F, D * H - E * G, B * G - A * H, A * E - B * D];
+      points = points.map(([x, y]) => {
+        const z = back[6] * x + back[7] * y + back[8];
+        return [((back[0] * x + back[1] * y + back[2]) / z - 0.5) * nw, ((back[3] * x + back[4] * y + back[5]) / z - 0.5) * nh];
+      });
+      w = nw;
+      h = nh;
+      ratio = h / w;
+    };
+
+    if (points.length < 1500) return result(false);
+    const all = rowAngle(points, -90, 89, 1);
+    const across = rowAngle(points, all.angle + 80, all.angle + 100, 1); // the other way: a table's lines run both ways
+    let angle = all.angle;
+    if (all.clear < 1.3) return result(false);
+    if (Math.abs(angle) > 45 && all.score < across.score * 1.15 && ratio >= 1 && expected > 1) angle = across.angle; // not clear which: the paper is tall
+    angle = ((angle + 90) % 180 + 180) % 180 - 90;
+    let quarters = 0;
+    if (angle > 45) { quarters = 1; angle -= 90; } else if (angle < -45) { quarters = 3; angle += 90; }
+    if (quarters) {
+      corners = corners.map((_, i) => corners[(i + quarters) % 4]);
+      points = points.map(([x, y]) => (quarters === 1 ? [y, -x] : [-y, x]));
+      [w, h] = [h, w];
+      ratio = h / w;
+    }
+    if (Math.abs(angle) > 0.2) {
+      const sin = Math.sin(angle * Math.PI / 180);
+      const cos = Math.cos(angle * Math.PI / 180);
+      const grow = !found || Math.abs(angle) > 8; // keep everything in the picture
+      const nw = grow ? w * cos + h * Math.abs(sin) : w;
+      const nh = grow ? h * cos + w * Math.abs(sin) : h;
+      move([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [(x * nw * cos - y * nh * sin) / 2, (x * nw * sin + y * nh * cos) / 2]), nw, nh);
+    }
+
+    // What is left of the camera's angle: rows that lean differently at the top and the bottom, and letters that lean
+    // differently on the left and the right.
+    for (let round = 0; round < 4; round++) {
+      const reach = round ? 0.06 : found ? 0.08 : 0.24;
+      const rows = leanOf(points, h, reach);
+      // The paper's own edges, when found, tell the upright direction better than letters do.
+      const columns = found ? null : leanOf(points.map(([x, y]) => [y, x]), w, reach, 2) || (round || !rows ? marginLean(textLines(points), w, 0.3) : null);
+      if (!rows && !(columns && columns.some((slope) => Math.abs(slope) > 0.004))) break;
+      // Rows: y = ±h/2 + slope·x. Columns: x = ±w/2 + slope·y.
+      const meet = (x, y) => {
+        const row = rows ? rows[y < 0 ? 0 : 1] : 0;
+        const column = columns ? columns[x < 0 ? 0 : 1] : 0;
+        const px = (x * w / 2 + column * y * h / 2) / (1 - row * column);
+        return [px, y * h / 2 + row * px];
+      };
+      const spots = [meet(-1, -1), meet(1, -1), meet(1, 1), meet(-1, 1)];
+      move(spots, w, h);
+    }
+
+    if (isUpsideDown(textLines(points))) corners = corners.map((_, i) => corners[(i + 2) % 4]);
+    return result(true);
+  }
+
   /* 'clean': the paper's own colour is measured all over the page and taken out, so shadows and yellow light go and the
      paper is white, while blue ink, seals and logos keep their colour. 'gray': the same without colours. 'photo': as taken. */
   function enhance(page, look) {
-    if (look === 'photo') return page;
     const w = page.width;
     const h = page.height;
     const context = page.getContext('2d', { willReadFrequently: true });
+    if (look === 'photo') {
+      context.globalCompositeOperation = 'destination-over';
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, w, h);
+      context.globalCompositeOperation = 'source-over';
+      return page;
+    }
     const picture = context.getImageData(0, 0, w, h);
     const d = picture.data;
     const cell = Math.max(6, Math.round(w / 130));
@@ -333,10 +685,13 @@
           counts.fill(0);
           let total = 0;
           for (let j = y * cell; j < Math.min(h, (y + 1) * cell); j += 2) {
-            for (let i = x * cell; i < Math.min(w, (x + 1) * cell); i += 2) { counts[d[(j * w + i) * 4 + n]]++; total++; }
+            for (let i = x * cell; i < Math.min(w, (x + 1) * cell); i += 2) {
+              const at = (j * w + i) * 4;
+              if (d[at + 3]) { counts[d[at + n]]++; total++; }
+            }
           }
-          let level = 255;
-          for (let left = total * 0.15; level > 0 && (left -= counts[level]) > 0;) level--; // the brighter part of the cell is paper
+          let level = total ? 255 : 0; // nothing of the page here
+          for (let left = total * 0.15; total && level > 0 && (left -= counts[level]) > 0;) level--; // the brighter part of the cell is paper
           map[y * gw + x] = level;
         }
       }
@@ -356,6 +711,7 @@
       const fy = gy - y0;
       const y1 = Math.min(gh - 1, y0 + 1);
       for (let x = 0; x < w; x++, i += 4) {
+        if (!d[i + 3]) { d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 255; continue; }
         const gx = Math.max(0, Math.min(gw - 1.001, (x + 0.5) / cell - 0.5));
         const x0 = gx | 0;
         const fx = gx - x0;
@@ -404,7 +760,7 @@
     return blob;
   }
 
-  window.DocumentScanner = { loadPhoto, detectCorners, pageRatio, flatten, enhance, encode };
+  window.DocumentScanner = { loadPhoto, detectCorners, pageRatio, flatten, align, enhance, encode };
 
   /* ---------- The scanner page ---------- */
 
@@ -416,7 +772,7 @@
   const part = (name) => app.querySelector('[data-' + name + ']');
   const screens = Array.from(app.querySelectorAll('[data-screen]'));
   const status = part('scan-status');
-  const pages = []; // { file, corners, found, look, turns, url }
+  const pages = []; // { file, corners, found, aligned, look, turns, url }
   let shown = 0; // the page being looked at
   let editing = null; // { page, isNew, photo, corners }
   let sending = false;
@@ -432,12 +788,14 @@
 
   async function render(page, limit) {
     const photo = editing?.page === page ? editing.photo : await loadPhoto(page.file);
-    const flat = enhance(flatten(photo, page.corners, expected), page.look);
+    if (!page.aligned) page.aligned = align(photo, page.corners, page.found, expected); // once for each outline
+    const { corners, ratio, paper } = page.aligned;
+    const flat = enhance(flatten(photo, corners, expected, { ratio, paper }), page.look);
     return encode(turn(flat, page.turns), limit);
   }
 
   async function refresh(page) {
-    say('Cleaning up the page…');
+    say('Straightening the page…');
     await painted();
     const blob = await render(page, maxBytes);
     if (page.url) URL.revokeObjectURL(page.url);
@@ -551,15 +909,20 @@
 
   const wholePhoto = (photo, inset) => [[inset, inset], [1 - inset, inset], [1 - inset, 1 - inset], [inset, 1 - inset]].map(([x, y]) => [x * photo.width, y * photo.height]);
 
+  /* Finds the paper in a new photo; without clear edges, the whole photo is used and lined up by its text. */
+  async function readPage(page) {
+    const photo = await loadPhoto(page.file);
+    const outline = detectCorners(photo);
+    page.corners = outline || wholePhoto(photo, 0);
+    page.found = !!outline && !onBorder(photo, outline); // the picture's border isn't the paper's edge
+    page.aligned = align(photo, page.corners, page.found, expected);
+  }
+
   async function openCrop(page, isNew) {
-    say('Finding the page…');
+    say('Opening the photo…');
     await painted();
     const photo = await loadPhoto(page.file);
-    if (!page.corners) {
-      page.corners = detectCorners(photo);
-      page.found = !!page.corners;
-      page.corners = page.corners || wholePhoto(photo, 0.06);
-    }
+    if (!page.found && areaOf(page.corners) >= photo.width * photo.height * 0.9) page.corners = wholePhoto(photo, 0.06);
     editing = { page, isNew, photo, corners: page.corners.map((c) => c.slice()) };
     const scale = Math.min(1, 1200 / Math.max(photo.width, photo.height));
     preview.width = Math.round(photo.width * scale);
@@ -579,24 +942,19 @@
     if (!files.length) return;
     if (pages.length + files.length > maxPages) { say('A scan can have up to ' + maxPages + ' pages.', true); return; }
     try {
-      if (files.length === 1) {
-        await openCrop({ file: files[0], corners: null, look: pages[shown]?.look || 'clean', turns: 0 }, true);
-        return;
-      }
-      for (const file of files) { // several photos at once: each cut out by itself, to check afterwards
-        const page = { file, corners: null, look: pages[0]?.look || 'clean', turns: 0 };
+      const first = pages.length;
+      for (const file of files) { // each is cut out and lined up by itself, to check afterwards
+        const page = { file, corners: null, look: pages[shown]?.look || 'clean', turns: 0 };
         say('Reading page ' + (pages.length + 1) + '…');
         await painted();
-        const photo = await loadPhoto(file);
-        page.corners = detectCorners(photo);
-        page.found = !!page.corners;
-        page.corners = page.corners || wholePhoto(photo, 0);
+        await readPage(page);
+        if (files.length === 1 && !page.found && !page.aligned.sure) { await openCrop(page, true); return; } // neither edges nor text: by hand
         await refresh(page);
         pages.push(page);
       }
-      shown = pages.length - files.length;
+      shown = first;
       drawPages();
-      if (pages.some((page) => !page.found)) say('Check each page: on some, the paper’s edges weren’t clear. Use Crop to fix them.', true);
+      if (pages.slice(first).some((page) => !page.found)) say('The paper’s edges weren’t clear, so the page was lined up by its text. Use Crop to cut away the background.');
     } catch {
       if (pages.length) drawPages();
       say('That photo couldn’t be read. Take it again, or choose a JPG or PNG.', true);
@@ -606,7 +964,9 @@
   part('crop-use').addEventListener('click', async () => {
     const { page, isNew, corners } = editing;
     page.corners = corners;
-    page.found = true;
+    const { photo } = editing;
+    page.found = areaOf(corners) < photo.width * photo.height * 0.98; // the whole photo isn't the paper's outline: only its text counts
+    page.aligned = null;
     try {
       await refresh(page);
     } catch {
