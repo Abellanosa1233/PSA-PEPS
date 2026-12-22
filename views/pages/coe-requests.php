@@ -143,12 +143,7 @@ $rows = array_map(function ($request) {
                     <?php if ($failedScanSend): ?><p class="field-error" role="alert"><?= h($sendError['message']) ?></p><?php endif; ?>
                     <button class="btn" type="button" data-coe-pair>Scan with phone</button>
                     <p class="hint" data-coe-pair-status role="status" hidden></p>
-                    <div class="coe-scan-code" data-coe-code hidden>
-                        <a target="_blank" rel="noopener noreferrer" data-coe-phone-link>
-                            <img width="220" height="220" alt="Scan this QR code with your phone’s camera">
-                        </a>
-                        <p class="hint">Scan the QR code with your phone and sign in using this staff account.</p>
-                    </div>
+                    <?php coe_scan_code_box(); ?>
                     <p data-coe-attachment-status role="status" hidden></p>
                     <form method="post" class="coe-scan-actions" data-coe-release hidden>
                         <?php hidden_inputs(['_action' => 'coe.send', '_token' => $_SESSION['web_csrf'] ?? '', '_shared_form' => 'coe.send',

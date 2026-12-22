@@ -1,5 +1,7 @@
+/* "Scan with phone" on the desktop, in a COE request or a Special Order: shows the QR code (route coe-scan), then waits for
+   the scan to arrive and offers to preview and send it. */
 (() => {
-    const dashboard = document.getElementById('coe-requests-dashboard');
+    const dashboard = document.getElementById('coe-requests-dashboard') || document.getElementById('so-requests-dashboard');
     if (!dashboard) return;
 
     function endpoint(panel, op, revision) {
@@ -24,7 +26,7 @@
     let polling = false;
     async function checkAttachment() {
         const panel = dashboard.querySelector('dialog[open] [data-coe-scan]:not([hidden])');
-        if (!panel || polling || document.hidden) return;
+        if (!panel?.getClientRects().length || polling || document.hidden) return;
         const status = panel.querySelector('[data-coe-attachment-status]');
         const release = panel.querySelector('[data-coe-release]');
         const revision = release.elements.namedItem('draftRevision');
@@ -75,7 +77,7 @@
             panel.dataset.previousRevision = pair.previousRevision ?? '';
             panel.dataset.waiting = 'true';
             code.hidden = false;
-            showStatus(status, 'Waiting for upload. The QR code expires in ' + pair.minutes + ' minutes.');
+            showStatus(status, 'Waiting for the scan. The QR code expires in ' + pair.minutes + ' minutes.');
             window.setTimeout(() => {
                 if (link.href !== pair.url || panel.dataset.waiting !== 'true') return;
                 code.hidden = true;

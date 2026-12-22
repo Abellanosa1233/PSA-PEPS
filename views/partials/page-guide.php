@@ -109,7 +109,7 @@ function page_guides(): array
             ['Prepare the SO', 'Open a request and choose <strong>Prepare SO</strong>. Complete the Special Order, the Request for Travel Authority and the list of participants. The SO number is given automatically.', 'doc-edit'],
             ['View the SO', 'Open a request to see its details, and <strong>Preview SO</strong> to see it on paper. Your role can view it but not edit it: the Secretary prepares and corrects it.', 'doc-view'],
             ['Vehicle and expenses', 'With an official vehicle, add the plate number and driver. Under <strong>Others</strong>, say what the expense is.', 'doc-edit'],
-            ['Sign and send', 'Print it for the CSS to sign. Then <strong>Send signed copy</strong> uploads the scan and emails everyone on the SO.'],
+            ['Sign and send', 'Print it for the CSS to sign. Then choose <strong>Send signed copy</strong>: upload a file, or use <strong>Scan with phone</strong> to photograph the pages. Everyone on the SO gets it by email.'],
             ['On the calendar', 'Once signed, it shows on the work calendar and counts for attendance.'],
         ], 'self' => [
             ['Ask for a Special Order', 'Choose <strong>Request Special Order</strong>. Add everyone travelling with <strong>Add another person</strong>, then the purpose, dates and place.'],

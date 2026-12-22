@@ -290,6 +290,18 @@ $steps = [
                         </label>
                         <small class="hint">PDF, JPG or PNG up to 5 MB. It’s stored here, emailed to <?= count($members) === 1 ? 'the participant' : 'all ' . count($members) . ' participants' ?> and added to the calendar.</small>
                         <?php end_form('Send signed copy'); ?>
+                        <section class="coe-scan-panel" data-coe-scan data-request-id="<?= (int) $o['id'] ?>">
+                            <strong>No file yet? Scan the signed pages</strong>
+                            <button class="btn" type="button" data-coe-pair>Scan with phone</button>
+                            <p class="hint" data-coe-pair-status role="status" hidden></p>
+                            <?php coe_scan_code_box(); ?>
+                            <p data-coe-attachment-status role="status" hidden></p>
+                            <form method="post" class="coe-scan-actions" data-coe-release hidden>
+                                <?php hidden_inputs(['_action' => 'specialorder.sign', '_token' => $_SESSION['web_csrf'] ?? '', 'id' => $o['id'], 'draftRevision' => '']); ?>
+                                <a class="btn" target="_blank" rel="noopener noreferrer" data-coe-scan-preview>Preview scan</a>
+                                <button class="btn primary" type="submit">Send scanned copy</button>
+                            </form>
+                        </section>
                     </div>
                 <?php endif; ?>
 
@@ -405,3 +417,4 @@ $steps = [
         <?php endif; ?>
     }());
 </script>
+<?php if ($isAdmin): ?><script src="<?= h(versioned_asset('assets/js/coe-scan.js')) ?>" defer></script><?php endif; ?>

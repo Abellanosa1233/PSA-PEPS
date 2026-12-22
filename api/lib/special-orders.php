@@ -1170,13 +1170,17 @@ function act_special_order_sign(array $in, array $user, ?array $file): array
     $row = special_order_row(int_in($in, 'id'));
     if (!$row['generated_at']) fail('Generate the Special Order first, then upload the signed copy.');
     if ($row['status'] === 'rejected') fail('This request was declined.');
-    if (!$file) fail('Choose the scanned signed Special Order (PDF, JPG or PNG).', 422, 'signedFile');
     $leadId = (int) $row['id'];
+    ensure_coe_scan_table();
+    $revision = str_in($in, 'draftRevision', 32, false);
+    if ($revision !== '') $file = coe_scan_draft($leadId, $revision); // scanned with a phone (api/lib/coe-scan.php)
+    if (!$file) fail('Choose the scanned signed Special Order (PDF, JPG or PNG).', 422, 'signedFile');
     q('UPDATE employee_requests SET signed_file=?, signed_file_name=?, signed_file_type=?, signed_by=? WHERE id=?',
         [$file['bytes'], $file['name'], $file['type'], $user['id'], $leadId]);
     q("UPDATE employee_requests SET signed_at=NOW(), status='approved', decision_role=COALESCE(decision_role, 'hr_admin'),
          decided_by_user_id=COALESCE(decided_by_user_id, ?), decided_at=COALESCE(decided_at, NOW()) WHERE id=? OR so_group_id=?",
         [$user['id'], $leadId, $leadId]);
+    q('DELETE FROM coe_scans WHERE request_id=?', [$leadId]);
     special_order_record_revision($leadId, $user, 'sign');
     $added = 0;
     if (!(int) $row['calendar_added']) {

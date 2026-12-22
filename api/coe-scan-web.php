@@ -28,7 +28,7 @@ try {
             $userId = quiet_signed_in_user_id();
             if (!$userId) fail('Sign in again to check the attachment.', 401);
             if (!user_id_has_hr_access($userId)) {
-                fail('You do not have access to COE attachments.', 403);
+                fail('You do not have access to signed copies.', 403);
             }
         } else {
             $user = current_user();
@@ -36,7 +36,7 @@ try {
             session_write_close();
             if (!$user) fail('Sign in again to manage the attachment.', 401);
             if (!is_admin($user)) {
-                fail('You do not have access to COE attachments.', 403);
+                fail('You do not have access to signed copies.', 403);
             }
         }
         ensure_coe_scan_table();
@@ -45,7 +45,7 @@ try {
             $revision = str_in($_GET, 'revision', 32, true);
             $draft = coe_scan_draft($id, $revision);
             header('Content-Type: application/pdf');
-            header('Content-Disposition: inline; filename="signed-coe.pdf"');
+            header('Content-Disposition: inline; filename="signed-copy.pdf"');
             header('Content-Length: ' . strlen($draft['bytes']));
             header("Content-Security-Policy: default-src 'none'; sandbox");
             echo $draft['bytes'];
@@ -53,7 +53,7 @@ try {
             $origin = is_string($_POST['origin'] ?? null) ? $_POST['origin'] : '';
             $host = $_SERVER['HTTP_HOST'] ?? '';
             if ($host === '' || !in_array($origin, ['https://' . $host, 'http://' . $host], true)) {
-                fail('Open COE Requests using the address your phone can reach.', 422);
+                fail('Open this page using the address your phone can reach.', 422);
             }
             if (in_array(parse_url($origin, PHP_URL_HOST), ['localhost', '127.0.0.1', '[::1]'], true)) {
                 if (!defined('COE_SCAN_LAN_ORIGIN')) {
@@ -96,10 +96,17 @@ try {
             exit;
         }
         if ($post) {
-            $photo = $_FILES['cameraPhoto'] ?? [];
-            $file = leave_attachment_upload($photo, 'cameraPhoto', COE_PDF_MAX_MB);
-            if (!$file || $file['type'] !== 'image/jpeg') fail('Take a JPG photo of the signed COE.', 422);
-            coe_scan_attach($token, (int) $pair['request_id'], coe_scan_photo_pdf($file, $photo['tmp_name']));
+            // The pages as JPGs, in order: cut out and cleaned by the scanner, or photos as taken without JavaScript.
+            $upload = $_FILES['pages'] ?? [];
+            $files = $paths = [];
+            foreach (array_keys((array) ($upload['name'] ?? [])) as $i) {
+                $one = [];
+                foreach (['name', 'tmp_name', 'error', 'size'] as $key) $one[$key] = $upload[$key][$i] ?? null;
+                if (!$file = leave_attachment_upload($one, 'pages', COE_PDF_MAX_MB)) continue;
+                $files[] = $file;
+                $paths[] = $one['tmp_name'];
+            }
+            coe_scan_attach($token, (int) $pair['request_id'], coe_scan_pages_pdf($files, $paths, 'Signed ' . COE_SCAN_DOCUMENTS[$pair['request_type']]['name'] . '.pdf'));
             unset($_SESSION['coe_scan_verified']);
             $_SESSION['coe_scan_success'] = true;
             header('Location: ' . page_url('coe-scan', ['attached' => 1]), true, 303);
@@ -113,7 +120,7 @@ try {
     } else {
         error_log((string) $e);
         http_response_code(500);
-        $error = 'The COE scan could not be processed. Try again.';
+        $error = 'The scan could not be processed. Try again.';
     }
     if ($isStaffEndpoint) {
         header('Content-Type: application/json; charset=utf-8');

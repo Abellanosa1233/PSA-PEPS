@@ -266,6 +266,14 @@ function pagination(array $list, string $page, array $query, string $label, stri
     <?php
 }
 
+/* The QR code of "Scan with phone", filled in by assets/js/coe-scan.js. */
+function coe_scan_code_box(): void
+{
+    echo '<div class="coe-scan-code" data-coe-code hidden><a target="_blank" rel="noopener noreferrer" data-coe-phone-link>'
+        . '<img width="220" height="220" alt="Scan this QR code with your phone’s camera"></a>'
+        . '<p class="hint">Point your phone’s camera at the code, open the link and sign in with this staff account. Already on your phone? Tap the code.</p></div>';
+}
+
 function employee_request_label(string $type): string
 {
     return [

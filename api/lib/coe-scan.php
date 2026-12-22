@@ -1,7 +1,17 @@
 <?php
 declare(strict_types=1);
 
-const COE_SCAN_MINUTES = 10;
+/* "Scan with phone": the signed copy of a COE or a Special Order, photographed with a phone. The desktop shows a QR code,
+   the phone scans the pages (views/pages/coe-scan.php), and the PDF waits in coe_scans until it is sent from the desktop
+   (act_coe_send, act_special_order_sign). It began with the COE, hence the names. */
+
+const COE_SCAN_MINUTES = 20;
+const COE_SCAN_MAX_PAGES = 10;
+// By request type: its name, the paper it is printed on (height ÷ width: legal, A4), and the pages it usually has.
+const COE_SCAN_DOCUMENTS = [
+    'coe' => ['name' => 'COE', 'ratio' => 14 / 8.5, 'pages' => ''],
+    'special_order' => ['name' => 'Special Order', 'ratio' => 297 / 210, 'pages' => 'SO, travel authority and participants'],
+];
 
 function ensure_coe_scan_table(): void
 {
@@ -25,14 +35,19 @@ function ensure_coe_scan_table(): void
 
 function coe_scan_lock_request(int $id): void
 {
-    if (!q("SELECT id FROM employee_requests WHERE id=? AND request_type='coe' FOR UPDATE", [$id])->fetchColumn()) {
-        fail('That COE request no longer exists.', 404);
-    }
+    ensure_special_orders();
+    $r = q("SELECT request_type, status, so_group_id, generated_at, signed_at FROM employee_requests WHERE id=? AND request_type IN ('coe', 'special_order') FOR UPDATE", [$id])->fetch();
+    if (!$r) fail('That request no longer exists.', 404);
+    if ($r['request_type'] !== 'special_order') return;
+    if ($r['so_group_id'] !== null) fail('This person is a participant of another Special Order. Open that Special Order instead.', 409);
+    if ($r['signed_at']) fail('The signed copy of this Special Order was already sent.', 409);
+    if (!$r['generated_at'] || $r['status'] === 'rejected') fail('This Special Order isn’t ready for its signed copy.', 409);
 }
 
 function coe_scan_pair(int $id, int $userId, string $sessionHash): array
 {
     $token = bin2hex(random_bytes(24));
+    ensure_special_orders(); // before the transaction: DDL commits it
     db()->beginTransaction();
     try {
         coe_scan_lock_request($id);
@@ -53,7 +68,7 @@ function coe_scan_pair(int $id, int $userId, string $sessionHash): array
 function coe_scan_pairing(string $token): array
 {
     if (!preg_match('/^[a-f0-9]{48}$/D', $token)) fail('This scan link is invalid.', 404);
-    $pair = q("SELECT s.request_id, u.username, u.password_hash,
+    $pair = q("SELECT s.request_id, r.request_type, u.username, u.password_hash,
                       CONCAT(e.first_name, ' ', e.last_name) AS employee_name
                FROM coe_scans s JOIN users u ON u.id=s.user_id AND BINARY u.session_token_hash=BINARY s.session_hash
                JOIN employee_requests r ON r.id=s.request_id
@@ -108,49 +123,64 @@ function coe_scan_qr(string $url): string
     return 'data:image/svg+xml;base64,' . base64_encode($svg);
 }
 
-/* Embed the camera JPEG directly, keeping the scan legible without JPEG recompression. */
-function coe_scan_photo_pdf(array $file, string $temporaryPath): array
+/* The most a scan's pages may take: the attachment limit, less when the database accepts smaller pieces
+   (max_allowed_packet, 1 MB on a plain XAMPP). The phone makes its pages fit. */
+function coe_scan_byte_limit(): int
 {
-    $image = @getimagesizefromstring($file['bytes']);
-    if (!$image || $image[2] !== IMAGETYPE_JPEG || !in_array($image['channels'] ?? 0, [1, 3], true)
-        || ($image['bits'] ?? 0) !== 8) {
-        fail('Take a new JPG photo of the signed COE.', 422);
+    $packet = (int) q('SELECT @@max_allowed_packet')->fetchColumn();
+    return (int) min(4 * 1024 * 1024, max(256 * 1024, $packet * 0.9 - 32 * 1024));
+}
+
+/* One PDF from the phone's JPG pages, in order. Each JPG goes in as it is, on a page of its own shape. $files are from
+   leave_attachment_upload(), $paths their temporary files (for the camera's rotation, on a photo sent without the scanner). */
+function coe_scan_pages_pdf(array $files, array $paths, string $name): array
+{
+    if (!$files) fail('Take a photo of the signed document first.', 422);
+    if (count($files) > COE_SCAN_MAX_PAGES) fail('A scan can have up to ' . COE_SCAN_MAX_PAGES . ' pages.', 422);
+    $objects = ['<< /Type /Catalog /Pages 2 0 R >>', ''];
+    $kids = [];
+    foreach ($files as $i => $file) {
+        $image = @getimagesizefromstring($file['bytes']);
+        if ($file['type'] !== 'image/jpeg' || !$image || $image[2] !== IMAGETYPE_JPEG || !in_array($image['channels'] ?? 0, [1, 3], true) || ($image['bits'] ?? 0) !== 8) {
+            fail('Page ' . ($i + 1) . ' isn’t a JPG photo. Take it again.', 422);
+        }
+        [$width, $height] = $image;
+        $orientation = function_exists('exif_read_data') ? (int) (@exif_read_data($paths[$i])['Orientation'] ?? 1) : 1;
+        $rotated = in_array($orientation, [5, 6, 7, 8], true);
+        // In points: A4 is 595 wide, the 8.5-inch papers (letter, folio, legal) 612.
+        $ratio = max($width, $height) / min($width, $height);
+        $scale = (abs($ratio - 297 / 210) < 0.02 ? 595.28 : 612) / min($width, $height);
+        $w = round($width * $scale, 2);
+        $h = round($height * $scale, 2);
+        [$pageW, $pageH] = $rotated ? [$h, $w] : [$w, $h];
+        $matrices = [
+            1 => [$w, 0, 0, $h, 0, 0],
+            2 => [-$w, 0, 0, $h, $w, 0],
+            3 => [-$w, 0, 0, -$h, $w, $h],
+            4 => [$w, 0, 0, -$h, 0, $h],
+            5 => [0, -$w, -$h, 0, $h, $w],
+            6 => [0, -$w, $h, 0, 0, $w],
+            7 => [0, $w, $h, 0, 0, 0],
+            8 => [0, $w, -$h, 0, $h, 0],
+        ];
+        $content = 'q ' . implode(' ', $matrices[$orientation] ?? $matrices[1]) . " cm /Scan Do Q\n";
+        $page = count($objects) + 1;
+        $kids[] = $page . ' 0 R';
+        $objects[] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $pageW $pageH] /Resources << /XObject << /Scan " . ($page + 2) . ' 0 R >> >> /Contents ' . ($page + 1) . ' 0 R >>';
+        $objects[] = '<< /Length ' . strlen($content) . " >>\nstream\n" . $content . 'endstream';
+        $objects[] = "<< /Type /XObject /Subtype /Image /Width $width /Height $height /ColorSpace /" . ($image['channels'] === 1 ? 'DeviceGray' : 'DeviceRGB')
+            . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($file['bytes']) . " >>\nstream\n" . $file['bytes'] . "\nendstream";
     }
-    [$width, $height] = $image;
-    $orientation = function_exists('exif_read_data') ? (int) (@exif_read_data($temporaryPath)['Orientation'] ?? 1) : 1;
-    $rotated = in_array($orientation, [5, 6, 7, 8], true);
-    $scale = min(555 / ($rotated ? $height : $width), 802 / ($rotated ? $width : $height));
-    $w = max(1, (int) round($width * $scale));
-    $h = max(1, (int) round($height * $scale));
-    $x = (int) ((595 - ($rotated ? $h : $w)) / 2);
-    $y = (int) ((842 - ($rotated ? $w : $h)) / 2);
-    $matrices = [
-        1 => [$w, 0, 0, $h, $x, $y],
-        2 => [-$w, 0, 0, $h, $x + $w, $y],
-        3 => [-$w, 0, 0, -$h, $x + $w, $y + $h],
-        4 => [$w, 0, 0, -$h, $x, $y + $h],
-        5 => [0, -$w, -$h, 0, $x + $h, $y + $w],
-        6 => [0, -$w, $h, 0, $x, $y + $w],
-        7 => [0, $w, $h, 0, $x, $y],
-        8 => [0, $w, -$h, 0, $x + $h, $y],
-    ];
-    $content = 'q ' . implode(' ', $matrices[$orientation] ?? $matrices[1]) . " cm /Scan Do Q\n";
-    $colors = $image['channels'] === 1 ? 'DeviceGray' : 'DeviceRGB';
-    $objects = [
-        '<< /Type /Catalog /Pages 2 0 R >>',
-        '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
-        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Scan 5 0 R >> >> /Contents 4 0 R >>',
-        '<< /Length ' . strlen($content) . " >>\nstream\n" . $content . 'endstream',
-        "<< /Type /XObject /Subtype /Image /Width $width /Height $height /ColorSpace /$colors /BitsPerComponent 8"
-            . ' /Filter /DCTDecode /Length ' . strlen($file['bytes']) . " >>\nstream\n" . $file['bytes'] . "\nendstream",
-    ];
+    $objects[1] = '<< /Type /Pages /Count ' . count($kids) . ' /Kids [' . implode(' ', $kids) . '] >>';
     $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
-    $xref = "xref\n0 6\n0000000000 65535 f \n";
+    $total = count($objects) + 1;
+    $xref = "xref\n0 $total\n0000000000 65535 f \n";
     foreach ($objects as $index => $object) {
         $xref .= sprintf("%010d 00000 n \n", strlen($pdf));
         $pdf .= ($index + 1) . " 0 obj\n$object\nendobj\n";
     }
-    $pdf .= $xref . "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" . strlen($pdf) . "\n%%EOF\n";
-    if (strlen($pdf) > COE_PDF_MAX_MB * 1024 * 1024) fail('This scan is too large. Upload a smaller file.', 422);
-    return ['name' => 'Signed COE scan.pdf', 'bytes' => $pdf, 'type' => 'application/pdf'];
+    $start = strlen($pdf);
+    $pdf .= $xref . "trailer\n<< /Size $total /Root 1 0 R >>\nstartxref\n$start\n%%EOF\n";
+    if (strlen($pdf) > coe_scan_byte_limit() + 24 * 1024) fail('This scan is too large. Remove a page, or attach a smaller file on the desktop.', 422);
+    return ['name' => $name, 'bytes' => $pdf, 'type' => 'application/pdf'];
 }
