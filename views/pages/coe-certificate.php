@@ -4,6 +4,8 @@ $details = $certificate ? json_decode($certificate['details'], true) : [];
 $details = is_array($details) ? $details : [];
 $complete = $certificate && !empty($details['name']) && !empty($details['position'])
     && $certificate['destination'] !== '' && $certificate['end'] !== null;
+// Nothing is printed until a focal person verified the request. Certificates already sent (some before verifying was required) still can be.
+$printBlocked = $complete && !$certificate['verifiedAt'] && !$certificate['archived'] ? coe_unverified_reason((int) $certificate['empId']) : '';
 $trainingStart = $details['trainingStart'] ?? $details['training'] ?? null;
 $trainingEnd = $details['trainingEnd'] ?? $trainingStart;
 $onContract = in_array($certificate['employmentType'] ?? '', ['Job Order', 'Contract of Service Worker', 'Contract'], true);
@@ -363,11 +365,16 @@ $mandays = function (string $start, string $end): string {
             .letter-footer {
                 break-inside: avoid;
             }
+
+            /* Also when printed from the browser's own menu (Ctrl+P). */
+            body.print-blocked > * { display: none !important; }
+            body.print-blocked::before { content: "This certificate can’t be printed yet. A focal person has to verify the request first."; }
         }
+        .controls button[aria-disabled="true"], #certificate-preview button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
     </style>
 </head>
 
-<body>
+<body<?= $printBlocked !== '' ? ' class="print-blocked"' : '' ?>>
     <div class="controls" id="certificate-editor">
         <div class="editor-top">
             <div class="editor-title">
@@ -384,9 +391,12 @@ $mandays = function (string $start, string $end): string {
             <?php if ($complete): ?>
                 <button type="button" id="certificate-restore-defaults">Restore defaults</button>
                 <button type="button" id="certificate-preview-open">Print preview</button>
-                <button type="button" id="print-certificate">Print certificate</button>
+                <button type="button" id="print-certificate"<?= $printBlocked !== '' ? ' aria-disabled="true"' : '' ?>>Print certificate</button>
             <?php endif; ?>
         </div>
+        <?php if ($printBlocked !== ''): // shown when Print certificate is clicked ?>
+            <p class="editor-warning" id="certificate-print-blocked" role="alert" hidden><?= h($printBlocked) ?></p>
+        <?php endif; ?>
         <?php if ($complete): ?>
             <div class="editor-toolbar" role="toolbar" aria-label="Certificate formatting">
                 <span class="tool-group" role="group" aria-label="History">
@@ -473,7 +483,7 @@ $mandays = function (string $start, string $end): string {
                     <strong id="certificate-preview-title">Print preview · Legal</strong>
                     <form method="dialog" class="editor-group">
                         <button type="submit">Close preview</button>
-                        <button type="button" id="certificate-preview-print">Print certificate</button>
+                        <button type="button" id="certificate-preview-print"<?= $printBlocked !== '' ? ' aria-disabled="true"' : '' ?>>Print certificate</button>
                     </form>
                 </div>
                 <p id="certificate-preview-status" role="status"></p>

@@ -548,10 +548,20 @@
   preview.addEventListener('close', () => {
     if (!preview.open) previewContent.replaceChildren();
   });
+  // Not verified yet: the buttons only show why it can't be printed (views/pages/coe-certificate.php).
+  function printCertificate() {
+    const blocked = document.getElementById('certificate-print-blocked');
+    if (!blocked) {
+      window.print();
+      return;
+    }
+    blocked.hidden = false;
+    blocked.scrollIntoView({ block: 'center' });
+  }
   document.getElementById('certificate-preview-print').addEventListener('click', () => {
     preview.close();
-    window.print();
+    printCertificate();
   });
-  document.getElementById('print-certificate').addEventListener('click', () => window.print());
+  document.getElementById('print-certificate').addEventListener('click', printCertificate);
   activate(document.getElementById(section.value));
 })();

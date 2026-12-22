@@ -46,7 +46,7 @@ $rows = array_map(function ($request) {
 <?php if (!$fragment): ?>
 <div class="employee-dashboard" id="coe-requests-dashboard">
     <div class="page-head">
-        <div><h1>COE requests</h1><p>View employee requests, correct details, and print certificates. A focal person (salary grade <?= COE_FOCAL_MIN_GRADE ?> and above) verifies each request before it’s sent.</p></div>
+        <div><h1>COE requests</h1><p>View employee requests, correct details, and print certificates. A focal person (salary grade <?= COE_FOCAL_MIN_GRADE ?> and above) verifies each request before it’s printed or sent.</p></div>
         <?php if ($selectedId > 0): ?>
             <div class="actions"><?php link_to('coe-requests', $archive ? 'Back to archive' : 'Open requests', $archive ? ['archive' => 1] : [], 'btn'); ?></div>
         <?php endif; ?>

@@ -88,7 +88,7 @@ function page_guides(): array
             ['Attach a document', 'For sick leave or other leave that needs proof, attach a PDF or photo (up to 5 MB).'],
         ]],
         'coe-requests' => ['title' => 'Certificate of Employment', 'hr' => [
-            ['Wait for the focal person', 'A focal person (salary grade ' . COE_FOCAL_MIN_GRADE . ' and above) checks each request first. Until then it shows <strong>To verify</strong> and can’t be sent. The salary grade comes from each employee’s position; correct it in their <strong>Employment &amp; access</strong> → <strong>Employment &amp; sign-in</strong>.'],
+            ['Wait for the focal person', 'A focal person (salary grade ' . COE_FOCAL_MIN_GRADE . ' and above) checks each request first. Until then it shows <strong>To verify</strong> and can’t be printed or sent. The salary grade comes from each employee’s position; correct it in their <strong>Employment &amp; access</strong> → <strong>Employment &amp; sign-in</strong>.'],
             ['Verify it yourself', 'You’re a focal person: open a request, check the details (fix them with <strong>Edit request</strong>), then choose <strong>Verify details</strong>. Someone else verifies your own.', 'focal'],
             ['Open a request', 'Click a request to see the certificate. Correct the name, designation, project, activity or date issued if needed.'],
             ['Print and sign', 'Once it shows <strong>Verified</strong>, print it for signature.'],

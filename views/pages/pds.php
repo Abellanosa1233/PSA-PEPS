@@ -23,8 +23,12 @@ $editing = $person && ($_GET['pdsEdit'] ?? '') === '1';
 //   Version 3 (form): a 1:1 copy of HR's CS Form 212 template, page by page on A4 (views/partials/pds-form212.php).
 //     Its boxes are too small to type in, so Edit PDS from it opens the Version 1 form.
 // Print (Versions 2 and 3) prints the version on screen; from Version 1 it prints Version 2.
-if (in_array($_GET['layout'] ?? '', ['cards', 'paper', 'form'], true)) $_SESSION['pds_layout'] = $_GET['layout'];
-$layout = $_SESSION['pds_layout'] ?? 'cards';
+// Versions 1 and 2 are hidden for now, not removed: HR may ask for them. To bring them back, use ['cards', 'paper', 'form']
+// here; the switch at the top of the page shows again with more than one. Editing uses the Version 1 form either way.
+$layoutsShown = ['form'];
+if (in_array($_GET['layout'] ?? '', $layoutsShown, true)) $_SESSION['pds_layout'] = $_GET['layout'];
+$layout = $_SESSION['pds_layout'] ?? '';
+if (!in_array($layout, $layoutsShown, true)) $layout = $layoutsShown[0]; // also for someone who had a hidden one open
 $printing = $person && !$editing && ($_GET['print'] ?? '') === '1';
 // HR's second tab, Employment & access (?tab=record): what the Employees page's profile had (employee-record.php).
 $recordTab = $isAdmin && $person && !$editing && !$printing && ($_GET['tab'] ?? '') === 'record';
@@ -172,10 +176,11 @@ $tableBlock = function (array $table, array $section) use ($editing, $values, $p
         <p><?= $editing ? ($isAdmin ? 'Editing this employee’s Personal Data Sheet. Save when you’re done.' : 'Editing your Personal Data Sheet. Save when you’re done.') : ($isAdmin ? 'This employee’s personal record, laid out like the CSC Personal Data Sheet.' : 'Your personal record, laid out like the CSC Personal Data Sheet.') ?></p>
     </div>
     <div class="page-head-actions">
-        <?php if ($person && !$recordTab && !($editing && $layout === 'form')): // while editing from Version 3, the form is Version 1's
+        <?php if (count($layoutsShown) > 1 && $person && !$recordTab && !($editing && $layout === 'form')): // while editing from Version 3, the form is Version 1's
             $here = array_intersect_key($_GET, array_flip(['id', 'pdsEdit', 'q', 'status', 'type'])); ?>
             <div class="pds-layout-switch" role="group" aria-label="Layout">
                 <?php foreach (['cards' => ['Version 1', 'Cards'], 'paper' => ['Version 2', 'A4 paper'], 'form' => ['Version 3', 'CS Form 212']] as $key => [$name, $note]):
+                    if (!in_array($key, $layoutsShown, true)) continue;
                     $on = $key === ($form ? 'form' : ($paper ? 'paper' : 'cards')); ?>
                     <a href="<?= h(page_url('pds', $here + ['layout' => $key])) ?>"<?= $on ? ' class="active" aria-current="true"' : '' ?>><?= h($name) ?> <small><?= h($note) ?></small></a>
                 <?php endforeach; ?>
