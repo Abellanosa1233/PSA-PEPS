@@ -75,6 +75,7 @@
       if (!response.ok) return;
       const state = await response.json();
       if (!state.signedIn) return;
+      if (state.bell !== bellVersion) checkBell();
       setSidebarCount(state.unread);
       setSidebarCount(state.chatUnread, 'messenger');
       if (state.hrWaiting !== null && state.hrWaiting !== undefined) setSidebarCount(state.hrWaiting, 'hr-requests');
@@ -96,21 +97,31 @@
     }
   }
 
-  // The notification bell: re-rendered by the server every BELL_INTERVAL, so its number and list stay current.
-  // Not while its list is open (it would jump under the reader), and not in a hidden tab.
-  const BELL_INTERVAL = 20000;
+  // The notification bell: re-rendered by the server as soon as check() sees that something changed (its version),
+  // and every BELL_INTERVAL for what changes by itself with time. Not in a hidden tab, and not while someone is on
+  // its open list (it would jump under the pointer): then the next check() after they leave it does it.
+  const BELL_INTERVAL = 60000;
+  let bellVersion = null; // null: fetched once after the page opens, in case something changed meanwhile
   let checkingBell = false;
+  function readingBell(wrap) {
+    const list = wrap.querySelector('.notification-popover');
+    return wrap.open && list && (list.matches(':hover') || list.contains(document.activeElement));
+  }
   async function checkBell() {
     const wrap = document.querySelector('.web-notifications-wrap');
-    if (!wrap || checkingBell || document.hidden || wrap.open) return;
+    if (!wrap || checkingBell || document.hidden || readingBell(wrap)) return;
     checkingBell = true;
     try {
       const response = await fetch('notifications-live', { cache: 'no-store', credentials: 'same-origin' });
       if (!response.ok) return;
       const state = await response.json();
-      if (!state.signedIn || typeof state.html !== 'string' || wrap.open) return;
+      if (!state.signedIn || typeof state.html !== 'string' || readingBell(wrap)) return;
       const hadFocus = wrap.contains(document.activeElement);
+      const scrolled = wrap.querySelector('.notification-popover')?.scrollTop || 0;
       wrap.innerHTML = state.html;
+      bellVersion = state.version;
+      document.getElementById('notification-bell')?.setAttribute('aria-expanded', wrap.open ? 'true' : 'false');
+      if (scrolled) wrap.querySelector('.notification-popover').scrollTop = scrolled;
       if (hadFocus) document.getElementById('notification-bell')?.focus();
       for (const [key, count] of Object.entries(state.counts || {})) setSidebarCount(count, key);
     } catch {

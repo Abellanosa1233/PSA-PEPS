@@ -324,6 +324,24 @@ function q(string $sql, array $params = []): PDOStatement
     return $st;
 }
 
+/* The notification bell's version: goes up after every action that may notify someone. Every open page asks for it
+   every few seconds (route "message-live") and fetches its bell again only when it changed (assets/js/messages-live.js). */
+function bell_version(): int
+{
+    return (int) q("SELECT v FROM settings WHERE k = 'bell-version'")->fetchColumn();
+}
+
+/* After an action succeeded. Never stops the work itself. */
+function bell_touch(string $action): void
+{
+    if (in_array($action, ['message.send', 'workspace.view', 'workspace.switch', 'password.change', 'username.change'], true)) return; // not in the bell
+    try {
+        q("INSERT INTO settings (k, v) VALUES ('bell-version', '1') ON DUPLICATE KEY UPDATE v = CAST(v AS UNSIGNED) + 1");
+    } catch (Throwable $e) {
+        error_log('[bell] ' . $e->getMessage());
+    }
+}
+
 function installed(): bool
 {
     return (bool) q("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = 'candidates'", [DB_NAME])->fetchColumn();

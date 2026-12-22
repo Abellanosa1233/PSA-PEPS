@@ -36,13 +36,12 @@ function position_list_card(array $state): void
     echo '<a class="btn ghost" data-live-clear href="' . h(page_url('preferences', ['tab' => 'positions'])) . '"' . ($search !== '' || $type !== '' || $status !== '' ? '' : ' hidden') . '>Clear</a>';
     echo '<span class="muted" role="status" data-position-count>' . count($people) . ' ' . (count($people) === 1 ? 'person' : 'people') . '</span></form>';
 
-    $list = paginate($people, 'positionPage', 10);
     echo '<div id="position-results"><div class="table-wrap"><table class="data position-list-table"><thead><tr><th scope="col">Employee</th><th scope="col">Employment type</th><th scope="col">Salary grade</th></tr></thead>';
-    if (!$list['rows']) echo '<tbody><tr><td colspan="3"><div class="empty"><strong>No one matches</strong></div></td></tr></tbody>';
+    if (!$people) echo '<tbody><tr><td colspan="3"><div class="empty"><strong>No one matches</strong></div></td></tr></tbody>';
     $current = null;
-    foreach ($list['rows'] as $e) {
+    foreach ($people as $e) {
         $title = trim((string) $e['title']);
-        if ($title !== $current) { // also at the top of a page that continues a position
+        if ($title !== $current) {
             echo ($current === null ? '' : '</tbody>') . '<tbody><tr class="position-list-group"><th scope="rowgroup" colspan="3">' . h($title !== '' ? $title : 'No position yet')
                 . ' <span>' . $held[$title] . ' ' . ($held[$title] === 1 ? 'person' : 'people') . '</span></th></tr>';
             $current = $title;
@@ -53,7 +52,5 @@ function position_list_card(array $state): void
             . (!empty($e['salaryGrade']) ? 'SG ' . (int) $e['salaryGrade'] : '<span class="muted">—</span>') . '</td></tr>';
     }
     if ($current !== null) echo '</tbody>';
-    echo '</table></div>';
-    pagination($list, 'preferences', array_filter(['tab' => 'positions', 'positionQ' => $search, 'positionType' => $type, 'positionStatus' => $status]), 'people', 'positionPage');
-    echo '</div></section>';
+    echo '</table></div></div></section>';
 }

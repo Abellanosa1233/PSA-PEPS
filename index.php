@@ -156,6 +156,7 @@ if (!$entry && $route === 'notifications-live') {
             echo '{"signedIn":false}';
             exit;
         }
+        $version = bell_version(); // before reading the data, so a change meanwhile is fetched next time
         $bell = notification_data(build_state($liveUser), $liveUser);
         ob_start();
         notification_bell($bell);
@@ -164,7 +165,7 @@ if (!$entry && $route === 'notifications-live') {
             'attendance' => count($bell['pendingCorrections']),
             'special-orders' => $bell['openSpecialOrders'],
         ];
-        echo json_encode(['signedIn' => true, 'html' => ob_get_clean(), 'counts' => $counts]);
+        echo json_encode(['signedIn' => true, 'html' => ob_get_clean(), 'counts' => $counts, 'version' => $version]);
     } catch (Throwable $e) {
         error_log((string) $e);
         http_response_code(500);
@@ -198,7 +199,7 @@ if (!$entry && $route === 'attendance-live') {
 }
 if (!$entry && $route === 'message-live') {
     // Live Mail and Chat counts (assets/js/messages-live.js), on every page: Mail's unread count and
-    // fingerprint, Chat's unread count, and HR requests (hr_request_live_counts). Also marks the account online for Chat.
+    // fingerprint, Chat's unread count, and HR requests (hr_request_live_counts), and the notification bell's version (bell_version). Also marks the account online for Chat.
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     try {
@@ -209,7 +210,7 @@ if (!$entry && $route === 'message-live') {
             exit;
         }
         chat_touch($uid);
-        echo json_encode(['signedIn' => true, 'chatUnread' => chat_unread_total($uid)] + hr_request_live_counts($uid) + message_live_state($uid));
+        echo json_encode(['signedIn' => true, 'bell' => bell_version(), 'chatUnread' => chat_unread_total($uid)] + hr_request_live_counts($uid) + message_live_state($uid));
     } catch (Throwable $e) {
         error_log((string) $e);
         http_response_code(500);
@@ -403,6 +404,7 @@ try {
             }
             system_log_record($action, $input, $user, $result, $logBefore);
             record_change_record($action, $user, $changeBefore);
+            bell_touch($action);
         }
         if ($action !== 'theme' && ($result['changed'] ?? true) !== false) {
             if ($action === 'logout') unset($_SESSION['web_notice']);

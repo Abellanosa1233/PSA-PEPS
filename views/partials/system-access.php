@@ -146,7 +146,7 @@ function employee_status_blocked(array $viewer, int $empId, bool $active): strin
 }
 
 /* Settings › Roles & access: everyone's system access in one place. Each active employee is listed with their role
-   (role holders first); Manage opens the same controls as the System access card on their PDS. */
+   from the highest position to the lowest; Manage opens the same controls as the System access card on their PDS. */
 function roles_access_card(array $state): void
 {
     $viewer = $state['user'];
@@ -198,8 +198,11 @@ function roles_access_card(array $state): void
         if ($show === 'none') return in_array($r['role'], ['', 'nologin'], true) && !$r['expired'];
         return true;
     }));
+    // Highest position first, as in Employees by position. The built-in administrator is on top, people who left are last.
+    $order = array_flip(sort_positions_by_rank(array_values(array_unique(array_filter(array_map(function ($r) { return trim((string) $r['title']); }, $rows))))));
+    $position = function (array $r) use ($order): int { return $r['standalone'] ? -1 : $order[trim((string) $r['title'])] ?? PHP_INT_MAX; };
     $rank = ['super' => 0, 'developer' => 0, 'office_head' => 1, 'hr_head' => 2, 'admin' => 3, 'secretary' => 4, 'temporary' => 5, '' => 6, 'nologin' => 7];
-    usort($rows, function ($a, $b) use ($rank) { return [!$a['active'], $rank[$a['expired'] ? '' : $a['role']] ?? 6, $a['name']] <=> [!$b['active'], $rank[$b['expired'] ? '' : $b['role']] ?? 6, $b['name']]; });
+    usort($rows, function ($a, $b) use ($rank, $position) { return [!$a['active'], $position($a), $rank[$a['expired'] ? '' : $a['role']] ?? 6, $a['name']] <=> [!$b['active'], $position($b), $rank[$b['expired'] ? '' : $b['role']] ?? 6, $b['name']]; });
 
     echo '<form method="get" action="' . h(page_url('preferences')) . '" class="settings-access-filters" data-live-search="[data-access-count], #access-results, #access-dialogs" data-live-drop=".settings-access-dialog"><input type="hidden" name="tab" value="access">'
         . '<input class="input" type="search" name="accessQ" value="' . h($search) . '" placeholder="Search by name" aria-label="Search by name">'
@@ -213,11 +216,10 @@ function roles_access_card(array $state): void
     $inactive = $status === 'inactive' ? 0 : count(array_filter($rows, function ($r) { return !$r['active']; }));
     echo '<span class="muted" role="status" data-access-count>' . count($rows) . ' ' . (count($rows) === 1 ? 'person' : 'people') . ($inactive ? ' (' . $inactive . ' inactive)' : '') . '</span></form>';
 
-    $rolePage = paginate($rows, 'rolesPage', 10);
     echo '<div id="access-results"><div class="table-wrap"><table class="data settings-access-table"><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Until</th><th scope="col" class="num"><span class="sr-only">Manage</span></th></tr></thead><tbody>';
-    if (!$rolePage['rows']) echo '<tr><td colspan="5"><div class="empty"><strong>No one matches</strong></div></td></tr>';
+    if (!$rows) echo '<tr><td colspan="5"><div class="empty"><strong>No one matches</strong></div></td></tr>';
     $dialogs = [];
-    foreach ($rolePage['rows'] as $r) {
+    foreach ($rows as $r) {
         $badge = $r['role'] === 'nologin' ? '<span class="muted">No login</span>' : ($r['role'] === '' ? '<span class="muted">Employee</span>' : staff_role_badge($r['role'], $r['expired']));
         $employee = $r['empId'] ? ($byId[$r['empId']] ?? null) : null;
         echo '<tr' . ($employee ? ' class="is-clickable" data-access-open="access-' . $r['empId'] . '"' : '') . '><td><span class="settings-access-person">' . person_avatar($r['name'], 'sm') . '<span><strong>' . h($r['name']) . '</strong>'
@@ -230,9 +232,7 @@ function roles_access_card(array $state): void
         }
         echo '</td></tr>';
     }
-    echo '</tbody></table></div>';
-    pagination($rolePage, 'preferences', ['tab' => 'access'] + array_diff_key($_GET, ['rolesPage' => true, 'page' => true, 'tab' => true]), 'people', 'rolesPage'); // stay on this tab
-    echo '</div>';
+    echo '</tbody></table></div></div>';
     echo '<p class="settings-card-description">Every approval, decline, edit and role change is recorded in the '
         . '<a href="' . h(page_url('system-log', ['category' => 'Roles'])) . '">System log</a>.</p>';
     echo '</section>';
