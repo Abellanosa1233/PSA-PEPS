@@ -133,35 +133,6 @@ function self_attendance_log(array $state, int $id): void
     echo '</tbody></table></div></section>';
 }
 
-/* Mon–Fri tiles for the current week. */
-function self_week_tiles(array $state, int $id): void
-{
-    $people = array_column($state['employees'], null, 'id');
-    $mon = (new DateTimeImmutable($state['today']))->modify('monday this week');
-    $card = dtr_card($people[$id], $mon, $mon->modify('+4 days'), $state['today']);
-    $pending = array_filter($state['leaves'], function ($l) use ($id) { return $l['empId'] === $id && $l['status'] === 'pending'; });
-    $rec = ((array) ($state['attendance']->{$state['today']} ?? []))[$id] ?? [];
-    $label = self_week_label($mon);
-    echo '<section class="card"><div class="card-head"><h3>This week · ' . h(substr($label, 0, (int) strrpos($label, ','))) . '</h3></div><div class="card-body"><div class="self-week">';
-    foreach ($card['rows'] as $row) {
-        $day = $row['date'];
-        $d = self_day_summary($row, $state['settings']['workStart'] ?? '08:00');
-        $isLeave = in_array($row['note'], LEAVE_TYPES, true);
-        $onOrder = self_order_status($row) ?? self_day_off_status($row);
-        $isPending = (bool) array_filter($pending, function ($l) use ($day) { return $l['start'] <= $day && $l['end'] >= $day; });
-        if ($day === $state['today']) {
-            $status = $isLeave ? 'On leave' : (!$d['in'] && $onOrder ? $onOrder : ($d['in'] ? (['office' => 'In office', 'remote' => 'Remote'][$rec['status'] ?? ''] ?? 'Checked in') : 'Not checked in'));
-        } elseif ($day < $state['today']) {
-            $status = $isLeave ? 'On leave' : ($d['in'] ? 'Present' : ($onOrder ?? ($row['note'] === 'Absent' ? 'Absent' : '—')));
-        } else {
-            $status = $isLeave ? 'On leave' : ($onOrder ?? ($isPending ? 'Leave pending' : 'Scheduled'));
-        }
-        echo '<div class="self-day' . ($day === $state['today'] ? ' today' : '') . '"><span>' . h(strtoupper((new DateTimeImmutable($day))->format('D')))
-            . '</span><strong>' . (int) $row['day'] . '</strong><small>' . h($status) . '</small></div>';
-    }
-    echo '</div></div></section>';
-}
-
 /* "Something doesn't look right?" with the correction form and the employee's recent requests. */
 function self_correction_card(array $state, int $id, bool $openForm = false): void
 {
@@ -247,14 +218,13 @@ function dtr_version_changes(array $version): void
     if (!$any) echo '<span class="muted">No time changed</span>';
 }
 
-/* HR: the days whose times were edited lately, below the Attendance page's register. A row opens all the versions
-   of that day (dtr_edited_days) in a dialog. */
-function hr_time_changes_card(): void
+/* HR: recent attendance edits in a tab panel. A row opens all the versions of that day
+   (dtr_edited_days) in a dialog. */
+function hr_time_changes_card(bool $active = false): void
 {
     $days = dtr_edited_days();
     $kinds = ['edit' => ['Edited by HR', 'warn'], 'correction' => ['Correction approved', 'ok'], 'remove' => ['Edit removed', 'plain']];
-    echo '<section class="card record-change-rows record-change-card is-below-list" id="time-changes"><div class="card-head"><div><h3>Recent time changes</h3>'
-        . '<p class="muted">Attendance edited in the last 60 days, on any date. Click a row to see every version.</p></div></div>';
+    echo '<section class="record-change-rows attendance-tab-panel record-change-card" id="time-changes" role="tabpanel" aria-labelledby="attendance-tab-changes" tabindex="0"' . ($active ? '' : ' hidden') . '>';
     if (!$days) {
         echo '<div class="empty"><strong>No changes yet</strong><span>When someone in HR edits a day’s times, the times before and after appear here.</span></div></section>';
         return;

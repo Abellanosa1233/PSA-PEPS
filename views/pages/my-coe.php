@@ -6,6 +6,9 @@ $me = (int) $user['employeeId'];
 $employee = array_column($state['employees'], null, 'id')[$me] ?? null;
 $documents = array_column($state['documents'] ?? [], null, 'id');
 $mine = array_values(array_filter($state['employeeRequests'], function ($r) use ($me) { return $r['empId'] === $me && $r['type'] === 'coe'; }));
+$canVerify = is_coe_focal($user);
+$coeTab = (string) ($_GET['tab'] ?? 'mine');
+if (!$canVerify || !in_array($coeTab, ['mine', 'verify'], true)) $coeTab = 'mine';
 ?>
 <div class="page-head">
     <div><h1>Certificate of Employment</h1><p>Request a COE. A focal person checks the details, HR prepares it, and you can open the soft copy here once it’s sent.</p></div>
@@ -25,6 +28,15 @@ $mine = array_values(array_filter($state['employeeRequests'], function ($r) use 
 <?php if ($employee && !$employee['phone']): ?>
     <p class="card web-message">Add your phone number in <a href="<?= h(page_url('my-profile')) ?>">My profile</a> first. It’s printed on the certificate.</p>
 <?php endif; ?>
+<div class="settings-layout employee-coe-sections" data-settings-root>
+    <?php if ($canVerify): ?>
+        <nav class="settings-tabs" role="tablist" aria-label="COE request sections">
+            <button class="settings-tab" id="settings-tab-mine" type="button" role="tab" aria-selected="<?= $coeTab === 'mine' ? 'true' : 'false' ?>" aria-controls="settings-panel-mine" tabindex="<?= $coeTab === 'mine' ? '0' : '-1' ?>" data-settings-tab>My COE requests</button>
+            <button class="settings-tab" id="settings-tab-verify" type="button" role="tab" aria-selected="<?= $coeTab === 'verify' ? 'true' : 'false' ?>" aria-controls="settings-panel-verify" tabindex="<?= $coeTab === 'verify' ? '0' : '-1' ?>" data-settings-tab>Requests to verify</button>
+        </nav>
+    <?php endif; ?>
+    <div class="settings-tab-panels">
+        <section id="settings-panel-mine"<?= $canVerify ? ' class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-mine" data-settings-panel' . ($coeTab !== 'mine' ? ' hidden' : '') : ' class="employee-coe-panel"' ?>>
 <?php
 // Each request opens its details (clicking the row, or View): what was asked for, as it goes on the certificate.
 $dialogs = '';
@@ -76,10 +88,14 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Filed by', 'Statu
         },
     ];
 }, $mine));
-echo '</section>' . $dialogs;
+echo '</section>';
+?>
+        </section>
 
-// Focal persons (salary grade 11 and above, set by HR on Employment & access): other people's requests to check.
-if (is_coe_focal($user)) {
+<?php // Focal persons (salary grade 11 and above, set by HR on Employment & access): other people's requests to check. ?>
+<?php if ($canVerify): ?>
+        <section class="settings-tab-panel" id="settings-panel-verify" role="tabpanel" aria-labelledby="settings-tab-verify" data-settings-panel<?= $coeTab !== 'verify' ? ' hidden' : '' ?>>
+<?php
     $toVerify = coe_requests_to_verify($user);
     $verifyError = ($formError['shared']['action'] ?? '') === 'coe.verify' ? $formError['shared'] : [];
     card('Requests to verify', 'coe-verify-card');
@@ -117,8 +133,15 @@ if (is_coe_focal($user)) {
         ];
     }, $toVerify));
     echo '</section>';
-}
 ?>
+        </section>
+<?php endif; ?>
+    </div>
+    <?= $dialogs ?>
+</div>
+<?php if ($canVerify): ?>
+<script src="<?= h(versioned_asset('assets/js/settings-tabs.js')) ?>" defer></script>
+<?php endif; ?>
 <script>
     // Clicking a request's row (not its buttons) opens its details.
     document.querySelectorAll('[data-coe-view]').forEach(function (button) {

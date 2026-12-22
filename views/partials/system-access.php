@@ -145,6 +145,15 @@ function employee_status_blocked(array $viewer, int $empId, bool $active): strin
     return '';
 }
 
+function office_head_vacancy_notice(array $viewer): void
+{
+    if (office_head_employee()) return;
+    $appoints = in_array(staff_level($viewer), ['super', 'developer'], true);
+    echo '<div class="role-transfer-pending office-head-vacant"><p><strong>The Office Head seat is empty</strong><span>'
+        . ($appoints ? 'Choose <strong>Manage</strong> on an Admin / HR or the HR Head, then <strong>Appoint as Office Head</strong>. They become the ' . h(OFFICE_HEAD_POSITION) . '.'
+            : 'The Super Admin or a Developer appoints the next ' . h(OFFICE_HEAD_POSITION) . '. Until then, the HR Head manages roles.') . '</span></p></div>';
+}
+
 /* Settings › Roles & access: everyone's system access in one place. Each active employee is listed with their role
    from the highest position to the lowest; Manage opens the same controls as the System access card on their PDS. */
 function roles_access_card(array $state): void
@@ -156,13 +165,8 @@ function roles_access_card(array $state): void
         . 'Each level manages only the levels below it, and nobody can approve their own requests.</p>';
     your_role_strip($state);
     roles_access_guide($viewer);
+    office_head_vacancy_notice($viewer);
     if ($pending = pending_role_transfer()) role_transfer_notice($pending, $viewer);
-    if (!office_head_employee()) { // the Office Head stepped down, resigned or retired, and nobody has been appointed yet
-        $appoints = in_array(staff_level($viewer), ['super', 'developer'], true);
-        echo '<div class="role-transfer-pending office-head-vacant"><p><strong>The Office Head seat is empty</strong><span>'
-            . ($appoints ? 'Choose <strong>Manage</strong> on an Admin / HR or the HR Head, then <strong>Appoint as Office Head</strong>. They become the ' . h(OFFICE_HEAD_POSITION) . '.'
-                : 'The Super Admin or a Developer appoints the next ' . h(OFFICE_HEAD_POSITION) . '. Until then, the HR Head manages roles.') . '</span></p></div>';
-    }
 
     // Everyone with a role (the built-in admin only for itself) plus every employee, with or without a login.
     $people = [];

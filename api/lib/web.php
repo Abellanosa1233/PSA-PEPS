@@ -523,7 +523,13 @@ function descriptive_report_data(array $state, string $type, string $from, strin
         $represented = count(array_filter($groups));
         $sizes = array_map('count', $groups);
         arsort($sizes);
-        $largest = $total ? array_key_first($sizes) : '—';
+        $largest = '—';
+        if ($total) {
+            foreach ($sizes as $group => $count) {
+                $largest = $group;
+                break;
+            }
+        }
         return [
             'title' => 'Headcount by employment type',
             'description' => 'Employees with an active employment period on ' . $to . ', grouped by employment type.',

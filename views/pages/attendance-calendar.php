@@ -121,7 +121,7 @@ $dtrLink = function (string $date) use ($single): string {
             if ($single) $classes[] = 'is-' . $info['status'];
             $href = '';
             if ($single && !in_array($info['status'], ['outside'], true)) $href = $dtrLink($date);
-            elseif (!$single && $isAdmin && $date <= $today) $href = page_url('attendance', ['date' => $date]);
+            elseif (!$single && $isAdmin && $date <= $today) $href = page_url('attendance', ['date' => $date, 'show' => 'presence']);
             $tag = $href !== '' ? 'a' : 'div';
         ?>
             <<?= $tag ?> class="<?= h(implode(' ', $classes)) ?>" role="cell"<?= $href !== '' ? ' href="' . h($href) . '"' : '' ?> aria-label="<?= h($d->format('l, F j')) ?>">

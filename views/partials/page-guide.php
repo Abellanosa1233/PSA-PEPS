@@ -161,14 +161,14 @@ function page_guides(): array
             ['Keep a copy', '<strong>Download CSV</strong> saves what the filters show.'],
         ]],
         'my-profile' => ['title' => 'My profile', 'self' => [
-            ['Your details', 'Your name, emails, phone, address and emergency contact. Changes go to HR to confirm first.'],
-            ['Photo and sign-in', 'Change your profile photo here. Under <strong>Account</strong>, change your username, work email or password.'],
+            ['Profile sections', 'Switch between Overview, Personal Data Sheet, Documents &amp; contacts, and Account &amp; privacy. Changes to personal details go to HR to confirm first.'],
+            ['Photo and sign-in', 'Change your profile photo under Overview. Under Account &amp; privacy, change your username, work email or password.'],
         ]],
         'preferences' => ['title' => 'Settings', 'hr' => [
             ['Office', 'Office name, office hours, leave allowances and the names printed on the leave form.', 'full'],
             ['Roles & access', 'Who can use the HR screens. Choose <strong>Manage</strong> on a person; the <strong>How do I…?</strong> guide there explains each task.', 'roles'],
             ['Your role', 'What your role lets you do. If you are leaving the role, use <strong>Step down</strong> there.', 'no-roles'],
-            ['Employees by position', 'Everyone under their position, from the CSS down. Search a name, or choose an employment type.', 'full'],
+            ['Employees by position', 'Group employees by position, organization/department or employment type. Search by name and filter the list.', 'full'],
             ['Admin tools', 'Special Order vehicles and numbering, the positions list, announcements, office documents and the leave workbook import.', 'full'],
         ]],
         'messages' => ['title' => 'Mail', 'hr' => [

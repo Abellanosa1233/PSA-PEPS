@@ -42,12 +42,6 @@ if ($stage !== '') $orders = array_values(array_filter($orders, function ($o) us
 // Newest first: open ones by when they were filed (as loaded), the archive by when each was signed or declined.
 if ($archive) usort($orders, function ($a, $b) { return [$b['signedAt'] ?: $b['decidedAt'] ?: $b['createdAt'], $b['id']] <=> [$a['signedAt'] ?: $a['decidedAt'] ?: $a['createdAt'], $a['id']]; });
 $listQuery = ($archive ? ['archive' => 1] : []) + ($stage !== '' ? ['stage' => $stage] : []) + ($search !== '' ? ['q' => $search] : []);
-$steps = [
-    ['Request', $isAdmin ? 'Employees fill in the request form: persons travelling, purpose, date and place of travel.' : 'Fill in the request form: persons travelling, purpose, date and place of travel.'],
-    ['Generate SO/RTA', 'The secretary completes the SO/RTA, lists the participants and prints it for the CSS’s signature.'],
-    ['Signed & emailed', 'The signed copy is stored and emailed to every participant.'],
-    ['On the calendar', 'The activity and names are added to the calendar for each day.'],
-];
 if ($search !== '') {
     $orders = array_values(array_filter($orders, function ($o) use ($search, $groups, $nameOf, $isAdmin) {
         if (!$isAdmin) { // their own orders: there is no name to search, so the activity, venue or number
@@ -75,6 +69,12 @@ $editFields = function (array $o) {
     field('end', 'End date (if more than one day)', $o['end'] ?? '', 'date', false);
     field('details', 'Notes', $o['details'], 'text', false, '', ['maxlength' => '1000']);
 };
+$steps = [
+    ['Request'],
+    ['Generate SO/RTA'],
+    ['Signed & emailed'],
+    ['On the calendar'],
+];
 ?>
 <div class="employee-dashboard<?= $isAdmin ? ' so-admin' : '' ?>" id="so-requests-dashboard">
     <div class="page-head">
@@ -108,11 +108,6 @@ $editFields = function (array $o) {
             </div>
         <?php endif; ?>
     </div>
-    <ol class="so-steps" aria-label="How a Special Order is processed">
-        <?php foreach ($steps as $i => [$title, $text]): ?>
-            <li><span class="so-step-n"><?= $i + 1 ?></span><span><strong><?= h($title) ?></strong><small><?= h($text) ?></small></span></li>
-        <?php endforeach; ?>
-    </ol>
     <nav class="toolbar" aria-label="Special Order sections">
         <a class="btn<?= !$archive ? ' primary' : '' ?>" href="<?= h(page_url('special-orders')) ?>"<?= !$archive ? ' aria-current="page"' : '' ?>>Open requests</a>
         <a class="btn<?= $archive ? ' primary' : '' ?>" href="<?= h(page_url('special-orders', ['archive' => 1])) ?>"<?= $archive ? ' aria-current="page"' : '' ?>>Archive</a>

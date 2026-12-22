@@ -67,14 +67,14 @@ function pds_schema(): array
             ['key' => 'bloodType', 'item' => '9', 'label' => 'Blood type', 'type' => 'select', 'options' => ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']],
             ['heading' => 'Government ID numbers'],
             ['key' => 'umid', 'item' => '10', 'label' => 'UMID ID no.', 'max' => 40],
-            ['key' => 'pagibig', 'item' => '11', 'label' => 'Pag-IBIG ID no.', 'max' => 40],
+            ['key' => 'pagibig', 'item' => '11', 'label' => 'Pag-IBIG ID no.', 'max' => 40, 'placeholder' => '0000-0000-0000'],
             ['key' => 'philhealth', 'item' => '12', 'label' => 'PhilHealth no.', 'max' => 40],
-            ['key' => 'philsys', 'item' => '13', 'label' => 'PhilSys Card Number (PCN)', 'max' => 40],
-            ['key' => 'tin', 'item' => '14', 'label' => 'TIN no.', 'max' => 40],
+            ['key' => 'philsys', 'item' => '13', 'label' => 'PhilSys Card Number (PCN)', 'max' => 40, 'placeholder' => '000-000-000-000-000-0'],
+            ['key' => 'tin', 'item' => '14', 'label' => 'TIN no.', 'max' => 40, 'placeholder' => '000-000-000-000'],
             ['key' => 'agencyNo', 'item' => '15', 'label' => 'Agency employee no.', 'max' => 40],
             ['heading' => 'Citizenship', 'item' => '16'],
             ['key' => 'citizenship', 'label' => 'Citizenship', 'type' => 'select', 'options' => ['Filipino', 'Dual citizenship']],
-            ['key' => 'dualBy', 'label' => 'If dual citizenship: by', 'type' => 'select', 'options' => ['Birth', 'Naturalization']],
+            ['key' => 'dualBy', 'label' => 'If dual citizenship: by', 'type' => 'select', 'options' => ['Birth', 'Naturalization', 'N/A']],
             ['key' => 'dualCountry', 'label' => 'If dual citizenship: country', 'max' => 80],
             ['heading' => 'Residential address', 'item' => '17', 'recordFallback' => 'homeAddress'],
         ], pds_address_fields('res', 'Residential address', true), [
@@ -82,7 +82,7 @@ function pds_schema(): array
         ], pds_address_fields('perm', 'Permanent address', false), [
             ['heading' => 'Contact'],
             ['key' => 'telephone', 'item' => '19', 'label' => 'Telephone no.', 'max' => 40],
-            ['key' => 'mobile', 'item' => '20', 'label' => 'Mobile no.', 'source' => 'phone', 'max' => 40],
+            ['key' => 'mobile', 'item' => '20', 'label' => 'Mobile no.', 'source' => 'phone', 'max' => 40, 'placeholder' => '0955-957-0236'],
             ['key' => 'email', 'item' => '21', 'label' => 'Email address', 'source' => 'email', 'readonly' => 'The sign-in email: change it in Employment & sign-in.'],
         ])],
         ['key' => 'family', 'no' => 'II', 'title' => 'Family background', 'fields' => [
@@ -325,6 +325,10 @@ function act_pds_save(array $in, array $user = []): array
         foreach ($section['fields'] ?? [] as $field) {
             if (!isset($field['key']) || !empty($field['readonly'])) continue; // headings; the sign-in email
             $value = pds_clean($field, $posted[$field['key']] ?? '');
+            if (in_array($field['key'], ['dualBy', 'dualCountry'], true)) {
+                if (($posted['citizenship'] ?? '') === 'Filipino') $value = 'N/A';
+                elseif ($value === 'N/A') fail($field['label'] . ' is only N/A for Filipino citizenship.', 422);
+            }
             $label = $field['group'] ?? $field['label']; // the system log names a group once (Residential address, Spouse)
             if (isset($field['source'])) {
                 if ($value === '' && !empty($field['required'])) fail($field['label'] . ' is required.', 422);

@@ -1,6 +1,8 @@
 <?php
 $date = selected_date($state['today']);
 $day = new DateTimeImmutable($date);
+$daysFromToday = (int) (new DateTimeImmutable($state['today']))->diff($day)->format('%r%a');
+$dayContext = $daysFromToday === 0 ? 'Today' : ($daysFromToday === -1 ? 'Yesterday' : ($daysFromToday === 1 ? 'Tomorrow' : ($daysFromToday < 0 ? -$daysFromToday . ' days ago' : 'In ' . $daysFromToday . ' days')));
 $records = attendance_records($state, $date);
 $future = $date > $state['today'];
 $past = $date < $state['today'];
@@ -12,6 +14,11 @@ if ($dayOff) $labels[''] = $dayOff['kind'] === 'no_work' ? 'No work' : 'Holiday'
 // A day off inside someone's leave is the holiday, not leave.
 if ($dayOff) $records = array_map(function ($r) { $r[2] = false; return $r; }, $records);
 $search = trim((string) ($_GET['q'] ?? ''));
+// ?show=presence: a day opened from the Attendance calendar shows who was present and absent first.
+if (isset($_GET['changesPage'])) $attendanceTab = 'changes';
+elseif ($future) $attendanceTab = 'register';
+elseif (($_GET['show'] ?? '') === 'presence') $attendanceTab = 'presence';
+else $attendanceTab = isset($_GET['date']) || isset($_GET['p']) || $search !== '' ? 'register' : 'presence';
 // People on an approved SO/TO are out on official business, even though their attendance is filled in automatically.
 $assigned = attendance_assignments($state, $date);
 foreach ($records as [$person, $record, $onLeave]) {
@@ -42,7 +49,7 @@ $orderLabel = function (int $empId) use ($date): string {
 <header class="page-head attendance-page-head">
     <div class="attendance-page-heading">
         <h1>Attendance</h1>
-        <p>See who is at the office now, and review each day’s recorded times.</p>
+        <p>See who is at the office now and review attendance for the selected day.</p>
     </div>
     <div class="attendance-clock">
         <span class="attendance-clock-icon"><?= icon('clock', 16) ?></span>
@@ -62,35 +69,40 @@ $orderLabel = function (int $empId) use ($date): string {
             <a class="btn" href="<?= h(page_url('attendance', ['date' => $day->modify('+1 day')->format('Y-m-d')] + $filters)) ?>" aria-label="Next day"><?= icon('chevRight') ?></a>
             <?php if ($date !== $state['today']) link_to('attendance', 'Today', $filters, 'btn'); ?>
         </div>
-        <div class="attendance-toolbar-group attendance-data-tools" role="group" aria-label="Import and export">
-            <a class="btn" href="<?= h(page_url('attendance', ['date' => $date, 'export' => 'xlsx'])) ?>" title="<?= h('Sheet 1: ' . $day->format('F Y') . '. Sheet 2: the week of ' . $day->modify('-' . $day->format('w') . ' days')->format('F j') . '.') ?>"><?= icon('download') ?> Export Excel</a>
-            <details class="attendance-import">
-                <summary class="btn"><?= icon('file') ?> Import CSV</summary>
-                <div class="attendance-import-panel">
-                    <strong>Import attendance records</strong>
-                    <p>Give each person’s email or their full name (first and last name, as on record), dates as YYYY-MM-DD, and a status of office, remote or away. Rows with no status or on leave are skipped.</p>
-                    <a href="<?= h(page_url('attendance', ['template' => 1])) ?>">Download CSV template</a>
-                    <?php post_form('attendance.import', [], false, 'multipart/form-data'); ?>
-                    <div class="field"><label for="attendanceCsv">CSV file</label><input class="input" id="attendanceCsv" name="attendanceCsv" type="file" accept=".csv,text/csv" required></div>
-                    <?php end_form('Import attendance'); ?>
-                    <small>Maximum 2 MB and 5,000 records. Past dates are read-only. The import is all-or-nothing.</small>
+        <div class="attendance-data-tools" role="group" aria-label="Additional attendance tools">
+            <details class="attendance-more-tools">
+                <summary class="btn"><?= icon('menu', 15) ?> More tools</summary>
+                <div class="attendance-more-tools-panel">
+                    <a class="btn" href="<?= h(page_url('attendance', ['date' => $date, 'export' => 'xlsx'])) ?>" title="<?= h('Sheet 1: ' . $day->format('F Y') . '. Sheet 2: the week of ' . $day->modify('-' . $day->format('w') . ' days')->format('F j') . '.') ?>"><?= icon('download') ?> Export Excel</a>
+                    <details class="attendance-import">
+                        <summary class="btn"><?= icon('file') ?> Import CSV</summary>
+                        <div class="attendance-import-panel">
+                            <strong>Import attendance records</strong>
+                            <p>Give each person’s email or their full name (first and last name, as on record), dates as YYYY-MM-DD, and a status of office, remote or away. Rows with no status or on leave are skipped.</p>
+                            <a href="<?= h(page_url('attendance', ['template' => 1])) ?>">Download CSV template</a>
+                            <?php post_form('attendance.import', [], false, 'multipart/form-data'); ?>
+                            <div class="field"><label for="attendanceCsv">CSV file</label><input class="input" id="attendanceCsv" name="attendanceCsv" type="file" accept=".csv,text/csv" required></div>
+                            <?php end_form('Import attendance'); ?>
+                            <small>Maximum 2 MB and 5,000 records. Past dates are read-only. The import is all-or-nothing.</small>
+                        </div>
+                    </details>
+                    <details class="attendance-import attendance-biometric-import">
+                        <summary class="btn"><?= icon('clock') ?> Import biometrics</summary>
+                        <div class="attendance-import-panel">
+                            <strong>Import the biometric device log</strong>
+                            <p>Accepted formats: biometric .dat/.txt or CSV/text exports. Each record needs a device user number and punch date/time.</p>
+                            <p class="attendance-import-match">Matched by employee <strong>Biometric ID</strong>. Duplicate punches are skipped, so overlapping exports are safe.</p>
+                            <p class="attendance-import-match">The scanner’s times <strong>replace website clock-ins</strong> for the same day, so a time clocked on the website before reaching the office doesn’t count once the scanner log is imported.</p>
+                            <?php post_form('attendance.biometrics', [], false, 'multipart/form-data'); ?>
+                            <div class="field"><label for="biometricLog">Device log file</label><input class="input" id="biometricLog" name="biometricLog" type="file" accept=".dat,.txt,.csv,.log,text/plain,text/csv" required></div>
+                            <?php end_form('Import punches'); ?>
+                            <small>Up to 10 MB. Times show on each employee’s Daily Time Record.</small>
+                        </div>
+                    </details>
+                    <a class="btn" href="<?= h(page_url('attendance-calendar', ['month' => substr($date, 0, 7)])) ?>"><?= icon('calendar') ?> Calendar view</a>
+                    <a class="btn" href="<?= h(page_url('dtr', ['emp' => 'all', 'month' => substr($date, 0, 7), 'half' => (int) substr($date, 8, 2) <= 15 ? 'first' : 'second'])) ?>"><?= icon('file') ?> Print DTRs</a>
                 </div>
             </details>
-            <details class="attendance-import attendance-biometric-import">
-                <summary class="btn primary"><?= icon('clock') ?> Import biometrics</summary>
-                <div class="attendance-import-panel">
-                    <strong>Import the biometric device log</strong>
-                    <p>Accepted formats: biometric .dat/.txt or CSV/text exports. Each record needs a device user number and punch date/time.</p>
-                    <p class="attendance-import-match">Matched by employee <strong>Biometric ID</strong>. Duplicate punches are skipped, so overlapping exports are safe.</p>
-                    <p class="attendance-import-match">The scanner’s times <strong>replace website clock-ins</strong> for the same day, so a time clocked on the website before reaching the office doesn’t count once the scanner log is imported.</p>
-                    <?php post_form('attendance.biometrics', [], false, 'multipart/form-data'); ?>
-                    <div class="field"><label for="biometricLog">Device log file</label><input class="input" id="biometricLog" name="biometricLog" type="file" accept=".dat,.txt,.csv,.log,text/plain,text/csv" required></div>
-                    <?php end_form('Import punches'); ?>
-                    <small>Up to 10 MB. Times show on each employee’s Daily Time Record.</small>
-                </div>
-            </details>
-            <a class="btn" href="<?= h(page_url('attendance-calendar', ['month' => substr($date, 0, 7)])) ?>"><?= icon('calendar') ?> Calendar view</a>
-            <a class="btn" href="<?= h(page_url('dtr', ['emp' => 'all', 'month' => substr($date, 0, 7), 'half' => (int) substr($date, 8, 2) <= 15 ? 'first' : 'second'])) ?>"><?= icon('file') ?> Print DTRs</a>
         </div>
         <?php if (!$future && !$past && !$dayOff): ?>
             <div class="attendance-toolbar-primary" role="group" aria-label="Attendance actions"><?php action_button('attendance.fill', 'Mark unrecorded as in office', ['date' => $date]); ?></div>
@@ -117,16 +129,10 @@ $orderLabel = function (int $empId) use ($date): string {
     }());
 </script>
 <section class="attendance-summary" aria-label="Daily attendance summary">
-    <div class="attendance-summary-head">
-        <?php $away = (int) (new DateTimeImmutable($state['today']))->diff($day)->format('%r%a'); // days from today ?>
-        <div class="attendance-day<?= $away === 0 ? ' is-today' : '' ?>">
-            <span class="attendance-day-tile" aria-hidden="true"><small><?= h($day->format('M')) ?></small><b><?= h($day->format('j')) ?></b></span>
-            <div>
-                <p>Daily overview</p>
-                <h2><?= h($day->format('l, F j, Y')) ?></h2>
-            </div>
-            <span class="attendance-day-when"><?= $away === 0 ? 'Today' : ($away === -1 ? 'Yesterday' : ($away === 1 ? 'Tomorrow' : ($away < 0 ? -$away . ' days ago' : 'In ' . $away . ' days'))) ?></span>
-        </div>
+    <div class="attendance-day<?= $daysFromToday === 0 ? ' is-today' : '' ?>">
+        <span class="attendance-day-tile" aria-hidden="true"><small><?= h($day->format('M')) ?></small><b><?= h($day->format('j')) ?></b></span>
+        <h2><?= h($day->format('l, F j, Y')) ?></h2>
+        <span class="attendance-day-when"><?= h($dayContext) ?></span>
     </div>
     <div class="attendance-status-summary">
         <?php foreach ($labels as $key => $label): ?>
@@ -137,9 +143,32 @@ $orderLabel = function (int $empId) use ($date): string {
         <?php endforeach; ?>
     </div>
 </section>
+<?php if ($halfOff): ?>
+<section class="card attendance-day-off"><div class="card-body">
+    <?= icon('calendar', 18) ?>
+    <div><strong><?= h(NO_WORK_LABELS[$halfOff['part']] . ': ' . $halfOff['name']) ?></strong><p><?= $halfOff['part'] === 'am' ? 'Only the afternoon' : 'Only the morning' ?> is a regular work period on this day.</p></div>
+    <a class="btn sm" href="<?= h(page_url('work-calendar', ['date' => $date])) ?>">Open in Work calendar</a>
+</div></section>
+<?php endif; ?>
+<?php if ($dayOff): ?>
+<section class="card attendance-day-off"><div class="card-body">
+    <?= icon('calendar', 18) ?>
+    <div><strong><?= h(dtr_day_off_text($dayOff['kind'], $dayOff['name'])) ?></strong><p>Nobody is counted absent, late or undertime on this day. Times that people did record are kept.</p></div>
+    <a class="btn sm" href="<?= h(page_url('work-calendar', ['date' => $date])) ?>">Open in Work calendar</a>
+</div></section>
+<?php endif; ?>
+<?php hr_corrections_card($state); ?>
+<section class="card attendance-tab-workspace" data-attendance-tabs>
+    <nav class="attendance-tabs" role="tablist" aria-label="Attendance sections">
+        <?php if (!$future): ?>
+        <button class="attendance-tab" id="attendance-tab-presence" type="button" role="tab" aria-selected="<?= $attendanceTab === 'presence' ? 'true' : 'false' ?>" aria-controls="attendance-presence" tabindex="<?= $attendanceTab === 'presence' ? '0' : '-1' ?>" data-attendance-tab><?= icon('users', 15) ?> <?= $date === $state['today'] ? 'Who is in today' : 'Who was in' ?></button>
+        <?php endif; ?>
+        <button class="attendance-tab" id="attendance-tab-register" type="button" role="tab" aria-selected="<?= $attendanceTab === 'register' ? 'true' : 'false' ?>" aria-controls="attendance-directory" tabindex="<?= $attendanceTab === 'register' ? '0' : '-1' ?>" data-attendance-tab><?= icon('clock', 15) ?> Daily register</button>
+        <button class="attendance-tab" id="attendance-tab-changes" type="button" role="tab" aria-selected="<?= $attendanceTab === 'changes' ? 'true' : 'false' ?>" aria-controls="time-changes" tabindex="<?= $attendanceTab === 'changes' ? '0' : '-1' ?>" data-attendance-tab><?= icon('history', 15) ?> Recent time changes</button>
+    </nav>
 <?php if (!$future):
     require_once __DIR__ . '/../partials/attendance-present.php'; ?>
-<section class="card web-directory attendance-register attendance-presence" id="attendance-presence" aria-labelledby="attendance-presence-title">
+<section class="web-directory attendance-register attendance-presence attendance-tab-panel" id="attendance-presence" role="tabpanel" aria-labelledby="attendance-tab-presence" tabindex="0"<?= $attendanceTab !== 'presence' ? ' hidden' : '' ?>>
     <?php attendance_presence_card($past ? attendance_presence_on($state, $date) : attendance_presence($state)); ?>
 </section>
 <script>
@@ -222,29 +251,7 @@ $orderLabel = function (int $empId) use ($date): string {
     }());
 </script>
 <?php endif; ?>
-<?php if ($halfOff): ?>
-<section class="card attendance-day-off"><div class="card-body">
-    <?= icon('calendar', 18) ?>
-    <div><strong><?= h(NO_WORK_LABELS[$halfOff['part']] . ': ' . $halfOff['name']) ?></strong><p><?= $halfOff['part'] === 'am' ? 'Only the afternoon' : 'Only the morning' ?> is a regular work period on this day.</p></div>
-    <a class="btn sm" href="<?= h(page_url('work-calendar', ['date' => $date])) ?>">Open in Work calendar</a>
-</div></section>
-<?php endif; ?>
-<?php if ($dayOff): ?>
-<section class="card attendance-day-off"><div class="card-body">
-    <?= icon('calendar', 18) ?>
-    <div><strong><?= h(dtr_day_off_text($dayOff['kind'], $dayOff['name'])) ?></strong><p>Nobody is counted absent, late or undertime on this day. Times that people did record are kept.</p></div>
-    <a class="btn sm" href="<?= h(page_url('work-calendar', ['date' => $date])) ?>">Open in Work calendar</a>
-</div></section>
-<?php endif; ?>
-<?php hr_corrections_card($state); ?>
-<section class="card web-directory attendance-register" id="attendance-directory">
-    <div class="card-head attendance-register-head">
-        <div>
-            <h3>Daily register</h3>
-            <p>Attendance records for <strong class="attendance-date-mark"><?= h($day->format('l, F j, Y')) ?></strong></p>
-        </div>
-        <?php if ($canEdit): ?><span class="attendance-edit-hint">Edit a day’s times; the employee is notified and their DTR shows the change.</span><?php else: ?><span class="attendance-readonly">Read-only</span><?php endif; ?>
-    </div>
+<section class="web-directory attendance-register attendance-tab-panel" id="attendance-directory" role="tabpanel" aria-labelledby="attendance-tab-register" tabindex="0"<?= $attendanceTab !== 'register' ? ' hidden' : '' ?>>
     <form class="card-body toolbar attendance-directory-filter" method="get" action="<?= h(page_url('attendance')) ?>" data-live-search=".attendance-match-count, #attendance-results"
         data-live-links=".attendance-date-controls a, .attendance-date-controls input[name=q], #attendance-edit form">
         <input type="hidden" name="date" value="<?= h($date) ?>">
@@ -362,7 +369,8 @@ $orderLabel = function (int $empId) use ($date): string {
     <?php endif; ?>
     </div>
 </section>
-<?php hr_time_changes_card(); ?>
+<?php hr_time_changes_card($attendanceTab === 'changes'); ?>
+</section>
 <?php if ($canEdit && !$future): ?>
 <dialog class="modal attendance-edit-dialog" id="attendance-edit" aria-labelledby="attendance-edit-title">
     <form method="post" action="<?= h(page_url('attendance', ['date' => $date] + array_filter($filters))) ?>">
@@ -412,4 +420,46 @@ $orderLabel = function (int $empId) use ($date): string {
 }());
 </script>
 <?php endif; ?>
+<script>
+(function () {
+    var root = document.querySelector('[data-attendance-tabs]');
+    if (!root) return;
+    var tabs = Array.from(root.querySelectorAll('[data-attendance-tab]'));
+
+    function activate(tab, moveFocus) {
+        tabs.forEach(function (item) {
+            var active = item === tab;
+            item.setAttribute('aria-selected', String(active));
+            item.tabIndex = active ? 0 : -1;
+            var panel = document.getElementById(item.getAttribute('aria-controls'));
+            if (panel) panel.hidden = !active;
+        });
+        if (moveFocus) tab.focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+        tab.addEventListener('click', function () { activate(tab, false); });
+        tab.addEventListener('keydown', function (event) {
+            var nextIndex;
+            if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+            else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+            else if (event.key === 'Home') nextIndex = 0;
+            else if (event.key === 'End') nextIndex = tabs.length - 1;
+            else return;
+            event.preventDefault();
+            activate(tabs[nextIndex], true);
+        });
+    });
+
+    if (window.location.hash === '#attendance-directory') {
+        var registerTab = tabs.find(function (tab) { return tab.id === 'attendance-tab-register'; });
+        if (registerTab) {
+            activate(registerTab, false);
+            window.requestAnimationFrame(function () {
+                document.getElementById('attendance-directory').scrollIntoView({ block: 'start' });
+            });
+        }
+    }
+}());
+</script>
 </div>

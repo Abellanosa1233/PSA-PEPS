@@ -4,7 +4,7 @@ declare(strict_types=1);
 /* Settings (HR workspace).
    - Office: agency and office names, leave allowances, leave form signatories, office hours.
    - Roles & access: who holds a role (Office Head, HR Head; see api/lib/roles.php).
-   - Employees by position: everyone, by the rank of their position (views/partials/position-list.php).
+   - Employees by position: group people by position, organization or employment type (views/partials/position-list.php).
    - Admin tools: Special Order setup, positions, announcements and office documents.
    People with an employee record change their photo and password on My profile; only the built-in
    administrator account (no employee record) has the Profile and password parts here. */
@@ -38,7 +38,12 @@ function settings_view(array $state): void
     if ($fullAccess) $tabs['positions'] = 'Employees by position';
     if ($fullAccess) $tabs['admin'] = 'Admin tools';
     $importing = isset($tabs['admin']) && !empty($_SESSION['leave_import']); // a workbook waiting for HR to check it
-    $first = $importing ? 'admin' : (isset($tabs[(string) ($_GET['tab'] ?? '')]) ? (string) $_GET['tab'] : array_key_first($tabs));
+    $defaultTab = '';
+    if ($tabs) {
+        reset($tabs);
+        $defaultTab = (string) key($tabs);
+    }
+    $first = $importing ? 'admin' : (isset($tabs[(string) ($_GET['tab'] ?? '')]) ? (string) $_GET['tab'] : $defaultTab);
     ?>
     <div class="page-head">
         <div><h1>Settings</h1><p>Office details, leave allowances and the lists used across the system.<?= $builtInAdmin ? '' : ' Your photo, username and password are on <a href="' . h(page_url('my-profile')) . '">My profile</a>.' ?></p></div>
@@ -55,32 +60,50 @@ function settings_view(array $state): void
         <div class="settings-tab-panels">
             <?php if (isset($tabs['profile'])): ?>
             <section class="settings-tab-panel" id="settings-panel-profile" role="tabpanel" aria-labelledby="settings-tab-profile" data-settings-panel>
-                <div class="settings-profile-hero">
-                    <div class="settings-profile-avatar">
-                        <?= person_avatar($state['user']['name'], 'lg', $state['user']['avatarUrl'] ?? null, 'Profile photo') ?>
+                <div class="settings-profile-layout">
+                    <div class="settings-profile-hero">
+                        <div class="settings-profile-avatar">
+                            <?= person_avatar($state['user']['name'], 'lg', $state['user']['avatarUrl'] ?? null, 'Profile photo') ?>
+                        </div>
+                        <h2><?= h($state['user']['name']) ?></h2>
+                        <p><?= h($profileRole !== '' ? $profileRole : 'Account profile') ?></p>
+                        <div class="settings-profile-actions">
+                            <details data-form-dialog="form">
+                                <summary class="btn primary">Edit profile</summary>
+                                <?php
+                                post_form('profile.save');
+                                field('name', 'Display name', $state['user']['name']);
+                                field('role', 'Role title', $state['user']['role']);
+                                end_form('Save profile');
+                                ?>
+                            </details>
+                            <details data-form-dialog="form">
+                                <summary class="btn">Change photo</summary>
+                                <?php profile_photo_upload_form($state['user']['avatarUrl'] ?? null); ?>
+                            </details>
+                            <?php if (!empty($state['user']['avatarUrl'])): ?>
+                                <?php post_form('profile.photo.remove', [], true); ?>
+                                    <button type="submit" class="btn ghost">Remove photo</button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
                     </div>
-                    <h2><?= h($state['user']['name']) ?></h2>
-                    <p><?= h($profileRole !== '' ? $profileRole : 'Account profile') ?></p>
-                    <div class="settings-profile-actions">
-                        <details data-form-dialog="form">
-                            <summary class="btn primary">Edit profile</summary>
-                            <?php
-                            post_form('profile.save');
-                            field('name', 'Display name', $state['user']['name']);
-                            field('role', 'Role title', $state['user']['role']);
-                            end_form('Save profile');
-                            ?>
-                        </details>
-                        <details data-form-dialog="form">
-                            <summary class="btn">Change photo</summary>
-                            <?php profile_photo_upload_form($state['user']['avatarUrl'] ?? null); ?>
-                        </details>
-                        <?php if (!empty($state['user']['avatarUrl'])): ?>
-                            <?php post_form('profile.photo.remove', [], true); ?>
-                                <button type="submit" class="btn ghost">Remove photo</button>
-                            </form>
+                    <?php if ($builtInAdmin): ?>
+                        <?php card('Administrator password', 'settings-account-card'); ?>
+                        <?php if (!empty($state['user']['mustChangePassword'])): ?>
+                            <p class="temp-password-note settings-security-warning">You’re using the default administrator password. Choose a new one that only you know.</p>
                         <?php endif; ?>
-                    </div>
+                        <div class="settings-security-summary">
+                            <div class="settings-security-copy">
+                                <strong>Administrator sign-in</strong>
+                                <p>Update the password used to sign in. You’ll need your current password.</p>
+                            </div>
+                            <div class="settings-account-actions">
+                                <?php account_password_dialog(!empty($state['user']['mustChangePassword'])); ?>
+                            </div>
+                        </div>
+                        </section>
+                    <?php endif; ?>
                 </div>
             </section>
             <?php endif; ?>
@@ -141,18 +164,7 @@ function settings_view(array $state): void
 
             <?php if (isset($tabs['access'])): ?>
             <section class="settings-tab-panel" id="settings-panel-access" role="tabpanel" aria-labelledby="settings-tab-access" data-settings-panel>
-                <div class="settings-access-grid<?= $builtInAdmin ? '' : ' is-single' ?>">
-                    <?php if ($builtInAdmin): ?>
-                        <?php card('Account & security', 'settings-account-card'); ?>
-                        <p class="settings-card-description">Change the administrator password.</p>
-                        <?php if (!empty($state['user']['mustChangePassword'])): ?>
-                            <p class="temp-password-note">You’re using the default administrator password. Choose a new one that only you know.</p>
-                        <?php endif; ?>
-                        <div class="toolbar settings-account-actions">
-                            <?php account_password_dialog(!empty($state['user']['mustChangePassword'])); ?>
-                        </div>
-                        </section>
-                    <?php endif; ?>
+                <div class="settings-access-grid is-single">
                     <?php if ($canManageRoles) roles_access_card($state); ?>
                     <?php if (!$builtInAdmin && !$canManageRoles): ?>
                         <?php card('Your role', 'settings-roles-card'); ?>

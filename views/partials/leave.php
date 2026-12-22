@@ -775,7 +775,8 @@ function leave_import_review(array $state): void
 
     if ($alerts) {
         $older = isset($alerts['older']);
-        $title = $older ? 'This file is from an older version' : $alerts[array_key_first($alerts)][1];
+        $firstAlert = reset($alerts);
+        $title = $older ? 'This file is from an older version' : $firstAlert[1];
         echo '<dialog class="modal sign-out-dialog leave-import-alert' . ($older ? ' is-warn' : '') . '" id="leave-import-alert" aria-labelledby="leave-import-alert-title" data-leave-import-alert="' . ($older ? 'older' : 'info') . '">'
             . '<div class="modal-head"><h2 id="leave-import-alert-title">' . icon('alert') . ' ' . h($title) . '</h2></div><div class="modal-body">';
         echo '<p class="leave-import-alert-file"><strong>' . h($import['file']) . '</strong>' . (!empty($import['asOf']) ? ' · ' . h(ucfirst(leave_workbook_version_label($import['asOf']))) : '') . '</p>';
