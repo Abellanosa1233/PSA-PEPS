@@ -213,6 +213,32 @@ function leave_rows_for(int $empId): array
     }, q('SELECT id, emp_id, leave_type, start_date, end_date, days, status FROM leave_requests WHERE emp_id = ?', [$empId])->fetchAll());
 }
 
+/* Request leave: every leave type's balance in days for that year (CTO: COC hours / 8). Approved leave is deducted, pending is not. */
+function leave_request_balances(array $settings, array $leaves, int $empId, string $year, string $today): array
+{
+    $balances = [];
+    foreach (LEAVE_TYPES as $t) {
+        $b = leave_balance_for($settings, $leaves, $empId, $t, $year, $today);
+        $per = $b['unit'] === 'hours' ? CTO_HOURS_PER_DAY : 1;
+        $balances[$t] = ['available' => round($b['left'] / $per, 3), 'pending' => round($b['pending'] / $per, 3), 'allowance' => round($b['allowance'] / $per, 3),
+            'approved' => round($b['used'] / $per, 3), 'kind' => $b['kind']];
+    }
+    return $balances;
+}
+
+/* Request leave, 6.C: the working days for these dates, as [days, note]. The note says why they can't be counted ('' when they can). */
+function leave_request_count(string $start, string $end, string $dayLength): array
+{
+    if ($end < $start) return [0.0, 'The last day is before the first day'];
+    if ((new DateTimeImmutable($start))->diff(new DateTimeImmutable($end))->days > 366) return [0.0, 'More than a year: check the dates'];
+    try {
+        $days = leave_request_days($start, $end, $dayLength);
+    } catch (ApiError $e) {
+        return [0.0, $e->getMessage()];
+    }
+    return $days == 0 ? [0.0, 'No working days on these dates'] : [$days, ''];
+}
+
 /* 12.5, 95.34 or 0.125: credits with up to three decimals, as the workbook keeps them. */
 function leave_credit_number($n): string
 {

@@ -79,6 +79,8 @@ const LEAVE_DETAILS = [
     'inregion' => ['Within Region X', [LEAVE_CDO], 'Place'],
     'outregion' => ['Outside Region X', [LEAVE_CDO], 'Place'],
 ];
+// 6.B choices whose line has to be filled in ("Specify" on the form); a place within the Philippines or Region X may stay blank.
+const LEAVE_DETAILS_SPECIFY = ['abroad' => 'the country', 'hospital' => 'the illness', 'outpatient' => 'the illness', 'illness' => 'the illness'];
 const DEPARTMENTS = ['Design', 'Engineering', 'People', 'Product', 'Marketing', 'Sales', 'Finance', 'Operations'];
 const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired'];
 // How important a work calendar event is; each has its own color on the calendar (php.css .is-important / .is-urgent).

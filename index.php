@@ -197,6 +197,35 @@ if (!$entry && $route === 'attendance-live') {
     }
     exit;
 }
+if (!$entry && $route === 'leave-days-live') {
+    // Request leave (views/pages/request-leave.php): counts 6.C again when the dates or day length change, with the
+    // signed-in employee's own balances for that year. Saves nothing.
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    try {
+        $liveUser = current_user(false);
+        session_write_close();
+        $empId = (int) ($liveUser['employeeId'] ?? 0);
+        if (!$empId) {
+            http_response_code($liveUser ? 403 : 401);
+            echo '{"signedIn":false}';
+            exit;
+        }
+        $start = date_in($_GET, 'start', true, 'First day');
+        $end = date_in($_GET, 'end', true, 'Last day');
+        $dayLength = one_of((string) ($_GET['dayLength'] ?? 'full'), ['full', 'am', 'pm'], 'Day length');
+        [$days, $note] = leave_request_count($start, $end, $dayLength);
+        echo json_encode(['days' => $days, 'note' => $note, 'balances' => leave_request_balances(settings(), leave_rows_for($empId), $empId, substr($start, 0, 4), date('Y-m-d'))]);
+    } catch (ApiError $e) {
+        http_response_code(422);
+        echo json_encode(['error' => $e->getMessage()]);
+    } catch (Throwable $e) {
+        error_log((string) $e);
+        http_response_code(500);
+        echo '{"error":true}';
+    }
+    exit;
+}
 if (!$entry && $route === 'message-live') {
     // Live Mail and Chat counts (assets/js/messages-live.js), on every page: Mail's unread count and
     // fingerprint, Chat's unread count, and HR requests (hr_request_live_counts), and the notification bell's version (bell_version). Also marks the account online for Chat.

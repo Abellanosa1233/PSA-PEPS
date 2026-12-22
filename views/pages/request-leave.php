@@ -1,6 +1,6 @@
 <?php
 /* Request leave, laid out as the office's Application for Leave (CS Form No. 6, Revised 2020): the employee fills in
-   parts 1 to 6, HR part 7 (views/pages/leave-form.php prints it). "Check days & balance" recalculates on the
+   parts 1 to 6, HR part 7 (views/pages/leave-form.php prints it). 6.C counts itself when the dates change (route leave-days-live). "Check days & balance" recalculates on the
    server (the typed values are kept in the session), and "Submit request" sends it to HR. */
 $me = (int) $state['user']['employeeId'];
 $today = $state['today'];
@@ -21,26 +21,13 @@ $meRecord = array_column($state['employees'], null, 'id')[$me] ?? [];
 $middleName = trim((string) (pds_stored($me)['data']['middleName'] ?? ''));
 
 // Working days for the chosen dates
-$daysNote = '';
-$requested = 0.0;
-if ($end < $start) {
-    $daysNote = 'The end date is before the start date.';
-} else {
-    try { $requested = leave_request_days($start, $end, $dayLength); }
-    catch (ApiError $e) { $daysNote = $e->getMessage(); }
-}
+[$requested, $daysNote] = leave_request_count($start, $end, $dayLength);
 
 // Every type's balance (leave_balance_for: the year's allowance, vacation/sick leave credits earned to date, or COC),
 // so the card beside the form follows the leave type picked. Approved leave is deducted, pending is not. CTO is shown in
 // days of 8 COC hours, like the request.
 $year = substr($start, 0, 4);
-$balances = [];
-foreach (LEAVE_TYPES as $t) {
-    $b = leave_balance_for($state['settings'], $state['leaves'], $me, $t, $year, $today);
-    $per = $b['unit'] === 'hours' ? CTO_HOURS_PER_DAY : 1;
-    $balances[$t] = ['available' => round($b['left'] / $per, 3), 'pending' => round($b['pending'] / $per, 3), 'allowance' => round($b['allowance'] / $per, 3),
-        'approved' => round($b['used'] / $per, 3), 'kind' => $b['kind']];
-}
+$balances = leave_request_balances($state['settings'], $state['leaves'], $me, $year, $today);
 ['allowance' => $allowance, 'approved' => $approved, 'pending' => $pending, 'available' => $available] = $balances[$type];
 $after = $available - $requested;
 $allowanceLabel = ['year' => 'Year allowance', 'earned' => 'Credits earned to date', 'coc' => 'COC (8 hours a day)'][$balances[$type]['kind']];
@@ -104,7 +91,7 @@ $num = 'leave_credit_number';
                                 <div class="tick-row"><?php foreach (LEAVE_OTHERS as $key => $label) $tick('type', $key, $label, $type === $key); ?></div>
                             </div>
                         </div>
-                        <div>
+                        <div data-part="detail">
                             <h2>6.B DETAILS OF LEAVE</h2>
                             <input type="radio" name="detail" value="" hidden<?= $detail === '' ? ' checked' : '' ?>>
                             <p class="group">In case of Vacation/Special Privilege Leave:</p>
@@ -127,14 +114,14 @@ $num = 'leave_credit_number';
                         </div>
                     </div>
                     <div class="row lines two" style="border-bottom:0">
-                        <div>
+                        <div data-part="dates">
                             <h2>6.C NUMBER OF WORKING DAYS APPLIED FOR</h2>
                             <div class="with-line"><span class="fill" data-days><?= h($daysNote !== '' ? $daysNote : days_label($requested)) ?></span>
                                 <select class="fill" name="dayLength" aria-label="Day length" style="flex:0 0 auto"><?php foreach (['full' => 'Whole day(s)', 'am' => 'Half day – morning', 'pm' => 'Half day – afternoon'] as $v => $l): ?><option value="<?= $v ?>"<?= $dayLength === $v ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
                             <h2 style="margin-top:6px">INCLUSIVE DATES</h2>
                             <div class="with-line"><input class="fill" type="date" name="start" value="<?= h($start) ?>" required aria-label="First day"><span>to</span><input class="fill" type="date" name="end" value="<?= h($end) ?>" required aria-label="Last day"></div>
                         </div>
-                        <div>
+                        <div data-part="commutation">
                             <h2>6.D COMMUTATION</h2>
                             <div data-commutation>
                                 <input type="radio" name="commutation" value="" hidden<?= !in_array($commutation, ['not', 'requested'], true) ? ' checked' : '' ?>>
@@ -169,6 +156,7 @@ $num = 'leave_credit_number';
                 <input class="input" id="leave-attachment" name="attachment" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">
                 <small class="hint">PDF, JPG or PNG up to 5 MB, for example a medical certificate. Choose it right before you submit. Only HR can open it.</small>
             </div>
+            <div class="leave-missing" role="alert" data-leave-missing hidden><strong>Please complete these before submitting:</strong><ul></ul></div>
             <div class="request-foot">
                 <button class="btn" type="submit" name="_leave_preview" value="1" formnovalidate>Check days &amp; balance</button>
                 <span class="spacer"></span>
@@ -186,8 +174,8 @@ $num = 'leave_credit_number';
         (() => {
             const paper = document.querySelector('[data-leave-paper]');
             const form = paper.closest('form');
-            const balances = <?= json_encode($balances, JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-            const requested = <?= json_encode($daysNote === '' ? $requested : null) ?>;
+            let balances = <?= json_encode($balances, JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+            let requested = <?= json_encode($daysNote === '' ? $requested : null) ?>;
             const days = (n) => (n === 0.5 ? '½ day' : (Math.round(n * 1000) / 1000) + ' day' + (n === 1 ? '' : 's'));
             const forType = <?= json_encode(array_map(function ($d) { return $d[1]; }, LEAVE_DETAILS)) ?>;
             const picked = (name) => form.querySelector('input[name="' + name + '"]:checked');
@@ -209,7 +197,8 @@ $num = 'leave_credit_number';
                 card.querySelector('[data-bal-available]').textContent = Math.round(b.available * 1000) / 1000;
                 card.querySelector('[data-bal-unit]').textContent = b.available === 1 ? 'day available' : 'days available';
                 card.querySelector('[data-bal-pending]').textContent = days(b.pending);
-                if (requested !== null) card.querySelector('[data-bal-after]').textContent = days(Math.max(0, b.available - requested));
+                card.querySelector('[data-bal-requested]').textContent = requested === null ? '—' : days(requested);
+                card.querySelector('[data-bal-after]').textContent = requested === null ? '—' : days(Math.max(0, b.available - requested));
                 const warn = card.querySelector('[data-bal-warn]');
                 warn.hidden = requested === null || b.available - requested - b.pending >= 0;
                 warn.querySelector('span').textContent = type;
@@ -227,8 +216,82 @@ $num = 'leave_credit_number';
                 update();
             });
             form.addEventListener('change', (event) => { if (['type', 'detail', 'commutation'].includes(event.target.name)) update(); });
-            ['start', 'end', 'dayLength'].forEach((name) => form.elements.namedItem(name).addEventListener('change', () => { paper.querySelector('[data-days]').textContent = 'Press “Check days & balance” to count'; }));
-            form.addEventListener('submit', () => {
+            // 6.C counts itself: the server knows the holidays and no-work days.
+            const daysLine = paper.querySelector('[data-days]');
+            let counting = 0;
+            const count = async () => {
+                const turn = ++counting; // only the newest answer counts
+                const [start, end, dayLength] = ['start', 'end', 'dayLength'].map((name) => form.elements.namedItem(name).value);
+                requested = null;
+                if (!start || !end || start < '2000' || end < '2000') { // empty, or a year still being typed
+                    daysLine.textContent = 'Choose the dates';
+                    update();
+                    return;
+                }
+                daysLine.textContent = 'Counting…';
+                try {
+                    const response = await fetch('leave-days-live?' + new URLSearchParams({ start, end, dayLength }), { cache: 'no-store', credentials: 'same-origin' });
+                    if (!response.ok) throw new Error();
+                    const result = await response.json();
+                    if (turn !== counting) return;
+                    if (!result.note) requested = result.days;
+                    balances = result.balances;
+                    daysLine.textContent = result.note || days(result.days);
+                } catch {
+                    if (turn !== counting) return;
+                    daysLine.textContent = 'Counted when you submit'; // no connection just now
+                }
+                update();
+            };
+            ['start', 'end', 'dayLength'].forEach((name) => form.elements.namedItem(name).addEventListener('change', count));
+            // Before sending: everything left out is listed above the buttons and marked on the form. The server checks
+            // the same (leave_form_missing). "Check days & balance" isn't held to it.
+            const specify = <?= json_encode(LEAVE_DETAILS_SPECIFY) ?>;
+            const missingBox = form.querySelector('[data-leave-missing]');
+            const part = (name) => paper.querySelector('[data-part="' + name + '"]');
+            const field = (name) => form.elements.namedItem(name);
+            const missingParts = () => {
+                const type = picked('type')?.value || '';
+                const detail = picked('detail')?.value || '';
+                const list = []; // [message, the part to mark, what to focus]
+                const choice = paper.querySelector('input[name="detail"]:not([value=""]):not(:disabled)');
+                if (choice && !detail) list.push(['6.B Details of leave: tick one of the choices for ' + type, part('detail'), choice]);
+                const line = specify[detail] && paper.querySelector('[data-detail-text="' + detail + '"]');
+                if (line && !line.value.trim()) list.push(['6.B Details of leave: write ' + specify[detail], part('detail'), line]);
+                if (!field('start').value || !field('end').value) list.push(['6.C Inclusive dates: choose the first and last day', part('dates'), field(field('start').value ? 'end' : 'start')]);
+                else if (field('end').value < field('start').value) list.push(['6.C Inclusive dates: the last day is before the first day', part('dates'), field('end')]);
+                const commutation = paper.querySelector('[data-commutation] input:not([value=""]):not(:disabled)');
+                if (commutation && !picked('commutation')?.value) list.push(['6.D Commutation: tick Not Requested or Requested', part('commutation'), commutation]);
+                if (!field('reason').value.trim()) list.push(['Reason / purpose: write why you’re taking leave', field('reason'), field('reason')]);
+                return list;
+            };
+            const showMissing = () => {
+                const list = missingParts();
+                form.querySelectorAll('.is-missing').forEach((el) => el.classList.remove('is-missing'));
+                missingBox.hidden = !list.length;
+                missingBox.querySelector('ul').replaceChildren(...list.map(([message, mark, target]) => {
+                    mark.classList.add('is-missing');
+                    const item = document.createElement('li');
+                    const go = document.createElement('button');
+                    go.type = 'button';
+                    go.textContent = message;
+                    go.addEventListener('click', () => { mark.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.focus({ preventScroll: true }); });
+                    item.append(go);
+                    return item;
+                }));
+                return list.length > 0;
+            };
+            form.noValidate = true; // this list instead of the browser's one message at a time
+            ['input', 'change', 'click'].forEach((name) => form.addEventListener(name, (event) => {
+                if (!missingBox.hidden && !missingBox.contains(event.target)) showMissing(); // marks go away as they are filled in
+            }));
+            form.addEventListener('submit', (event) => {
+                if (event.submitter?.name !== '_leave_preview' && showMissing()) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    missingBox.scrollIntoView({ block: 'center' });
+                    return;
+                }
                 const line = picked('detail') && paper.querySelector('[data-detail-text="' + picked('detail').value + '"]');
                 form.elements.namedItem('detailText').value = line ? line.value : '';
             });
@@ -241,7 +304,7 @@ $num = 'leave_credit_number';
             <div class="card-body">
                 <div class="self-leave-value"><span class="kpi-value" data-bal-available><?= h($num($available)) ?></span><span class="muted" data-bal-unit>day<?= $available == 1 ? '' : 's' ?> available</span></div>
                 <dl class="self-today-facts">
-                    <dt>Requested</dt><dd><?= h(days_label($requested)) ?></dd>
+                    <dt>Requested</dt><dd data-bal-requested><?= h(days_label($requested)) ?></dd>
                     <dt>Balance after approval</dt><dd data-bal-after><?= h(leave_amount(max(0, $after))) ?></dd>
                     <dt>Other pending requests</dt><dd data-bal-pending><?= h(days_label($pending)) ?></dd>
                 </dl>

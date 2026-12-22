@@ -90,6 +90,7 @@ function authorize_action(string $action, array &$in, array $user): void
             $in['empId'] = $me;
             unset($in['approveNow']);
             if (trim((string) ($in['reason'] ?? '')) === '') fail('Add a reason so HR can review your request.', 422, 'reason');
+            if ($missing = leave_form_missing($in)) fail($missing[0], 422, $missing[1]);
             return;
 
         case 'hrrequest.send':

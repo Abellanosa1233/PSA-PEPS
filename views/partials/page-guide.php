@@ -83,8 +83,8 @@ function page_guides(): array
             ['Print the form', 'Open a request and choose <strong>Print leave form</strong>.'],
         ]],
         'request-leave' => ['title' => 'Request leave', 'self' => [
-            ['Fill in the form', 'It is the Application for Leave (CS Form No. 6): tick the type, the details and the dates, full or half day.'],
-            ['Check before sending', '<strong>Check days &amp; balance</strong> counts the working days and shows what you would have left. Weekends and holidays aren’t charged.'],
+            ['Fill in the form', 'It is the Application for Leave (CS Form No. 6): tick the type, the details (6.B), the dates, full or half day, and commutation (6.D). Anything you miss is listed when you submit.'],
+            ['Check before sending', '6.C counts the working days by itself when you change the dates. <strong>Check days &amp; balance</strong> shows what you would have left. Weekends and holidays aren’t charged.'],
             ['Attach a document', 'For sick leave or other leave that needs proof, attach a PDF or photo (up to 5 MB).'],
         ]],
         'coe-requests' => ['title' => 'Certificate of Employment', 'hr' => [

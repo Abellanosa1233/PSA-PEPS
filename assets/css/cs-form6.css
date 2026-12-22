@@ -54,6 +54,8 @@
 .cs6 .is-hr { position: relative; color: #555; }
 .cs6 .hr-note { margin: 0; padding: 2px 7px; font-style: italic; text-align: center; color: #555; }
 .cs6 [hidden] { display: none !important; }
+/* A part left out when submitting (Request leave). */
+.cs6 .is-missing { background: #fdecec; box-shadow: inset 0 0 0 2px #c81e1e; }
 /* The printout's boxes (leave-form.php): shown, not clickable. */
 .cs6 .mark { flex: none; display: grid; place-content: center; width: 11px; height: 11px; margin-top: 1px; border: 1px solid #000; background: #fff; font-style: normal; }
 .cs6 .mark.on::after { content: "\2713"; font: 700 12px/9px "Segoe UI Symbol", Arial, sans-serif; }

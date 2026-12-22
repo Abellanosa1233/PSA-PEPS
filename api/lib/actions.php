@@ -429,6 +429,19 @@ function leave_request_days(string $start, string $end, string $dayLength): floa
     return $days;
 }
 
+/* What an employee left out of 6.B or 6.D of their leave form: [message, field], or null when nothing is missing.
+   The page checks the same before sending (views/pages/request-leave.php). HR filing for someone isn't held to it. */
+function leave_form_missing(array $in): ?array
+{
+    $type = (string) ($in['type'] ?? '');
+    $detail = (string) ($in['detail'] ?? '');
+    $choices = array_filter(LEAVE_DETAILS, function ($d) use ($type) { return in_array($type, $d[1], true); });
+    if ($choices && $detail === '') return ['Tick one of the choices for ' . $type . ' in 6.B Details of leave.', 'detail'];
+    if (isset(LEAVE_DETAILS_SPECIFY[$detail]) && trim((string) ($in['detailText'] ?? '')) === '') return ['Write ' . LEAVE_DETAILS_SPECIFY[$detail] . ' in 6.B Details of leave.', 'detailText'];
+    if (!in_array($type, [LEAVE_CDO, LEAVE_CTO], true) && !in_array($in['commutation'] ?? '', ['not', 'requested'], true)) return ['Tick Not Requested or Requested in 6.D Commutation.', 'commutation'];
+    return null;
+}
+
 /* $attachment comes only from leave_attachment_upload() (a real uploaded file), never from form fields. */
 function act_leave_create(array $in, array $user = [], ?array $attachment = null): array
 {

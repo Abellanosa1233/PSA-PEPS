@@ -4884,6 +4884,12 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 
 /* Request leave: the Application for Leave itself (CS Form No. 6, assets/css/cs-form6.css), filled in on screen. */
 .request-warn[hidden] { display: none; }
+/* Request leave: what's still missing, above the buttons. */
+.leave-missing { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--bad); border-radius: var(--radius-sm); background: var(--bad-bg); color: var(--bad); font-size: 13px; }
+.leave-missing[hidden] { display: none; }
+.leave-missing ul { margin: 6px 0 0; padding-left: 18px; }
+.leave-missing button { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.request-leave textarea.is-missing { border-color: var(--bad); }
 .request-leave .card-body > form > .request-paper { width: 100%; }
 .request-paper { display: flex; justify-content: center; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); overflow-x: auto; }
 .request-sheet { flex: none; width: 194mm; padding: 6mm; background: #fff; color: #000; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); }
