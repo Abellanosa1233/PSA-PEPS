@@ -5709,3 +5709,7 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
 }
 /* My attendance › Attendance log: choosing a week comes back to the log, clear of the top bar. */
 #attendance-log { scroll-margin-top: 84px; }
+
+/* An SO or COE reopened to replace its signed copy (signed_copy_reopened_note) */
+.signed-copy-reopened { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid #d97706; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.shared-form-dialog .field:has(> input[name="reason"][placeholder^="e.g. Page"]) { flex: 1 1 100%; grid-column: 1 / -1; width: 100%; max-width: none; }

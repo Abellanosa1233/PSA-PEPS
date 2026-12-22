@@ -11,6 +11,7 @@ function action_handler(string $action): string
         'specialorder.generate' => 'act_special_order_generate', 'specialorder.email' => 'act_special_order_email',
         'specialorder.update' => 'act_special_order_update', 'specialorder.numbering' => 'act_special_order_numbering',
         'coe.request' => 'act_coe_request',
+        'signedcopy.reopen' => 'act_signed_copy_reopen', // the Office Head and the Secretary (can_reopen_signed_copy)
         'coe.update' => 'act_coe_update',
         'coe.verify' => 'act_coe_verify', // a focal person (SG 11 and above) checks a COE request before HR sends it
         'leave.create' => 'act_leave_create', 'leave.decide' => 'act_leave_decide', 'leave.cancel' => 'act_leave_cancel',

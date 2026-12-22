@@ -185,3 +185,98 @@ function coe_scan_pages_pdf(array $files, array $paths, string $name): array
     if (strlen($pdf) > coe_scan_byte_limit() + 24 * 1024) fail('This scan is too large. Remove a page, or attach a smaller file on the desktop.', 422);
     return ['name' => $name, 'bytes' => $pdf, 'type' => 'application/pdf'];
 }
+
+/* ---------- Reopening ----------
+   The wrong file was sent: the request goes back to the open ones, as it was before its signed copy (the COE still
+   verified, the SO still prepared), so the right one can be sent. The replaced file is kept in signed_copy_reopens,
+   out of everyone's view, with who reopened it and why. */
+function ensure_signed_copy_reopens(): void
+{
+    static $checked = false;
+    if ($checked) return;
+    // Check first: CREATE TABLE, even "IF NOT EXISTS", silently commits an open transaction.
+    if (!q("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = 'signed_copy_reopens'", [DB_NAME])->fetchColumn()) q("CREATE TABLE IF NOT EXISTS signed_copy_reopens (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        request_id INT NOT NULL,
+        reason VARCHAR(200) NOT NULL,
+        user_id INT NULL,
+        user_name VARCHAR(120) NOT NULL DEFAULT '',
+        created_at DATETIME NOT NULL,
+        file MEDIUMBLOB NULL,
+        file_name VARCHAR(160) NULL,
+        file_type VARCHAR(60) NULL,
+        INDEX idx_reopen_request (request_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $checked = true;
+}
+
+function act_signed_copy_reopen(array $in, array $user): array
+{
+    if (!can_reopen_signed_copy($user)) fail('Only the Office Head or the Secretary can reopen a sent COE or Special Order.', 403);
+    $id = int_in($in, 'id');
+    $reason = str_in($in, 'reason', 200, true, 'Reason');
+    ensure_special_orders();
+    ensure_profile_details();
+    ensure_coe_scan_table();
+    ensure_so_revisions();
+    ensure_signed_copy_reopens();
+    db()->beginTransaction();
+    try {
+        $r = q("SELECT id, request_type, so_group_id, coe_document_id, signed_at, status FROM employee_requests
+                WHERE id = ? AND request_type IN ('coe', 'special_order') FOR UPDATE", [$id])->fetch();
+        if (!$r) fail('That request no longer exists.', 404);
+        if ($r['so_group_id'] !== null) fail('This person is a participant of another Special Order. Open that Special Order instead.', 409);
+        $isCoe = $r['request_type'] === 'coe';
+        if (!($isCoe ? $r['coe_document_id'] : $r['signed_at'])) fail('This request is already open.', 409);
+        $by = [$reason, $user['id'], mb_substr((string) ($user['name'] ?? ''), 0, 120), $id];
+        if ($isCoe) {
+            q('INSERT INTO signed_copy_reopens (request_id, reason, user_id, user_name, created_at, file, file_name, file_type)
+               SELECT r.id, ?, ?, ?, NOW(), d.file, d.file_name, d.file_type FROM employee_requests r
+               LEFT JOIN employee_documents d ON d.id = r.coe_document_id AND d.emp_id = r.emp_id WHERE r.id = ?', $by);
+            q('DELETE d FROM employee_documents d JOIN employee_requests r ON r.coe_document_id = d.id AND r.emp_id = d.emp_id WHERE r.id = ?', [$id]);
+            q('UPDATE employee_requests SET coe_document_id = NULL WHERE id = ?', [$id]);
+        } else {
+            q('INSERT INTO signed_copy_reopens (request_id, reason, user_id, user_name, created_at, file, file_name, file_type)
+               SELECT id, ?, ?, ?, NOW(), signed_file, signed_file_name, signed_file_type FROM employee_requests WHERE id = ?', $by);
+            special_order_remove_from_calendar($id);
+            // decided_at stays: once the right copy is sent, the automatic attendance covers the days since the first one too.
+            q("UPDATE employee_requests SET status = 'pending', signed_at = NULL, emailed_at = NULL, email_error = NULL WHERE id = ? OR so_group_id = ?", [$id, $id]);
+            q('UPDATE employee_requests SET signed_file = NULL, signed_file_name = NULL, signed_file_type = NULL, signed_by = NULL, calendar_added = 0 WHERE id = ?', [$id]);
+            special_order_record_revision($id, $user, 'reopen');
+        }
+        q('DELETE FROM coe_scans WHERE request_id = ?', [$id]);
+        db()->commit();
+    } catch (Throwable $e) {
+        if (db()->inTransaction()) db()->rollBack();
+        throw $e;
+    }
+    return ['id' => $id, 'type' => $r['request_type']];
+}
+
+/* The last time this request was reopened, or null. */
+function signed_copy_reopened(int $id): ?array
+{
+    ensure_signed_copy_reopens();
+    return q('SELECT reason, user_name, created_at FROM signed_copy_reopens WHERE request_id = ? ORDER BY id DESC LIMIT 1', [$id])->fetch() ?: null;
+}
+
+/* On an open request that was reopened: who, when and why. */
+function signed_copy_reopened_note(int $id): void
+{
+    if (!$r = signed_copy_reopened($id)) return;
+    echo '<p class="signed-copy-reopened"><strong>Reopened' . ($r['user_name'] !== '' ? ' by ' . h($r['user_name']) : '') . ' on ' . h(date('M j, Y', strtotime($r['created_at']))) . ':</strong> '
+        . h($r['reason']) . '</p>';
+}
+
+/* "Reopen" on an archived request, for those who can. */
+function signed_copy_reopen_form(int $id, bool $isCoe): void
+{
+    echo '<details class="form-disclosure" data-form-dialog="confirm"><summary class="btn">Reopen</summary><p>'
+        . ($isCoe ? 'Use this when the wrong file was sent. The COE goes back to Open requests and the employee can no longer open the file that was sent. Then the correct signed copy can be sent.'
+            : 'Use this when the wrong file was sent. The Special Order goes back to Open requests, comes off the work calendar, and the file that was sent can no longer be opened. Then the correct signed copy can be sent.')
+        . ' Copies already emailed can’t be taken back.</p>';
+    post_form('signedcopy.reopen', ['id' => $id]);
+    field('reason', 'What was wrong? The employee will see this.', '', 'text', true, '', ['maxlength' => '200', 'placeholder' => 'e.g. Page 2 is missing']);
+    end_form('Reopen');
+    echo '</details>';
+}

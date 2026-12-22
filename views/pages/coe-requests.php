@@ -120,6 +120,8 @@ $rows = array_map(function ($request) {
                     </form>
                 <?php endif; ?>
                 <?php if (!empty($request['coeDocumentId'])): ?><span class="muted">Signed copy saved; the employee can open it.</span><?php endif; ?>
+                <?php if (!$request['archived']) signed_copy_reopened_note((int) $request['id']); ?>
+                <?php if ($request['archived'] && can_reopen_signed_copy($state['user'])) signed_copy_reopen_form((int) $request['id'], true); ?>
                 <?php if ($viewOnly === ''): ?>
                 <div class="coe-upload-panel" id="coe-send-<?= $index ?>"<?= $uploadOpen ? '' : ' hidden' ?>>
                     <?php if ($failedManualSend): ?><p class="field-error" role="alert"><?= h($sendError['message']) ?></p><?php endif; ?>

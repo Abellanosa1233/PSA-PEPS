@@ -122,7 +122,7 @@ function system_log_snapshot(string $action, array $in): array
                 $l = q('SELECT id, emp_id, leave_type, start_date, end_date, days, status FROM leave_requests WHERE id = ?', [$id])->fetch();
                 return ['leave' => $l ?: null];
             case 'employee.request.decide': case 'employee.request.cancel': case 'specialorder.generate': case 'specialorder.update':
-            case 'specialorder.sign': case 'specialorder.email':
+            case 'specialorder.sign': case 'specialorder.email': case 'signedcopy.reopen':
                 return ['request' => $id ? system_log_request($id) : null];
             case 'coe.update': case 'coe.send':
                 return ['request' => system_log_request((int) ($in['requestId'] ?? 0))];
@@ -217,6 +217,12 @@ function system_log_describe(string $action, array $in, array $user, array $resu
         case 'coe.request':
             $empId = (int) ($in['empId'] ?? 0) ?: $self;
             return ['COE', $empId === $self ? 'Requested a Certificate of Employment' : 'Requested a Certificate of Employment for ' . system_log_name(system_log_employee($empId)), $empId];
+        case 'signedcopy.reopen':
+            $r = $before['request'] ?? null;
+            $empId = $r ? (int) $r['emp_id'] : null;
+            $isCoe = $r && $r['request_type'] === 'coe';
+            return [$isCoe ? 'COE' : 'Special Orders', 'Reopened ' . $who($empId) . ' ' . ($isCoe ? 'Certificate of Employment' : ($r ? system_log_request_text($r) : 'request'))
+                . ' to replace its signed copy: ' . mb_strimwidth(trim((string) ($in['reason'] ?? '')), 0, 200, '…'), $empId];
         case 'coe.update': case 'coe.send':
             $r = $before['request'] ?? null;
             $empId = $r ? (int) $r['emp_id'] : null;

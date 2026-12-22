@@ -278,6 +278,7 @@ $steps = [
                     </details>
                 <?php endif; ?>
 
+                <?php if ($stage === 'for_signature') signed_copy_reopened_note((int) $o['docId']); ?>
                 <?php if ($canSend): ?>
                     <div class="coe-upload-panel" id="so-send-<?= $index ?>" hidden>
                         <?php signed_copy_forms('specialorder.sign', ['id' => (int) $o['id']], (int) $o['id'], 'signedFile', 'application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png', 'Signed Special Order',
@@ -320,6 +321,7 @@ $steps = [
                     <?php endif; ?>
                     <?php if ($stage === 'signed'): ?>
                         <?php action_button('specialorder.email', $emailed === count($members) ? 'Resend email' : 'Send email', ['id' => $o['id']]); ?>
+                        <?php if (can_reopen_signed_copy($user)) signed_copy_reopen_form((int) $o['id'], false); ?>
                     <?php endif; ?>
                 <?php else: ?>
                     <?php if ($stage === 'requested' && $o['status'] === 'pending') confirm_action('employee.request.cancel', 'Cancel request', 'Cancel this Special Order request?', ['id' => $o['id'], 'empId' => $o['empId']]); ?>

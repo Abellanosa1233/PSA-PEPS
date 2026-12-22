@@ -42,15 +42,15 @@ const STAFF_ROLE_HINTS = [
     'office_head' => 'Comes with the Chief Statistical Specialist (CSS) position, which only one person can hold. Full HR access, approves HR Head transfers, and gives or removes every role below, including HR Head.',
     'hr_head' => 'Full HR access, and gives or removes the Admin, Secretary and Temporary roles. Views Special Orders and COEs but can’t edit them. Only one person at a time.',
     'admin' => 'Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Views Special Orders and COEs but can’t edit them, and can’t change roles.',
-    'secretary' => 'Prepares COEs and Special Orders: generate, print, upload the signed copy and send. No approvals.',
-    'temporary' => 'Same as Secretary, until the end date (e.g. OJT trainees). Switches off automatically.',
+    'secretary' => 'Prepares COEs and Special Orders: generate, print, upload the signed copy and send, and reopen a sent one. No approvals.',
+    'temporary' => 'Same as Secretary, except reopening a sent COE or Special Order, until the end date (e.g. OJT trainees). Switches off automatically.',
     '' => 'Only their own records.',
 ];
 // Pages the Secretary and Temporary roles can open in the HR workspace.
 const DOCUMENT_ROLE_PAGES = ['coe-requests', 'coe-certificate', 'special-orders', 'special-order-edit', 'special-order-print',
     'special-order-file', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'help', 'work-calendar', 'preferences'];
 // What they can do there: document work only.
-const DOCUMENT_ROLE_ACTIONS = ['specialorder.generate', 'specialorder.numbering', 'specialorder.update', 'specialorder.email', 'specialorder.sign',
+const DOCUMENT_ROLE_ACTIONS = ['specialorder.generate', 'specialorder.numbering', 'specialorder.update', 'specialorder.email', 'specialorder.sign', 'signedcopy.reopen',
     'coe.update', 'coe.send', 'coe.verify', 'message.send', 'password.change', 'username.change', 'profile.photo', 'profile.photo.remove', 'workspace.switch'];
 
 // Roles that open Special Orders and COEs without editing them. To let a role edit again, take it out of this list (to be confirmed with HR).
@@ -76,7 +76,15 @@ function signed_copy_refusal(array $user, int $id): string
     if (is_admin($user)) return document_view_only($user) === '' ? '' : 'The employee who requested it sends the signed copy, from their own workspace.';
     // Someone added to a group Special Order has a row of their own (so_group_id), but didn't request it.
     if ($r['so_group_id'] || (int) $r['emp_id'] !== (int) ($user['employeeId'] ?? 0)) return 'Only the employee who requested it can send the signed copy.';
-    return $r['signed_at'] || $r['coe_document_id'] ? 'The signed copy was already sent. If it’s the wrong file, contact HR.' : '';
+    return $r['signed_at'] || $r['coe_document_id'] ? 'The signed copy was already sent. If it’s the wrong file, ask the Secretary or the Office Head to reopen the request.' : '';
+}
+
+/* Reopening an archived COE or Special Order whose signed copy was a mistake (act_signed_copy_reopen): the Office Head
+   and the Secretary, besides the Super Admin and Developers, who can do everything. */
+const SIGNED_COPY_REOPEN_ROLES = ['super', 'developer', 'office_head', 'secretary'];
+function can_reopen_signed_copy(array $user): bool
+{
+    return in_array(staff_level($user), SIGNED_COPY_REOPEN_ROLES, true);
 }
 
 function ensure_staff_roles(): void

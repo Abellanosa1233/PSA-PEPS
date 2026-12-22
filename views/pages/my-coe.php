@@ -66,6 +66,7 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Filed by', 'Statu
         . $fact('Other activity', $activity !== '' && $activityStart !== '' ? h($activity . ' · ' . self_date_range($activityStart, $activityEnd)) : 'None', true);
     ob_start();
     if ($canSend) {
+        signed_copy_reopened_note((int) $request['id']);
         echo '<div class="coe-upload-panel"><p style="margin-bottom:10px">Once your certificate is printed and signed, send the signed copy here. It’s kept in your records and emailed to you.</p>';
         signed_copy_forms('coe.send', ['requestId' => (int) $request['id']], (int) $request['id'], 'certificatePdf', 'application/pdf,.pdf', 'Signed certificate (PDF)', 'PDF up to ' . COE_PDF_MAX_MB . ' MB. For a paper copy, use Scan with phone.');
         echo '</div>';

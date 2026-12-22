@@ -1227,6 +1227,17 @@ function special_order_add_to_calendar(int $leadId): int
     return $n;
 }
 
+/* Takes the entries special_order_add_to_calendar added off the calendar again (act_signed_copy_reopen). They're found by
+   the SO's number at the start of their title, on its own days. */
+function special_order_remove_from_calendar(int $leadId): void
+{
+    $r = q('SELECT so_number, start_date, end_date FROM employee_requests WHERE id = ?', [$leadId])->fetch();
+    if (!$r) return;
+    $prefix = 'SO ' . special_order_plain_text((string) $r['so_number']) . ' · ';
+    q("DELETE FROM events WHERE source = 'special_order' AND event_date BETWEEN ? AND ? AND LEFT(title, ?) = ?",
+        [$r['start_date'], $r['end_date'] ?: $r['start_date'], mb_strlen($prefix), $prefix]);
+}
+
 /* Emails the signed copy to each participant. A mail problem never undoes the upload: it is
    recorded on that person's row so the secretary can fix the settings and press "Send email". */
 function special_order_send(int $leadId, bool $pendingOnly): array
@@ -1395,7 +1406,7 @@ function ensure_so_revisions(): void
     $checked = true;
 }
 
-const SO_REVISION_ACTIONS = ['request' => 'Requested', 'generate' => 'Saved the SO', 'update' => 'Edited the request', 'add' => 'Added people', 'sign' => 'Uploaded the signed copy'];
+const SO_REVISION_ACTIONS = ['request' => 'Requested', 'generate' => 'Saved the SO', 'update' => 'Edited the request', 'add' => 'Added people', 'sign' => 'Uploaded the signed copy', 'reopen' => 'Reopened it'];
 
 /* The SO as it is now in the database: its own row, and every person on it with their accommodation and travel time. */
 function special_order_snapshot(int $leadId): array
@@ -1478,6 +1489,7 @@ function special_order_revision_changes(array $old, array $new): array
         if ($what) $changes[] = $p['name'] . ': ' . implode(', ', $what);
     }
     if (empty($old['signedAt']) && !empty($new['signedAt'])) $changes[] = 'Signed copy uploaded';
+    if (!empty($old['signedAt']) && empty($new['signedAt'])) $changes[] = 'Reopened to replace the signed copy';
     return $changes;
 }
 

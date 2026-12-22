@@ -446,6 +446,7 @@ try {
             elseif ($action === 'leave.import.cancel') $_SESSION['web_notice'] = 'Workbook import discarded. Nothing was changed.';
             elseif ($action === 'specialorder.sign') $_SESSION['web_notice'] = special_order_message($result);
             elseif ($action === 'specialorder.email') $_SESSION['web_notice'] = special_order_email_message($result);
+            elseif ($action === 'signedcopy.reopen') $_SESSION['web_notice'] = ($result['type'] === 'coe' ? 'COE' : 'Special Order') . ' reopened. It’s back in Open requests, ready for the correct signed copy.';
             elseif ($action === 'coe.send') $_SESSION['web_notice'] = is_admin($user)
                 ? 'Signed COE saved' . ($result['emailError'] === null ? ' and emailed to the employee.' : '. Email failed. ' . $result['emailError'])
                 : 'Signed COE saved. You can open it here any time' . ($result['emailError'] === null ? ', and a copy was emailed to you.' : '.');
@@ -489,6 +490,7 @@ try {
         if ($action === 'hrrequest.transfer' && empty($result['stillOpen'])) $query = []; // passed on: back to the list
         if ($action === 'login') $query = [];
         if ($action === 'workspace.switch' || (in_array($action, ['role.office.handover', 'role.office.stepdown', 'role.stepdown'], true) && !is_admin(current_user() ?? []))) { $destination = 'overview'; $query = []; }
+        if ($action === 'signedcopy.reopen') $query = $result['type'] === 'coe' ? ['id' => $result['id']] : ['open' => $result['id']]; // show it, now among the open ones
         if ($action === 'coe.send') $query = $page === 'coe-requests' ? ['archive' => '1'] : [];
         if (strpos($action, 'leave.import.') === 0) $query = $page === 'time-off' ? ['section' => 'balances'] : ['tab' => 'admin']; // back to the import: Time off › Leave balances or Settings › Admin tools
         if (in_array($action, ['leave.credits.save', 'coc.add', 'coc.delete', 'leave.balance.adjust'], true) && !empty($result['empId'])) $query['leaveOpen'] = $result['empId']; // reopen their leave dialog

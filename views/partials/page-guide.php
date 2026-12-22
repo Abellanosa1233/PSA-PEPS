@@ -95,6 +95,7 @@ function page_guides(): array
             ['Print and sign', 'Once it shows <strong>Verified</strong>, print it for signature.'],
             ['Send the signed copy', 'Attach the signed copy with <strong>Choose PDF</strong>, or <strong>Scan with phone</strong> (scan the QR code and take a photo), then <strong>Send to employee</strong>. They get it by email too. The employee who asked can also send it themselves.', 'doc-edit'],
             ['The employee sends it', 'Give the signed certificate to the employee. They scan or upload the signed copy from their own workspace, and you can open it in the <strong>Archive</strong>.', 'doc-view'],
+            ['Wrong file sent?', 'Open the request in the <strong>Archive</strong>, choose <strong>Reopen</strong> and say what was wrong. The employee is told, and the correct signed copy can be sent.', 'reopen'],
         ], 'self' => [
             ['Ask for a COE', 'Choose <strong>Request Certificate of Employment</strong> and fill in your position, project, assignment and the period to certify.'],
             ['When it is ready', 'HR prepares and signs it. You get an email, and can open the signed copy here.'],
@@ -113,6 +114,7 @@ function page_guides(): array
             ['Sign and send', 'Print it for the CSS to sign. Then choose <strong>Send signed copy</strong>: upload a file, or use <strong>Scan with phone</strong> to photograph the pages. Everyone on the SO gets it by email. The employee who asked can also send it themselves.', 'doc-edit'],
             ['The employee sends it', 'Print it for the CSS to sign and give it to the employee who asked. They scan or upload the signed copy, and everyone on the SO gets it by email.', 'doc-view'],
             ['On the calendar', 'Once signed, it shows on the work calendar and counts for attendance.'],
+            ['Wrong file sent?', 'Open the SO in the <strong>Archive</strong>, choose <strong>Reopen</strong> and say what was wrong. It comes off the calendar until the correct signed copy is sent.', 'reopen'],
         ], 'self' => [
             ['Ask for a Special Order', 'Choose <strong>Request Special Order</strong>. Add everyone travelling with <strong>Add another person</strong>, then the purpose, dates and place.'],
             ['Change it', 'Until HR prepares the SO, use <strong>Edit request</strong> instead of filing a new one.'],
@@ -209,6 +211,7 @@ function page_guide_steps(string $page, array $user): array
         if ($only === 'roles') return $manages;
         if ($only === 'no-roles') return !$manages;
         if ($only === 'doc-edit') return document_view_only($user) === '';
+        if ($only === 'reopen') return can_reopen_signed_copy($user);
         if ($only === 'doc-view') return document_view_only($user) !== '';
         if ($only === 'focal') return is_coe_focal($user); // COE focal person: salary grade 11 and above
         return true;
