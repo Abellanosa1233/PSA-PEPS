@@ -32,7 +32,7 @@ if ($selectedId === 0) {
 }
 $pageRows = paginate($requests, 'p', 10);
 $canVerify = is_coe_focal($state['user']);
-$viewOnly = document_view_only($state['user']); // HR Head and Admin / HR: no Edit request
+$viewOnly = document_view_only($state['user']); // HR Head and Admin / HR: no Edit request, and the employee sends the signed copy
 $selfId = (int) ($state['user']['selfEmployeeId'] ?? 0);
 $verifyError = ($formError['shared']['action'] ?? '') === 'coe.verify' ? $formError['shared'] : [];
 $editError = ($formError['shared']['action'] ?? '') === 'coe.update' ? $formError['shared'] : [];
@@ -45,7 +45,7 @@ $rows = array_map(function ($request) {
 }, $pageRows['rows']);
 ?>
 <?php if (!$fragment): ?>
-<div class="employee-dashboard" id="coe-requests-dashboard">
+<div class="employee-dashboard" id="coe-requests-dashboard" data-scan-dashboard>
     <div class="page-head">
         <div><h1>COE requests</h1><p>View employee requests<?= $viewOnly === '' ? ', correct details,' : '' ?> and print certificates. A focal person (salary grade <?= COE_FOCAL_MIN_GRADE ?> and above) verifies each request before it’s printed or sent.</p></div>
         <?php if ($selectedId > 0): ?>
@@ -119,7 +119,8 @@ $rows = array_map(function ($request) {
                         <button class="btn primary sm" type="submit">Verify details</button>
                     </form>
                 <?php endif; ?>
-                <?php if (!empty($request['coeDocumentId'])): ?><span class="muted">Soft copy sent to the requester.</span><?php endif; ?>
+                <?php if (!empty($request['coeDocumentId'])): ?><span class="muted">Signed copy saved; the employee can open it.</span><?php endif; ?>
+                <?php if ($viewOnly === ''): ?>
                 <div class="coe-upload-panel" id="coe-send-<?= $index ?>"<?= $uploadOpen ? '' : ' hidden' ?>>
                     <?php if ($failedManualSend): ?><p class="field-error" role="alert"><?= h($sendError['message']) ?></p><?php endif; ?>
                     <?php post_form('coe.send', ['requestId' => $request['id'], '_shared_form' => 'coe.send'], false, 'multipart/form-data'); ?>
@@ -160,6 +161,7 @@ $rows = array_map(function ($request) {
                     </details>
                 </section>
                 <?php endif; ?>
+                <?php endif; ?>
                 <?php if (!$request['archived'] && $viewOnly === ''): ?>
                 <?php $values = coe_verify_values($request); unset($values['requestId']); ?>
                 <details class="form-disclosure" data-coe-edit<?= $failedEdit ? ' open' : '' ?><?= $failedManualSend ? ' hidden' : '' ?>>
@@ -178,12 +180,16 @@ $rows = array_map(function ($request) {
             <form class="modal-foot" method="dialog">
                 <button class="btn" data-coe-close autofocus>Close</button>
                 <a class="btn primary" href="<?= h(page_url('coe-certificate', ['id' => $request['id']])) ?>">Preview certificate</a>
+                <?php if ($viewOnly === ''): ?>
                 <?php if (!$request['verifiedAt'] && !$hasSoftCopy): ?>
                 <button class="btn coe-send-blocked" type="button" aria-disabled="true" data-coe-blocked="coe-blocked-<?= $index ?>"><?= h($sendLabel) ?></button>
                 <?php else: ?>
                 <button class="btn" type="button" data-coe-send="coe-send-<?= $index ?>" data-send-label="<?= h($sendLabel) ?>"
                     aria-controls="coe-send-<?= $index ?><?= $hasSoftCopy ? ' coe-scan-' . $index : '' ?>"
                     aria-expanded="<?= $uploadOpen ? 'true' : 'false' ?>"><?= h($uploadOpen ? 'Back to request' : $sendLabel) ?></button>
+                <?php endif; ?>
+                <?php elseif ($hasSoftCopy): ?>
+                <a class="btn" href="<?= h(page_url('document', ['id' => $request['coeDocumentId']])) ?>" target="_blank" rel="noopener">View signed COE</a>
                 <?php endif; ?>
             </form>
         </dialog>

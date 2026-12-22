@@ -86,7 +86,7 @@ $title = $document ? 'Scan the signed ' . $document['name'] : 'Scan a signed doc
         <h1><?= h($title) ?></h1>
         <?php web_message($error, $success ? 'Attached. Review and send the PDF from the desktop. You can close this page.' : ''); ?>
         <?php if ($pair): ?>
-            <p>Sign in with the same staff account you’re using on the desktop.</p>
+            <p>Sign in with the same account you’re using on the desktop.</p>
             <form method="post" class="web-fields">
                 <?php hidden_inputs(['_token' => $csrf]); ?>
                 <?php field('username', 'Username', '', 'text', true, '', ['autocomplete' => 'username']); ?>

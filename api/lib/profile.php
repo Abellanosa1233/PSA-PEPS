@@ -93,7 +93,7 @@ function act_document_upload(array $in, array $user, ?array $file): array
 
 function act_coe_send(array $in, array $user, ?array $file): array
 {
-    if (!is_admin($user)) fail('Only administrators can send COE copies.', 403);
+    // Who may: signed_copy_refusal (authorize_action).
     $revision = str_in($in, 'draftRevision', 32, false);
     if ($revision === '' && (!$file || $file['type'] !== 'application/pdf')) {
         fail('Choose the finished certificate as a PDF.', 422, 'certificatePdf');

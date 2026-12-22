@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-/* "Scan with phone": the signed copy of a COE or a Special Order, photographed with a phone. The desktop shows a QR code,
+/* "Scan with phone": the signed copy of a COE or a Special Order, photographed with a phone by the
+   employee who requested it, or the roles that prepare them (signed_copy_refusal). The desktop shows a QR code,
    the phone scans the pages (views/pages/coe-scan.php), and the PDF waits in coe_scans until it is sent from the desktop
    (act_coe_send, act_special_order_sign). It began with the COE, hence the names. */
 
@@ -73,7 +74,7 @@ function coe_scan_pairing(string $token): array
                FROM coe_scans s JOIN users u ON u.id=s.user_id AND BINARY u.session_token_hash=BINARY s.session_hash
                JOIN employee_requests r ON r.id=s.request_id
                JOIN employees e ON e.id=r.emp_id
-               WHERE s.token_hash=? AND s.expires_at > UTC_TIMESTAMP() AND " . STAFF_ACCESS_SQL . "
+               WHERE s.token_hash=? AND s.expires_at > UTC_TIMESTAMP() AND (" . STAFF_ACCESS_SQL . " OR (u.employee_id=r.emp_id AND e.status='Active'))
                      AND u.session_expires_at > UTC_TIMESTAMP(6)", [hash('sha256', $token)])->fetch();
     if (!$pair) {
         fail('This scan link is no longer available. Generate a new QR code on the desktop.', 410);

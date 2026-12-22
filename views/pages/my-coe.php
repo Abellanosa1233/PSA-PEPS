@@ -11,7 +11,7 @@ $coeTab = (string) ($_GET['tab'] ?? 'mine');
 if (!$canVerify || !in_array($coeTab, ['mine', 'verify'], true)) $coeTab = 'mine';
 ?>
 <div class="page-head">
-    <div><h1>Certificate of Employment</h1><p>Request a COE. A focal person checks the details, HR prepares it, and you can open the soft copy here once it’s sent.</p></div>
+    <div><h1>Certificate of Employment</h1><p>Request a COE. A focal person checks the details, HR prints it for signature, and you send the signed copy here.</p></div>
     <?php if ($employee): ?>
     <div class="actions">
         <details class="form-disclosure coe-request" data-form-dialog="form"><summary class="btn primary">Request Certificate of Employment</summary>
@@ -28,7 +28,7 @@ if (!$canVerify || !in_array($coeTab, ['mine', 'verify'], true)) $coeTab = 'mine
 <?php if ($employee && !$employee['phone']): ?>
     <p class="card web-message">Add your phone number in <a href="<?= h(page_url('my-profile')) ?>">My profile</a> first. It’s printed on the certificate.</p>
 <?php endif; ?>
-<div class="settings-layout employee-coe-sections" data-settings-root>
+<div class="settings-layout employee-coe-sections" data-settings-root data-scan-dashboard>
     <?php if ($canVerify): ?>
         <nav class="settings-tabs" role="tablist" aria-label="COE request sections">
             <button class="settings-tab" id="settings-tab-mine" type="button" role="tab" aria-selected="<?= $coeTab === 'mine' ? 'true' : 'false' ?>" aria-controls="settings-panel-mine" tabindex="<?= $coeTab === 'mine' ? '0' : '-1' ?>" data-settings-tab>My COE requests</button>
@@ -44,6 +44,7 @@ card('My COE requests');
 web_table(['Project', 'Area of assignment', 'Period covered', 'Filed by', 'Status', 'Actions'], array_map(function ($request) use ($me, $documents, &$dialogs) {
     $document = $documents[$request['coeDocumentId'] ?? 0] ?? null;
     $hasCopy = ($document['empId'] ?? null) === $me;
+    $canSend = !$hasCopy && empty($request['coeDocumentId']) && $request['verifiedAt']; // the requester sends the signed copy (signed_copy_refusal)
     $details = json_decode((string) $request['details'], true) ?: [];
     $activity = coe_activity_name($details);
     $date = function (?string $d): string { return $d ? date('M j, Y', strtotime($d)) : '—'; };
@@ -54,8 +55,8 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Filed by', 'Statu
     $facts = $fact('Name on the certificate', h((string) ($details['name'] ?? '—')))
         . $fact('Contact number', h((string) ($details['contact'] ?? '—')))
         . $fact('Position', h((string) ($details['position'] ?? '—')))
-        . $fact('Status', $hasCopy ? '<span class="badge ok">Sent to you</span>'
-            : ($request['verifiedAt'] ? '<span class="badge ok">Verified · HR is preparing it</span>' : '<span class="badge warn">Submitted · waiting for a focal person to check it</span>'))
+        . $fact('Status', $hasCopy ? '<span class="badge ok">Signed copy saved</span>'
+            : ($request['verifiedAt'] ? '<span class="badge ok">Verified · HR prints it for signature</span>' : '<span class="badge warn">Submitted · waiting for a focal person to check it</span>'))
         . ($request['verifiedAt'] ? $fact('Verified by', h(trim($request['verifiedBy'] . ' · ' . $date($request['verifiedAt']), ' ·'))) : '')
         . $fact('Name of project', h($request['purpose']))
         . $fact('Area of assignment', h($request['destination']))
@@ -63,10 +64,17 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Filed by', 'Statu
         . $fact('Requested on', h($date($request['createdAt'] ?? null)))
         . $fact('Filed by', h($request['filedBy'] ?? 'Not recorded'))
         . $fact('Other activity', $activity !== '' && $activityStart !== '' ? h($activity . ' · ' . self_date_range($activityStart, $activityEnd)) : 'None', true);
+    ob_start();
+    if ($canSend) {
+        echo '<div class="coe-upload-panel"><p style="margin-bottom:10px">Once your certificate is printed and signed, send the signed copy here. It’s kept in your records and emailed to you.</p>';
+        signed_copy_forms('coe.send', ['requestId' => (int) $request['id']], (int) $request['id'], 'certificatePdf', 'application/pdf,.pdf', 'Signed certificate (PDF)', 'PDF up to ' . COE_PDF_MAX_MB . ' MB. For a paper copy, use Scan with phone.');
+        echo '</div>';
+    }
+    $send = ob_get_clean();
     $dialogs .= '<dialog class="modal sign-out-dialog wide leave-review-dialog" id="' . h($id) . '" aria-labelledby="' . h($id) . '-title">'
         . '<div class="modal-head"><div><h2 id="' . h($id) . '-title">Certificate of Employment request</h2><p>' . h($request['purpose']) . '</p></div>'
         . '<form method="dialog"><button class="icon-btn" type="submit" aria-label="Close">' . icon('x', 16) . '</button></form></div>'
-        . '<div class="modal-body"><dl class="leave-review-facts">' . $facts . '</dl>'
+        . '<div class="modal-body"><dl class="leave-review-facts">' . $facts . '</dl>' . $send
         . (!$hasCopy ? '<p class="muted">Something wrong? Cancel the request and send a new one, or tell HR through Contact HR.</p>' : '') . '</div>'
         . '<div class="modal-foot">' . ($hasCopy ? '<a class="btn primary" href="' . h(page_url('document', ['id' => $document['id']])) . '" target="_blank" rel="noopener">View signed PDF</a>' : '')
         . '<form method="dialog"><button class="btn" type="submit"' . ($hasCopy ? '' : ' autofocus') . '>Close</button></form></div></dialog>';
@@ -78,8 +86,8 @@ web_table(['Project', 'Area of assignment', 'Period covered', 'Filed by', 'Statu
         function () use ($hasCopy, $request) {
             status_badge($hasCopy ? 'sent' : ($request['verifiedAt'] ? 'verified' : 'unverified'));
         },
-        function () use ($request, $me, $document, $hasCopy, $id) {
-            echo '<button type="button" class="btn sm" data-coe-view="' . h($id) . '" aria-haspopup="dialog">View</button>';
+        function () use ($request, $me, $document, $hasCopy, $canSend, $id) {
+            echo '<button type="button" class="btn sm' . ($canSend ? ' primary' : '') . '" data-coe-view="' . h($id) . '" aria-haspopup="dialog">' . ($canSend ? 'Send signed copy' : 'View') . '</button>';
             if ($hasCopy) {
                 echo '<a class="btn sm" href="' . h(page_url('document', ['id' => $document['id']])) . '" target="_blank" rel="noopener">View signed PDF</a>';
             } elseif (empty($request['coeDocumentId'])) {
@@ -157,3 +165,4 @@ echo '</section>';
         dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
     });
 </script>
+<script src="<?= h(versioned_asset('assets/js/coe-scan.js')) ?>" defer></script>

@@ -55,7 +55,7 @@ const DOCUMENT_ROLE_ACTIONS = ['specialorder.generate', 'specialorder.numbering'
 
 // Roles that open Special Orders and COEs without editing them. To let a role edit again, take it out of this list (to be confirmed with HR).
 const DOCUMENT_VIEW_ONLY_ROLES = ['hr_head', 'admin'];
-// What counts as editing. Verifying, sending the signed copy and declining a request stay allowed.
+// What counts as editing. Verifying and declining a request stay allowed; the signed copy is sent by the employee who asked (signed_copy_refusal).
 const DOCUMENT_EDIT_ACTIONS = ['specialorder.generate', 'specialorder.update', 'specialorder.numbering', 'coe.update'];
 
 /* Why this person can't edit Special Orders and COEs in the HR workspace, or '' when they can. */
@@ -63,6 +63,20 @@ function document_view_only(array $user): string
 {
     if (!in_array(staff_level($user), DOCUMENT_VIEW_ONLY_ROLES, true)) return '';
     return 'Your role (' . STAFF_ROLE_LABELS[staff_level($user)] . ') can view Special Orders and COEs but not edit them. Ask the Secretary to make changes.';
+}
+
+/* The signed copy of a COE or Special Order is sent (scanned or uploaded) by the employee who requested it, from their own
+   workspace, once. The roles that prepare these documents can send it too; the view-only roles can't.
+   Why this person can't send request $id's signed copy, or '' when they can. */
+const SIGNED_COPY_ACTIONS = ['specialorder.sign' => 'id', 'coe.send' => 'requestId']; // action => the field with the request
+function signed_copy_refusal(array $user, int $id): string
+{
+    $r = q("SELECT emp_id, so_group_id, coe_document_id, signed_at FROM employee_requests WHERE id = ? AND request_type IN ('coe', 'special_order')", [$id])->fetch();
+    if (!$r) return 'That request no longer exists.';
+    if (is_admin($user)) return document_view_only($user) === '' ? '' : 'The employee who requested it sends the signed copy, from their own workspace.';
+    // Someone added to a group Special Order has a row of their own (so_group_id), but didn't request it.
+    if ($r['so_group_id'] || (int) $r['emp_id'] !== (int) ($user['employeeId'] ?? 0)) return 'Only the employee who requested it can send the signed copy.';
+    return $r['signed_at'] || $r['coe_document_id'] ? 'The signed copy was already sent. If it’s the wrong file, contact HR.' : '';
 }
 
 function ensure_staff_roles(): void
@@ -185,6 +199,7 @@ function authorize_staff_action(string $action, array &$in, array $user): void
         fail('Your role (' . STAFF_ROLE_LABELS[$level] . ') can prepare COEs and Special Orders only. Ask the HR Head for anything else.', 403);
     }
     if (in_array($action, DOCUMENT_EDIT_ACTIONS, true) && ($viewOnly = document_view_only($user)) !== '') fail($viewOnly, 403);
+    if (isset(SIGNED_COPY_ACTIONS[$action]) && ($refusal = signed_copy_refusal($user, (int) ($in[SIGNED_COPY_ACTIONS[$action]] ?? 0))) !== '') fail($refusal, 403);
     // A login reset would let someone sign in as that person, and offboarding ends their access:
     // only allowed on people ranked below you.
     $targets = ['account.create' => 'empId', 'account.password' => 'empId', 'account.remove' => 'empId',
@@ -217,10 +232,10 @@ function staff_rank(string $role): int
 
 /* Nobody approves, decides or issues their own request, or edits their own employment record. */
 /* The Office Head (whoever holds the CSS position) has nobody above them in the office, so they decide their own
-   requests (leave, Special and Travel Orders, attendance corrections, Certificates of Employment), and are
+   requests (leave, Special and Travel Orders, attendance corrections), and are
    notified of them like anyone else's. They also edit their own employee record (block_own_request_decision); their own attendance, DTR, employment status and
    login still go to someone else. */
-const OWN_REQUEST_DECISIONS = ['leave.decide', 'leave.create', 'employee.request.decide', 'correction.decide', 'coe.send'];
+const OWN_REQUEST_DECISIONS = ['leave.decide', 'leave.create', 'employee.request.decide', 'correction.decide'];
 function decides_own_requests(?array $user): bool
 {
     return $user !== null && staff_level($user) === 'office_head';
@@ -255,10 +270,6 @@ function block_own_request_decision(string $action, array $in, int $self, bool $
         case 'correction.decide':
             $owner = q('SELECT emp_id FROM attendance_corrections WHERE id = ?', [$id])->fetchColumn();
             $what = 'your own attendance correction';
-            break;
-        case 'coe.send':
-            $owner = q("SELECT emp_id FROM employee_requests WHERE id = ? AND request_type = 'coe'", [(int) ($in['requestId'] ?? 0)])->fetchColumn();
-            $what = 'your own Certificate of Employment';
             break;
         case 'attendance.set':
             if ((int) ($in['empId'] ?? 0) === $self) fail('You can’t change your own attendance. Send a correction from My workspace instead.', 403);
@@ -477,12 +488,6 @@ function employee_staff_role(int $empId): ?array
 /* SQL condition (users table aliased u): the account may use the HR screens. */
 const STAFF_ACCESS_SQL = "(u.account_role = 'admin' OR (u.account_role = 'employee' AND (u.staff_role IN ('developer', 'office_head', 'hr_head', 'admin', 'secretary')
     OR (u.staff_role = 'temporary' AND u.staff_role_until >= CURDATE()))))";
-
-function user_id_has_hr_access(int $userId): bool
-{
-    ensure_staff_roles();
-    return (bool) q('SELECT 1 FROM users u WHERE u.id = ? AND ' . STAFF_ACCESS_SQL, [$userId])->fetchColumn();
-}
 
 /* "HR workspace" / "My workspace" for an employee who holds a role. */
 function act_workspace_switch(array $in, array $user): array

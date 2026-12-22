@@ -76,11 +76,11 @@ $steps = [
     ['On the calendar'],
 ];
 ?>
-<div class="employee-dashboard<?= $isAdmin ? ' so-admin' : '' ?>" id="so-requests-dashboard">
+<div class="employee-dashboard<?= $isAdmin ? ' so-admin' : '' ?>" id="so-requests-dashboard" data-scan-dashboard>
     <div class="page-head">
         <div><h1>Special Orders</h1><p><?= $isAdmin
-            ? ($viewOnly !== '' ? 'View employee requests and their SO/RTA, and send the signed copy.' : 'View employee requests, correct details, prepare the SO/RTA and send the signed copy.')
-            : 'Request a Special Order, check what you submitted and correct it until it’s signed.' ?></p></div>
+            ? ($viewOnly !== '' ? 'View employee requests, their SO/RTA and the signed copies the employees send.' : 'View employee requests, correct details, prepare the SO/RTA and send the signed copy.')
+            : 'Request a Special Order, correct it until it’s signed, then send the signed copy.' ?></p></div>
         <?php if ($isAdmin && $viewOnly === ''):
             // SO numbering (act_special_order_numbering): continue after SOs already issued outside the system.
             $thisYear = (int) date('Y');
@@ -195,6 +195,8 @@ $steps = [
         $errors = array_values(array_filter(array_column($members, 'emailError')));
         // HR and the employees on it can correct a Special Order until it's signed (a group SO's details are shared by everyone on it).
         $editable = !in_array($stage, ['signed', 'declined'], true);
+        // The requester sends the signed copy; so can the roles that prepare SOs (signed_copy_refusal).
+        $canSend = $stage === 'for_signature' && ($isAdmin ? $viewOnly === '' : $o['docId'] === $o['id'] && $o['empId'] === $me);
         ?>
         <dialog class="modal sign-out-dialog wide" id="so-details-<?= $index ?>" aria-labelledby="so-details-title-<?= $index ?>">
             <div class="modal-head">
@@ -254,7 +256,7 @@ $steps = [
                         ? ($emailed === count($members) ? 'Signed copy emailed to ' . (count($members) === 1 ? 'the participant' : 'all ' . count($members) . ' participants') . '.' : 'Emailed to ' . $emailed . ' of ' . count($members) . ($errors ? ' · ' . h($errors[0]) : ''))
                         : ($o['emailedAt'] ? 'The signed copy was emailed to you.' : 'The signed copy is ready to view.') ?></span>
                 <?php elseif (!$isAdmin && $stage === 'for_signature'): ?>
-                    <span class="muted">HR has prepared your Special Order for the CSS’s signature. You can still edit it (Edit SO) or correct the details until it’s signed.</span>
+                    <span class="muted">HR has prepared your Special Order for the CSS’s signature. You can still edit it (Edit SO) or correct the details until it’s signed.<?= $canSend ? ' Once the CSS has signed all its pages, choose Send signed copy.' : '' ?></span>
                 <?php endif; ?>
 
                 <?php if ($isAdmin && !empty($revisions[$o['docId']])): $revs = $revisions[$o['docId']]; ?>
@@ -276,32 +278,10 @@ $steps = [
                     </details>
                 <?php endif; ?>
 
-                <?php if ($isAdmin && $stage === 'for_signature'): ?>
+                <?php if ($canSend): ?>
                     <div class="coe-upload-panel" id="so-send-<?= $index ?>" hidden>
-                        <?php post_form('specialorder.sign', ['id' => $o['id']], false, 'multipart/form-data'); ?>
-                        <label class="coe-pdf-picker">
-                            <input type="file" name="signedFile" accept="application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png" aria-label="Signed Special Order" required>
-                            <span class="coe-pdf-picker-icon" aria-hidden="true"><?= icon('file', 22) ?></span>
-                            <span class="coe-pdf-picker-copy">
-                                <strong>Signed Special Order</strong>
-                                <span class="muted" data-so-filename aria-live="polite">No file selected</span>
-                            </span>
-                            <span class="btn sm coe-pdf-picker-action" aria-hidden="true">Choose file</span>
-                        </label>
-                        <small class="hint">PDF, JPG or PNG up to 5 MB. It’s stored here, emailed to <?= count($members) === 1 ? 'the participant' : 'all ' . count($members) . ' participants' ?> and added to the calendar.</small>
-                        <?php end_form('Send signed copy'); ?>
-                        <section class="coe-scan-panel" data-coe-scan data-request-id="<?= (int) $o['id'] ?>">
-                            <strong>No file yet? Scan the signed pages</strong>
-                            <button class="btn" type="button" data-coe-pair>Scan with phone</button>
-                            <p class="hint" data-coe-pair-status role="status" hidden></p>
-                            <?php coe_scan_code_box(); ?>
-                            <p data-coe-attachment-status role="status" hidden></p>
-                            <form method="post" class="coe-scan-actions" data-coe-release hidden>
-                                <?php hidden_inputs(['_action' => 'specialorder.sign', '_token' => $_SESSION['web_csrf'] ?? '', 'id' => $o['id'], 'draftRevision' => '']); ?>
-                                <a class="btn" target="_blank" rel="noopener noreferrer" data-coe-scan-preview>Preview scan</a>
-                                <button class="btn primary" type="submit">Send scanned copy</button>
-                            </form>
-                        </section>
+                        <?php signed_copy_forms('specialorder.sign', ['id' => (int) $o['id']], (int) $o['id'], 'signedFile', 'application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png', 'Signed Special Order',
+                            'PDF, JPG or PNG up to 5 MB. It’s stored here, emailed to ' . (count($persons) === 1 ? 'the participant' : 'all ' . count($persons) . ' participants') . ' and added to the calendar.'); ?>
                     </div>
                 <?php endif; ?>
 
@@ -338,9 +318,6 @@ $steps = [
                     <?php if ($editable && $viewOnly === ''): ?>
                         <a class="btn primary" href="<?= h(page_url('special-order-edit', ['id' => $o['id']])) ?>"><?= $stage === 'requested' ? 'Prepare SO' : 'Edit SO' ?></a>
                     <?php endif; ?>
-                    <?php if ($stage === 'for_signature'): ?>
-                        <button class="btn" type="button" data-so-send="so-send-<?= $index ?>" aria-controls="so-send-<?= $index ?>" aria-expanded="false">Send signed copy</button>
-                    <?php endif; ?>
                     <?php if ($stage === 'signed'): ?>
                         <?php action_button('specialorder.email', $emailed === count($members) ? 'Resend email' : 'Send email', ['id' => $o['id']]); ?>
                     <?php endif; ?>
@@ -349,6 +326,9 @@ $steps = [
                     <?php if ($stage === 'for_signature'): ?>
                         <a class="btn primary" href="<?= h(page_url('special-order-edit', ['id' => $o['docId']])) ?>" title="Edit the Special Order document until it’s signed">Edit SO</a>
                     <?php endif; ?>
+                <?php endif; ?>
+                <?php if ($canSend): ?>
+                    <button class="btn" type="button" data-so-send="so-send-<?= $index ?>" aria-controls="so-send-<?= $index ?>" aria-expanded="false">Send signed copy</button>
                 <?php endif; ?>
                 </div>
             </div>
@@ -378,10 +358,6 @@ $steps = [
         }
         dashboard.addEventListener('input', updateSaveVisibility);
         dashboard.addEventListener('change', updateSaveVisibility);
-        dashboard.addEventListener('change', function (event) {
-            var input = event.target.closest('input[name="signedFile"]');
-            if (input) input.closest('.coe-pdf-picker').querySelector('[data-so-filename]').textContent = input.files[0] ? input.files[0].name : 'No file selected';
-        });
         dashboard.addEventListener('click', function (event) {
             var editBack = event.target.closest('[data-so-edit-close]');
             if (editBack) {
@@ -417,4 +393,4 @@ $steps = [
         <?php endif; ?>
     }());
 </script>
-<?php if ($isAdmin): ?><script src="<?= h(versioned_asset('assets/js/coe-scan.js')) ?>" defer></script><?php endif; ?>
+<script src="<?= h(versioned_asset('assets/js/coe-scan.js')) ?>" defer></script>

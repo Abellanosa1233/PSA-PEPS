@@ -377,7 +377,13 @@ function employee_updates(array $state, int $me, bool $withCalendar = true): arr
     $updates = [];
     $corrections = array_map(function ($c) { return ['type' => 'correction', 'start' => $c['date'], 'end' => $c['date']] + $c; }, $state['corrections'] ?? []);
     foreach (array_merge($state['leaves'] ?? [], $state['employeeRequests'] ?? [], $corrections) as $item) {
-        if ($item['type'] === 'coe') continue;
+        if ($item['type'] === 'coe') { // verified: once it's signed, they send the signed copy
+            if ($item['empId'] === $me && ($item['verifiedAt'] ?? '') >= $since && empty($item['coeDocumentId'])) {
+                $updates[] = ['title' => 'Your COE was verified', 'detail' => 'Once it’s signed, send the signed copy · ' . date('M j', strtotime($item['verifiedAt'])), 'ok' => true,
+                    'when' => $item['verifiedAt'], 'key' => 'coe-verified:' . $item['id'] . ':' . $item['verifiedAt'], 'href' => page_url('my-coe'), 'icon' => 'file'];
+            }
+            continue;
+        }
         if ($item['empId'] !== $me || !in_array($item['status'], ['approved', 'rejected'], true) || ($item['decidedAt'] ?? '') < $since) continue;
         $updates[] = [
             'title' => 'Your ' . ($kinds[$item['type']] ?? strtolower($item['type'])) . ' was ' . ($item['status'] === 'approved' ? 'approved' : 'declined'),

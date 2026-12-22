@@ -1,8 +1,14 @@
 /* "Scan with phone" on the desktop, in a COE request or a Special Order: shows the QR code (route coe-scan), then waits for
    the scan to arrive and offers to preview and send it. */
 (() => {
-    const dashboard = document.getElementById('coe-requests-dashboard') || document.getElementById('so-requests-dashboard');
+    const dashboard = document.querySelector('[data-scan-dashboard]');
     if (!dashboard) return;
+
+    // The name of a file chosen instead (signed_copy_forms, api/lib/web.php).
+    dashboard.addEventListener('change', (event) => {
+        const name = event.target.closest('.coe-pdf-picker')?.querySelector('[data-file-name]');
+        if (name) name.textContent = event.target.files[0]?.name ?? 'No file selected';
+    });
 
     function endpoint(panel, op, revision) {
         const url = new URL('coe-scan', window.location.href);

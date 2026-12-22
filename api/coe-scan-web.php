@@ -24,23 +24,13 @@ try {
         if (($operation === 'pair' && !$post) || ($operation !== 'pair' && $method !== 'GET')) {
             fail('This operation does not support that request method.', 405);
         }
-        if ($operation === 'status') {
-            $userId = quiet_signed_in_user_id();
-            if (!$userId) fail('Sign in again to check the attachment.', 401);
-            if (!user_id_has_hr_access($userId)) {
-                fail('You do not have access to signed copies.', 403);
-            }
-        } else {
-            $user = current_user();
-            $sessionHash = account_session_hash();
-            session_write_close();
-            if (!$user) fail('Sign in again to manage the attachment.', 401);
-            if (!is_admin($user)) {
-                fail('You do not have access to signed copies.', 403);
-            }
-        }
+        $user = current_user($operation !== 'status'); // waiting for the scan doesn't extend the sign-in
+        $sessionHash = account_session_hash();
+        session_write_close();
+        if (!$user) fail('Sign in again to manage the attachment.', 401);
         ensure_coe_scan_table();
         $id = int_in($_GET, 'id');
+        if (($refusal = signed_copy_refusal($user, $id)) !== '') fail($refusal, 403);
         if ($operation === 'preview') {
             $revision = str_in($_GET, 'revision', 32, true);
             $draft = coe_scan_draft($id, $revision);
@@ -88,7 +78,7 @@ try {
             $passwordOk = password_verify($password, $pair['password_hash']);
             if (!$passwordOk || $username !== $pair['username']) {
                 usleep(400000);
-                fail('Use the same staff username and password as on the desktop.', 401);
+                fail('Use the same username and password as on the desktop.', 401);
             }
             session_regenerate_id(true);
             $_SESSION['coe_scan_verified'] = hash('sha256', $token);

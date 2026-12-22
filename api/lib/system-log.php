@@ -220,7 +220,7 @@ function system_log_describe(string $action, array $in, array $user, array $resu
         case 'coe.update': case 'coe.send':
             $r = $before['request'] ?? null;
             $empId = $r ? (int) $r['emp_id'] : null;
-            return ['COE', ($action === 'coe.send' ? 'Released and sent ' : 'Edited ') . $who($empId) . ' Certificate of Employment', $empId];
+            return ['COE', ($action === 'coe.send' ? 'Uploaded the signed copy of ' : 'Edited ') . $who($empId) . ' Certificate of Employment', $empId];
 
         // Attendance
         case 'attendance.set':

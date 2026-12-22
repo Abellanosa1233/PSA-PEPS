@@ -271,7 +271,26 @@ function coe_scan_code_box(): void
 {
     echo '<div class="coe-scan-code" data-coe-code hidden><a target="_blank" rel="noopener noreferrer" data-coe-phone-link>'
         . '<img width="220" height="220" alt="Scan this QR code with your phone’s camera"></a>'
-        . '<p class="hint">Point your phone’s camera at the code, open the link and sign in with this staff account. Already on your phone? Tap the code.</p></div>';
+        . '<p class="hint">Point your phone’s camera at the code, open the link and sign in with this account. Already on your phone? Tap the code.</p></div>';
+}
+
+/* Sending a signed copy: choose a file, or scan the pages with a phone (assets/js/coe-scan.js, on an element with
+   data-scan-dashboard). $hidden names the request for the action; $id is the request. */
+function signed_copy_forms(string $action, array $hidden, int $id, string $field, string $accept, string $label, string $hint): void
+{
+    post_form($action, $hidden, false, 'multipart/form-data');
+    echo '<label class="coe-pdf-picker"><input type="file" name="' . h($field) . '" accept="' . h($accept) . '" aria-label="' . h($label) . '" required>'
+        . '<span class="coe-pdf-picker-icon" aria-hidden="true">' . icon('file', 22) . '</span>'
+        . '<span class="coe-pdf-picker-copy"><strong>' . h($label) . '</strong><span class="muted" data-file-name aria-live="polite">No file selected</span></span>'
+        . '<span class="btn sm coe-pdf-picker-action" aria-hidden="true">Choose file</span></label><small class="hint">' . h($hint) . '</small>';
+    end_form('Send signed copy');
+    echo '<section class="coe-scan-panel" data-coe-scan data-request-id="' . $id . '"><strong>No file yet? Scan the signed pages</strong>'
+        . '<button class="btn" type="button" data-coe-pair>Scan with phone</button><p class="hint" data-coe-pair-status role="status" hidden></p>';
+    coe_scan_code_box();
+    echo '<p data-coe-attachment-status role="status" hidden></p><form method="post" class="coe-scan-actions" data-coe-release hidden>';
+    hidden_inputs(['_action' => $action, '_token' => $_SESSION['web_csrf'] ?? '', 'draftRevision' => ''] + $hidden);
+    echo '<a class="btn" target="_blank" rel="noopener noreferrer" data-coe-scan-preview>Preview scan</a>'
+        . '<button class="btn primary" type="submit">Send scanned copy</button></form></section>';
 }
 
 function employee_request_label(string $type): string
