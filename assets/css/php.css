@@ -5348,7 +5348,9 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
 .employee-status-note { grid-column: 1 / -1; margin: 0; }
 .employee-status-blocked > summary { width: fit-content; list-style: none; opacity: .55; cursor: not-allowed; }
 .employee-status-blocked > summary::-webkit-details-marker { display: none; }
-.employee-status-controls .employee-status-warning { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 9px 11px; border-radius: var(--radius); background: var(--bad-bg); color: var(--bad); font-size: 13px; line-height: 1.5; }
+.coe-send-blocked { opacity: .55; cursor: not-allowed; }
+#coe-requests-dashboard .modal-foot { flex-wrap: wrap; }
+.employee-status-blocked .employee-status-warning { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 9px 11px; border-radius: var(--radius); background: var(--bad-bg); color: var(--bad); font-size: 13px; line-height: 1.5; }
 .employee-status-warning svg { flex: none; margin-top: 2px; }
 .settings-access-pds { padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .settings-access-pds a { color: var(--primary); font-weight: 600; }

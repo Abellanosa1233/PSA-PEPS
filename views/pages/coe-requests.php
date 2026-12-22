@@ -156,6 +156,13 @@ $rows = array_map(function ($request) {
                         <button class="btn primary" type="submit">Send to employee</button>
                     </form>
                 </section>
+                <?php else: // the button stays, but clicking it (or Send soft copy) only shows why it can't be used yet ?>
+                <section class="coe-upload-panel coe-scan-panel">
+                    <details class="employee-status-blocked" id="coe-blocked-<?= $index ?>">
+                        <summary class="btn" aria-disabled="true">Scan with phone</summary>
+                        <p class="employee-status-warning" role="alert"><?= icon('info', 15) ?><span><?= h(coe_unverified_reason((int) $request['empId'])) ?></span></p>
+                    </details>
+                </section>
                 <?php endif; ?>
                 <?php if (!$request['archived']): ?>
                 <?php $values = coe_verify_values($request); unset($values['requestId']); ?>
@@ -176,7 +183,7 @@ $rows = array_map(function ($request) {
                 <button class="btn" data-coe-close autofocus>Close</button>
                 <a class="btn primary" href="<?= h(page_url('coe-certificate', ['id' => $request['id']])) ?>">Preview certificate</a>
                 <?php if (!$request['verifiedAt'] && !$hasSoftCopy): ?>
-                <button class="btn" type="button" disabled title="A focal person has to verify this request first"><?= h($sendLabel) ?></button>
+                <button class="btn coe-send-blocked" type="button" aria-disabled="true" data-coe-blocked="coe-blocked-<?= $index ?>"><?= h($sendLabel) ?></button>
                 <?php else: ?>
                 <button class="btn" type="button" data-coe-send="coe-send-<?= $index ?>" data-send-label="<?= h($sendLabel) ?>"
                     aria-controls="coe-send-<?= $index ?><?= $hasSoftCopy ? ' coe-scan-' . $index : '' ?>"
@@ -238,6 +245,13 @@ $rows = array_map(function ($request) {
     coeDashboard.addEventListener('click', (event) => {
         if (event.target.closest('[data-coe-close]')) {
             exitCoeReplacement(event);
+            return;
+        }
+        const blocked = event.target.closest('[data-coe-blocked]');
+        if (blocked) {
+            const reason = document.getElementById(blocked.dataset.coeBlocked);
+            reason.open = true;
+            reason.scrollIntoView({ block: 'nearest' });
             return;
         }
         const send = event.target.closest('[data-coe-send]');

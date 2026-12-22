@@ -572,6 +572,17 @@ function is_coe_focal(array $user): bool
     return coe_focal_grade($user) >= COE_FOCAL_MIN_GRADE;
 }
 
+/* Why a COE request that isn't verified can't be scanned or sent yet, for HR's COE requests page. */
+function coe_unverified_reason(int $requesterId): string
+{
+    ensure_salary_grade();
+    $focal = q("SELECT 1 FROM employees e JOIN users u ON u.employee_id = e.id WHERE e.status = 'Active' AND e.salary_grade >= ? AND e.id <> ? LIMIT 1", [COE_FOCAL_MIN_GRADE, $requesterId])->fetchColumn();
+    return $focal
+        ? 'A focal person (salary grade ' . COE_FOCAL_MIN_GRADE . ' and above) has to verify this request before the signed copy can be scanned or sent.'
+        : 'This request has to be verified first, but nobody can do it yet: no other active employee with a login has a salary grade of ' . COE_FOCAL_MIN_GRADE
+            . ' or above on record. Set it in Personal Data Sheet → the employee → Employment & access.';
+}
+
 /* COE requests waiting for a focal person: not verified, not sent, and not the focal person's own. */
 function coe_requests_to_verify(array $user): array
 {
