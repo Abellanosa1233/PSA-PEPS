@@ -163,8 +163,8 @@ if (!$entry && $route === 'notifications-live') {
         $counts = $bell['documentRole'] ? [] : [
             $bell['reviewPage'] => $bell['pendingCount'] - count($bell['pendingCorrections']),
             'attendance' => count($bell['pendingCorrections']),
-            'special-orders' => $bell['openSpecialOrders'],
         ];
+        if (is_admin($liveUser)) $counts += ['special-orders' => $bell['openSpecialOrders'], 'coe-requests' => $bell['openCoeRequests']]; // the Secretary has these too
         echo json_encode(['signedIn' => true, 'html' => ob_get_clean(), 'counts' => $counts, 'version' => $version]);
     } catch (Throwable $e) {
         error_log((string) $e);

@@ -65,6 +65,8 @@ function notification_data(array $state, array $user, bool $withOther = true): a
     $openSpecialOrders = $isAdmin ? count(array_filter($state['employeeRequests'] ?? [], function ($r) {
         return $r['type'] === 'special_order' && $r['groupId'] === null && in_array(special_order_stage($r), ['requested', 'for_signature'], true);
     })) : 0;
+    // COE requests not sent yet: the ones listed on HR's Certificate of Employment page.
+    $openCoeRequests = $isAdmin ? count(array_filter($state['employeeRequests'] ?? [], function ($r) { return $r['type'] === 'coe' && empty($r['coeDocumentId']); })) : 0;
     $employeesById = array_column($state['employees'] ?? [], null, 'id');
     $notifications = [];
     // Each with 'when' (when it was filed), so the bell lists the newest first.
@@ -166,7 +168,7 @@ function notification_data(array $state, array $user, bool $withOther = true): a
         $bellCount += count(array_filter($other, function ($e) { return !$e['read']; }));
     }
     return compact('isAdmin', 'documentRole', 'staffLevel', 'pendingLeaves', 'pendingEmployeeRequests', 'pendingCorrections',
-        'pendingCount', 'openSpecialOrders', 'employeesById', 'notifications', 'myUpdates', 'hrWaiting', 'hrReplied', 'reviewPage', 'reviewQuery',
+        'pendingCount', 'openSpecialOrders', 'openCoeRequests', 'employeesById', 'notifications', 'myUpdates', 'hrWaiting', 'hrReplied', 'reviewPage', 'reviewQuery',
         'entries', 'other', 'bellCount', 'footer');
 }
 
