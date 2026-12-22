@@ -46,10 +46,8 @@ try {
                 fail('Open this page using the address your phone can reach.', 422);
             }
             if (in_array(parse_url($origin, PHP_URL_HOST), ['localhost', '127.0.0.1', '[::1]'], true)) {
-                if (!defined('COE_SCAN_LAN_ORIGIN')) {
-                    fail('Open PEPS using an address your phone can reach, or configure COE_SCAN_LAN_ORIGIN for local testing.', 422);
-                }
-                $origin = COE_SCAN_LAN_ORIGIN;
+                $origin = lan_origin();
+                if ($origin === '') fail('Connect this computer to the same Wi-Fi as your phone, then try again.', 422);
             }
             $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
             $pairing = coe_scan_pair($id, $user['id'], $sessionHash);

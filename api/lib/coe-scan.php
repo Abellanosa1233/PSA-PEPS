@@ -107,6 +107,22 @@ function coe_scan_draft(int $id, string $revision, bool $lock = false): array
     return $draft + ['type' => 'application/pdf'];
 }
 
+/* On this computer's own localhost: the address phones on the same Wi-Fi reach it at, such as http://192.168.1.10, or ''.
+   It is looked up each time, as it changes with the network. COE_SCAN_LAN_ORIGIN in api/config.php overrides it. */
+function lan_origin(): string
+{
+    $url = parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''));
+    if (!in_array($url['host'] ?? '', ['localhost', '127.0.0.1', '[::1]'], true)
+        || !in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) return '';
+    if (defined('COE_SCAN_LAN_ORIGIN')) return COE_SCAN_LAN_ORIGIN;
+    // A UDP socket sends nothing when opened: it only shows which of the computer's addresses is used for the network.
+    $socket = @stream_socket_client('udp://192.0.2.1:9', $code, $message, 1);
+    $ip = $socket ? (string) strstr((string) stream_socket_get_name($socket, false), ':', true) : '';
+    if ($socket) fclose($socket);
+    if (!preg_match('/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/', $ip)) return '';
+    return (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off' ? 'http://' : 'https://') . $ip . (isset($url['port']) ? ':' . $url['port'] : '');
+}
+
 function coe_scan_qr(string $url): string
 {
     require_once __DIR__ . '/vendor/tcpdf-qr/qrcode.php';

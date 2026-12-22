@@ -51,7 +51,7 @@ Where the system stands against the client's requirements (the five modules and 
 
 **Scan with phone.** Open a COE request and choose **Scan with phone**. The QR code expires after 20 minutes and works for one scan. On the phone, sign in with the same account as on the desktop and photograph each signed page. The scanner finds the paper, straightens it, lines it up by its text (level and the right way up, even when the paper's edges can't be seen) and cleans it (white paper, no shadows, blue ink kept). Use **Crop** if the outline is off, add more pages, then **Attach**. They become one PDF. On the desktop, preview it and send it. Special Orders work the same: **Send signed copy** → **Scan with phone**. Everything is done on the phone by `assets/js/document-scanner.js`, with no other website, and the PDF is made to fit the database's `max_allowed_packet`.
 
-Use the HTTPS address for office use. For local XAMPP testing, connect both devices to the same trusted Wi-Fi. In a localhost-only `api/config.php`, set `COE_SCAN_LAN_ORIGIN` to the computer's current Wi-Fi IPv4 address and Apache port (for example `http://192.168.1.10:8080`). To allow just the phone upload page on that subnet, use `if (empty($localRequest) && (!function_exists('coe_scan_lan_request') || !coe_scan_lan_request(COE_SCAN_LAN_ORIGIN)))` for the existing localhost-only config guard. Use test documents and credentials over HTTP.
+**On the local network.** The system can run on one computer with XAMPP, with phones and other computers on the same Wi-Fi using it. On that computer open `http://localhost/PSA-PEPS/`: **Open on a phone** on the sign-in page shows the address and a QR code, and **Scan with phone** uses the same address. It is looked up each time, so nothing needs changing on another network (`lan_origin` in `api/lib/coe-scan.php`). Windows Firewall must allow Apache, and some office and guest Wi-Fi keep devices from reaching each other. Pages travel as plain HTTP, so use a trusted Wi-Fi. If the wrong address is found, set `COE_SCAN_LAN_ORIGIN` in `api/config.php` (for example `http://192.168.1.10:8080`). To allow just the phone upload page on that subnet, use `if (empty($localRequest) && (!function_exists('coe_scan_lan_request') || !coe_scan_lan_request(COE_SCAN_LAN_ORIGIN)))` for the existing localhost-only config guard. Use test documents and credentials over HTTP.
 
 ### 2. Special Order (SO)
 
@@ -181,7 +181,7 @@ Employee logins are created by HR in the **Add employee** / **Edit employee** fo
 | `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD` | Email sender through Gmail (takes precedence over Resend). Used for signed SOs and COEs, onboarding, Mail alerts and HR replies. |
 | `RESEND_API_KEY`, `EMPLOYEE_MAIL_FROM`, `EMPLOYEE_SIGN_IN_URL` | Email sender through Resend, and the sign-in link in onboarding emails. |
 | `GIPHY_API_KEY` | Optional GIF search in Chat. |
-| `COE_SCAN_LAN_ORIGIN` | Optional, local testing of **Scan with phone** over Wi-Fi (see the COE module). |
+| `COE_SCAN_LAN_ORIGIN` | Optional: the computer's network address for phones, when the one found by itself is wrong (see the COE module). |
 
 Without an email sender, everything still works; the system says that email isn't set up when it would have sent one.
 

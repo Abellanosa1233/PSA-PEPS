@@ -446,6 +446,12 @@
   background: var(--surface-2);
 }
 .coe-upload-panel .web-fields { display: grid; gap: 10px; justify-items: start; }
+.auth-phone { font-size: 14px; text-align: center; }
+.auth-phone summary { cursor: pointer; color: inherit; }
+.auth-phone p { margin: 10px 0; }
+.auth-phone img { display: block; margin: 0 auto 8px; border-radius: 8px; }
+.auth-phone strong { overflow-wrap: anywhere; user-select: all; }
+
 .coe-scan-panel { display: grid; gap: 10px; justify-items: start; }
 .coe-upload-panel .coe-scan-panel { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .coe-scan-panel p { margin: 0; overflow-wrap: anywhere; }

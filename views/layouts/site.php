@@ -58,6 +58,15 @@
                 <?php endif; ?>
                 <?php end_form($screen); ?>
             <?php endif; ?>
+            <?php if ($screen === 'Sign in' && ($lanOrigin = lan_origin()) !== ''): // only on the computer that runs the system
+                $lanUrl = $lanOrigin . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/'; ?>
+                <details class="auth-phone">
+                    <summary>Open on a phone</summary>
+                    <p>Connect the phone to the same Wi-Fi as this computer, then scan the code or type the address.</p>
+                    <img src="<?= h(coe_scan_qr($lanUrl)) ?>" width="180" height="180" alt="QR code for <?= h($lanUrl) ?>">
+                    <strong><?= h($lanUrl) ?></strong>
+                </details>
+            <?php endif; ?>
         </section>
     </main>
     <?php if ($screen === 'Sign in'): ?>
