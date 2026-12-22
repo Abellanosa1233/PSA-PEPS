@@ -101,10 +101,10 @@ const POSITION_SALARY_GRADES = [
     'Administrative Aide VI' => 6, 'Administrative Aide IV - Driver' => 4, 'Administrative Aide III' => 3,
 ];
 
-/* Only Regular and Co-Term staff hold a graded position; Job Order and Contract of Service workers have no salary grade. */
-function position_salary_grade(string $title, string $type): ?int
+/* The same for every employment type: Job Order and Contract of Service workers have the grade of their position too. */
+function position_salary_grade(string $title): ?int
 {
-    return in_array($type, ['Regular', 'Co-Term'], true) ? POSITION_SALARY_GRADES[$title] ?? null : null;
+    return POSITION_SALARY_GRADES[$title] ?? null;
 }
 
 /* The offices of PSA Region X (RSSO 10), as written on the regional list of participants. This system
@@ -789,14 +789,17 @@ function ensure_salary_grade(): void
     fill_salary_grades_from_positions();
 }
 
+/* 'salary-grades-filled' is 1 where only Regular and Co-Term staff were filled in: the others are done then, and 2 means everyone was. */
 function fill_salary_grades_from_positions(): void
 {
-    if (q("SELECT 1 FROM settings WHERE k = 'salary-grades-filled'")->fetchColumn()) return;
+    $filled = (int) q("SELECT v FROM settings WHERE k = 'salary-grades-filled'")->fetchColumn();
+    if ($filled >= 2) return;
     foreach (q('SELECT id, title, emp_type FROM employees WHERE salary_grade IS NULL')->fetchAll() as $e) {
-        $grade = position_salary_grade((string) $e['title'], (string) $e['emp_type']);
+        if ($filled === 1 && in_array($e['emp_type'], ['Regular', 'Co-Term'], true)) continue; // HR may have cleared it since
+        $grade = position_salary_grade((string) $e['title']);
         if ($grade !== null) q('UPDATE employees SET salary_grade = ? WHERE id = ? AND salary_grade IS NULL', [$grade, $e['id']]);
     }
-    q("INSERT IGNORE INTO settings (k, v) VALUES ('salary-grades-filled', '1')");
+    q("INSERT INTO settings (k, v) VALUES ('salary-grades-filled', '2') ON DUPLICATE KEY UPDATE v = '2'");
 }
 
 /* Who verified a COE request (a focal person, SG 11 and above) and when. HR sends the certificate only once it's verified. */

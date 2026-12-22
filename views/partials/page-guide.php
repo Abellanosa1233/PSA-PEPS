@@ -165,6 +165,7 @@ function page_guides(): array
             ['Office', 'Office name, office hours, leave allowances and the names printed on the leave form.', 'full'],
             ['Roles & access', 'Who can use the HR screens. Choose <strong>Manage</strong> on a person; the <strong>How do I…?</strong> guide there explains each task.', 'roles'],
             ['Your role', 'What your role lets you do. If you are leaving the role, use <strong>Step down</strong> there.', 'no-roles'],
+            ['Employees by position', 'Everyone under their position, from the CSS down. Search a name, or choose an employment type.', 'full'],
             ['Admin tools', 'Special Order vehicles and numbering, the positions list, announcements, office documents and the leave workbook import.', 'full'],
         ]],
         'messages' => ['title' => 'Mail', 'hr' => [

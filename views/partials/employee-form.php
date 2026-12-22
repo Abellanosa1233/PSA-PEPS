@@ -37,7 +37,7 @@ function employee_fields(array $state, array $employee, ?int $employeeId = null,
     // An imported employee may have none yet: the field stays empty for HR to fill in, never today's date.
     field('startDate', 'Start date', $employeeId !== null ? ($employee['startDate'] ?? '') : ($employee['startDate'] ?? $state['today']), 'date', $employeeId === null || !empty($employee['startDate']), $errors['startDate'] ?? '');
     field('biometricId', 'Biometric ID', $employee['biometricId'] ?? '', 'text', false, $errors['biometricId'] ?? '', ['maxlength' => '30', 'pattern' => '[A-Za-z0-9_-]+']);
-    // SG 11 and above makes them a COE focal person (they verify COE requests). Empty for Job Order and contract staff.
+    // SG 11 and above makes them a COE focal person (they verify COE requests). Left empty for a new position, it follows the position.
     field('salaryGrade', 'Salary grade (SG)', $employee['salaryGrade'] ?? '', 'number', false, $errors['salaryGrade'] ?? '', ['min' => '1', 'max' => '33', 'step' => '1', 'placeholder' => 'None', 'inputmode' => 'numeric']);
 }
 

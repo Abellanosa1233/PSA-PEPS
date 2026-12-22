@@ -5332,6 +5332,19 @@ a.att-cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset:
 .settings-access-person { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .settings-access-person > span:last-child { min-width: 0; }
 .settings-access-table td { vertical-align: middle; }
+/* Settings › Employees by position */
+.position-list-table td { vertical-align: middle; }
+.position-list-table a { color: inherit; }
+.position-list-table a:hover { color: var(--primary); text-decoration: underline; }
+.position-list-table .position-list-group th { padding-block: 9px; background: var(--surface-2); color: var(--fg); font-size: 13px; font-weight: 650; letter-spacing: 0; text-align: left; text-transform: none; }
+.position-list-group th span { margin-left: 6px; color: var(--fg-2); font-size: 12px; font-weight: 500; }
+@media (max-width: 640px) {
+  .position-list-table .avatar { display: none; }
+  #position-results, #position-results .table-wrap { min-width: 0; }
+  table.data.position-list-table { min-width: 0; }
+  table.data.position-list-table :is(th, td) { padding-inline: 6px; white-space: normal; }
+  .position-list-table td:last-child { white-space: nowrap; }
+}
 dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
 .settings-access-dialog .modal-head { align-items: flex-start; }
 .settings-access-dialog .modal-head form { flex: none; margin: 0; }
@@ -5343,6 +5356,10 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
 .settings-access-dialog .modal-body .form-disclosure, .settings-access-dialog .modal-body .destructive-action { display: inline-block; margin-right: 6px; }
 .settings-access-status { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .settings-access-status h3 { margin: 0; font-size: 13px; }
+.employee-status-position { display: grid; gap: 2px; }
+.employee-status-position small { color: var(--fg-3); font-size: 11.5px; }
+.employee-status-position strong { font-size: 14px; overflow-wrap: anywhere; }
+.employee-status-position span { color: var(--fg-2); font-size: 12.5px; }
 .employee-status-controls { display: grid; gap: 10px; justify-items: start; }
 .employee-status-controls p { margin: 0; }
 .employee-status-note { grid-column: 1 / -1; margin: 0; }

@@ -16,6 +16,8 @@ function employee_record_panel(array $state, array $employee, array $back): void
     echo '<div class="employee-record-grid">';
     system_access_card($state, $employee);
     card('Employment status', 'employee-profile-status');
+    echo '<div class="employee-status-position"><small>Position</small><strong>' . h(($employee['title'] ?? '') ?: 'Not set') . '</strong><span>'
+        . h(implode(' · ', array_filter([$employee['type'] ?? '', !empty($employee['salaryGrade']) ? 'SG ' . $employee['salaryGrade'] : '']))) . '</span></div>';
     employee_status_controls($state, $employee);
     confirm_action('employee.delete', 'Delete employee', 'This also deletes the employee’s attendance and leave records, and their sign-in access.', ['id' => $id]);
     echo '</section>';

@@ -43,7 +43,7 @@ Where the system stands against the client's requirements (the five modules and 
 ### 1. Certificate of Employment (COE)
 
 1. The employee requests a COE (**Certificate of Employment** in their workspace) with their position, name of project, area of assignment, the period to certify and any **other activity covered** (training, pre-test, listing, enumeration, data processing or other, with its own dates). MR. or MS., and his or her, follow the sex at birth in the PDS.
-2. A **focal person** checks the details. Every employee at **salary grade 11 and above** is one (the salary grade follows the position, from the DBM's index, for Regular and Co-Term staff; HR can correct it in **Employment & access** → **Employment & sign-in**); there's no role to assign. They see **Requests to verify** on their **Certificate of Employment** page, fix anything wrong and choose **Verify details**. Someone else verifies their own requests. Until then the request shows **To verify** and HR can't send it.
+2. A **focal person** checks the details. Every employee at **salary grade 11 and above** is one (the salary grade follows the position, from the DBM's index, for every employment type; HR can correct it in **Employment & access** → **Employment & sign-in**); there's no role to assign. They see **Requests to verify** on their **Certificate of Employment** page, fix anything wrong and choose **Verify details**. Someone else verifies their own requests. Until then the request shows **To verify** and HR can't send it.
 3. HR reviews it in **Certificate of Employment** and edits the certificate itself: name, designation, assigned location, project, activity and date issued.
 4. HR prints it for signature, then attaches the signed copy with **Choose PDF** or **Scan with phone** (below) and chooses **Send to employee**. The employee gets it by email and can open the signed copy in the system.
 
@@ -151,6 +151,8 @@ Everyone signs in with their own account. Someone who holds a role switches betw
 | Secretary | e.g. the office secretary | Prepares COEs and Special Orders: generate, print, upload the signed copy and send. No approvals. |
 | Temporary | e.g. OJT trainees in HR | Same as Secretary, until an end date; switches off by itself. |
 | Employee | Everyone else | Only their own records (edits to their details wait for HR's confirmation): overview, time off, COE, Special Orders, attendance and DTR, profile, Contact HR, Mail and Chat. |
+
+**Settings › Employees by position** lists everyone under their position, from the highest to the lowest, with their employment type and salary grade.
 
 **Settings › Roles & access** lists everyone with their role and status (Active, or Inactive for people who left the office), with a search and filters that update the list as you type (a search also finds inactive people). **Manage** opens the same System access controls as the PDS, and **Set as inactive** (with a reason and last working day) for people whose contract ended or who left: they can no longer sign in and lose any HR role, but their records are kept. The Office Head, the HR Head and Developers must give up their role first. **Reactivate** brings them back, without a role. At the top, **Your role** shows your own role with **Step down**: the HR Head can keep Admin / HR or go back to employee access (leaving the HR Head seat empty), Admins, Secretaries and Temporary access go back to employee access, and the Office Head moves to another position or leaves the office.
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 /* Settings (HR workspace).
    - Office: agency and office names, leave allowances, leave form signatories, office hours.
    - Roles & access: who holds a role (Office Head, HR Head; see api/lib/roles.php).
+   - Employees by position: everyone, by the rank of their position (views/partials/position-list.php).
    - Admin tools: Special Order setup, positions, announcements and office documents.
    People with an employee record change their photo and password on My profile; only the built-in
    administrator account (no employee record) has the Profile and password parts here. */
@@ -34,6 +35,7 @@ function settings_view(array $state): void
     if ($builtInAdmin) $tabs['access'] = 'Account & security';
     elseif ($canManageRoles) $tabs['access'] = 'Roles & access';
     elseif (staff_level($state['user']) !== '') $tabs['access'] = 'Your role'; // Admin, Secretary, Temporary: only Step down
+    if ($fullAccess) $tabs['positions'] = 'Employees by position';
     if ($fullAccess) $tabs['admin'] = 'Admin tools';
     $importing = isset($tabs['admin']) && !empty($_SESSION['leave_import']); // a workbook waiting for HR to check it
     $first = $importing ? 'admin' : (isset($tabs[(string) ($_GET['tab'] ?? '')]) ? (string) $_GET['tab'] : array_key_first($tabs));
@@ -160,6 +162,12 @@ function settings_view(array $state): void
                         </section>
                     <?php endif; ?>
                 </div>
+            </section>
+            <?php endif; ?>
+
+            <?php if (isset($tabs['positions'])): require_once __DIR__ . '/../partials/position-list.php'; ?>
+            <section class="settings-tab-panel" id="settings-panel-positions" role="tabpanel" aria-labelledby="settings-tab-positions" data-settings-panel>
+                <div class="settings-access-grid is-single"><?php position_list_card($state); ?></div>
             </section>
             <?php endif; ?>
 

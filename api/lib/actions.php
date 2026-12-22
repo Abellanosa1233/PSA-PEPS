@@ -152,7 +152,7 @@ function save_employee(array $in, bool $importing = false): array
         ensure_salary_grade();
         $before = isset($existing['salary_grade']) ? (int) $existing['salary_grade'] : null;
         $asked = $f['salary_grade'] ?? null;
-        if ($asked === null || $asked === $before) $f['salary_grade'] = position_salary_grade($title, $type);
+        if ($asked === null || $asked === $before) $f['salary_grade'] = position_salary_grade($title);
     }
     if ($noEmailYet && $email === '') $f['email'] = null; // added later in Employment & sign-in
     elseif (strlen($email) > 160 || !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Enter a valid email address, like name@company.com.', 422, 'email');
