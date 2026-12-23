@@ -375,21 +375,21 @@ function employee_updates(array $state, int $me, bool $withCalendar = true): arr
     $since = date('Y-m-d H:i:s', strtotime('-14 days'));
     $kinds = ['travel_order' => 'travel order', 'special_order' => 'special order', 'employment_memo' => 'employment memo', 'correction' => 'attendance correction'];
     $updates = [];
-    // Their SO or COE was reopened: the signed copy has to be sent again.
+    // Their SO or COE was reopened: the Secretary sends the right signed copy.
     ensure_signed_copy_reopens();
     $reopened = [];
     foreach (q("SELECT o.id, o.request_id, o.reason, o.created_at, r.request_type FROM signed_copy_reopens o JOIN employee_requests r ON r.id = o.request_id
                 WHERE r.emp_id = ? AND o.created_at >= ? AND r.signed_at IS NULL AND r.coe_document_id IS NULL AND r.status <> 'rejected' ORDER BY o.id", [$me, $since])->fetchAll() as $o) $reopened[(int) $o['request_id']] = $o;
     foreach ($reopened as $id => $o) {
         $isCoe = $o['request_type'] === 'coe';
-        $updates[] = ['title' => 'Your ' . ($isCoe ? 'COE' : 'special order') . ' was reopened · send the signed copy again', 'detail' => $o['reason'] . ' · ' . date('M j', strtotime($o['created_at'])),
+        $updates[] = ['title' => 'Your ' . ($isCoe ? 'COE' : 'special order') . ' was reopened · a new signed copy will be sent', 'detail' => $o['reason'] . ' · ' . date('M j', strtotime($o['created_at'])),
             'ok' => true, 'class' => 'is-warn', 'icon' => 'file', 'when' => $o['created_at'], 'key' => 'reopened:' . $o['id'], 'href' => $isCoe ? page_url('my-coe') : page_url('special-orders', ['open' => $id])];
     }
     $corrections = array_map(function ($c) { return ['type' => 'correction', 'start' => $c['date'], 'end' => $c['date']] + $c; }, $state['corrections'] ?? []);
     foreach (array_merge($state['leaves'] ?? [], $state['employeeRequests'] ?? [], $corrections) as $item) {
-        if ($item['type'] === 'coe') { // verified: once it's signed, they send the signed copy
+        if ($item['type'] === 'coe') { // verified: once it's signed, the Secretary sends the signed copy
             if ($item['empId'] === $me && ($item['verifiedAt'] ?? '') >= $since && empty($item['coeDocumentId']) && !isset($reopened[$item['id']])) {
-                $updates[] = ['title' => 'Your COE was verified', 'detail' => 'Once it’s signed, send the signed copy · ' . date('M j', strtotime($item['verifiedAt'])), 'ok' => true,
+                $updates[] = ['title' => 'Your COE was verified', 'detail' => 'You’ll get the signed copy by email · ' . date('M j', strtotime($item['verifiedAt'])), 'ok' => true,
                     'when' => $item['verifiedAt'], 'key' => 'coe-verified:' . $item['id'] . ':' . $item['verifiedAt'], 'href' => page_url('my-coe'), 'icon' => 'file'];
             }
             continue;

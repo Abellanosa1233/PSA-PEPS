@@ -195,8 +195,7 @@ $steps = [
         $errors = array_values(array_filter(array_column($members, 'emailError')));
         // HR and the employees on it can correct a Special Order until it's signed (a group SO's details are shared by everyone on it).
         $editable = !in_array($stage, ['signed', 'declined'], true);
-        // The requester sends the signed copy; so can the roles that prepare SOs (signed_copy_refusal).
-        $canSend = $stage === 'for_signature' && ($isAdmin ? $viewOnly === '' : $o['docId'] === $o['id'] && $o['empId'] === $me);
+        $canSend = $stage === 'for_signature' && $isAdmin && $viewOnly === ''; // the Secretary, or a role that stands in (signed_copy_refusal)
         ?>
         <dialog class="modal sign-out-dialog wide" id="so-details-<?= $index ?>" aria-labelledby="so-details-title-<?= $index ?>">
             <div class="modal-head">
@@ -256,7 +255,7 @@ $steps = [
                         ? ($emailed === count($members) ? 'Signed copy emailed to ' . (count($members) === 1 ? 'the participant' : 'all ' . count($members) . ' participants') . '.' : 'Emailed to ' . $emailed . ' of ' . count($members) . ($errors ? ' · ' . h($errors[0]) : ''))
                         : ($o['emailedAt'] ? 'The signed copy was emailed to you.' : 'The signed copy is ready to view.') ?></span>
                 <?php elseif (!$isAdmin && $stage === 'for_signature'): ?>
-                    <span class="muted">HR has prepared your Special Order for the CSS’s signature. You can still edit it (Edit SO) or correct the details until it’s signed.<?= $canSend ? ' Once the CSS has signed all its pages, choose Send signed copy.' : '' ?></span>
+                    <span class="muted">HR has prepared your Special Order for the CSS’s signature. You can still edit it (Edit SO) or correct the details until it’s signed. Once it’s signed, the Secretary sends the signed copy and you get it by email.</span>
                 <?php endif; ?>
 
                 <?php if ($isAdmin && !empty($revisions[$o['docId']])): $revs = $revisions[$o['docId']]; ?>

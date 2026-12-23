@@ -136,9 +136,7 @@ function authorize_action(string $action, array &$in, array $user): void
 
         case 'specialorder.sign':
         case 'coe.send':
-            // The signed copy of their own Special Order or COE.
-            if (($refusal = signed_copy_refusal($user, (int) ($in[SIGNED_COPY_ACTIONS[$action]] ?? 0))) !== '') fail($refusal, 403);
-            return;
+            fail(signed_copy_refusal($user, (int) ($in[SIGNED_COPY_ACTIONS[$action]] ?? 0)), 403); // the Secretary's, in the HR workspace
 
         case 'leave.cancel':
             $leave = q('SELECT emp_id, status FROM leave_requests WHERE id = ?', [(int) ($in['id'] ?? 0)])->fetch();

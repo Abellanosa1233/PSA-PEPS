@@ -93,8 +93,8 @@ function page_guides(): array
             ['Open a request', 'Click a request to see the certificate. Correct the name, designation, project, activity or date issued if needed.', 'doc-edit'],
             ['Open a request', 'Click a request to see its details and the certificate. Your role can view it but not edit it: ask the Secretary for corrections.', 'doc-view'],
             ['Print and sign', 'Once it shows <strong>Verified</strong>, print it for signature.'],
-            ['Send the signed copy', 'Attach the signed copy with <strong>Choose PDF</strong>, or <strong>Scan with phone</strong> (scan the QR code and take a photo), then <strong>Send to employee</strong>. They get it by email too. The employee who asked can also send it themselves.', 'doc-edit'],
-            ['The employee sends it', 'Give the signed certificate to the employee. They scan or upload the signed copy from their own workspace, and you can open it in the <strong>Archive</strong>.', 'doc-view'],
+            ['Send the signed copy', 'Attach the signed copy with <strong>Choose PDF</strong>, or <strong>Scan with phone</strong> (scan the QR code and take a photo), then <strong>Send to employee</strong>. They get it by email too.', 'doc-edit'],
+            ['The Secretary sends it', 'Give the signed certificate to the Secretary, who scans and sends the signed copy. You can open it in the <strong>Archive</strong>.', 'doc-view'],
             ['Wrong file sent?', 'Open the request in the <strong>Archive</strong>, choose <strong>Reopen</strong> and say what was wrong. The employee is told, and the correct signed copy can be sent.', 'reopen'],
         ], 'self' => [
             ['Ask for a COE', 'Choose <strong>Request Certificate of Employment</strong> and fill in your position, project, assignment and the period to certify.'],
@@ -103,7 +103,7 @@ function page_guides(): array
         'my-coe' => ['title' => 'Certificate of Employment', 'self' => [
             ['Ask for a COE', 'Choose <strong>Request Certificate of Employment</strong> and fill in your position, project, assignment and the period to certify.'],
             ['Checked first', 'A focal person (salary grade ' . COE_FOCAL_MIN_GRADE . ' and above) checks the details. Then it shows <strong>Verified</strong> and HR prints it for signature.'],
-            ['Send the signed copy', 'Once it’s signed, choose <strong>Send signed copy</strong> on your request: use <strong>Scan with phone</strong>, or upload a PDF. It stays in your records and is emailed to you.'],
+            ['When it is signed', 'The Secretary scans and sends the signed copy. You get it by email, and can open it here.'],
             ['Changed your mind?', 'Cancel a request before its signed copy is sent.'],
             ['Verify others’ requests', 'You’re a focal person: under <strong>Requests to verify</strong>, choose <strong>Check and verify</strong>, compare the details with the employee’s records, fix anything wrong, then <strong>Verify details</strong>.', 'focal'],
         ]],
@@ -111,14 +111,14 @@ function page_guides(): array
             ['Prepare the SO', 'Open a request and choose <strong>Prepare SO</strong>. Complete the Special Order, the Request for Travel Authority and the list of participants. The SO number is given automatically.', 'doc-edit'],
             ['View the SO', 'Open a request to see its details, and <strong>Preview SO</strong> to see it on paper. Your role can view it but not edit it: the Secretary prepares and corrects it.', 'doc-view'],
             ['Vehicle and expenses', 'With an official vehicle, add the plate number and driver. Under <strong>Others</strong>, say what the expense is.', 'doc-edit'],
-            ['Sign and send', 'Print it for the CSS to sign. Then choose <strong>Send signed copy</strong>: upload a file, or use <strong>Scan with phone</strong> to photograph the pages. Everyone on the SO gets it by email. The employee who asked can also send it themselves.', 'doc-edit'],
-            ['The employee sends it', 'Print it for the CSS to sign and give it to the employee who asked. They scan or upload the signed copy, and everyone on the SO gets it by email.', 'doc-view'],
+            ['Sign and send', 'Print it for the CSS to sign. Then choose <strong>Send signed copy</strong>: upload a file, or use <strong>Scan with phone</strong> to photograph the pages. Everyone on the SO gets it by email.', 'doc-edit'],
+            ['The Secretary sends it', 'Once the CSS has signed it, give it to the Secretary, who scans and sends the signed copy. Everyone on the SO gets it by email.', 'doc-view'],
             ['On the calendar', 'Once signed, it shows on the work calendar and counts for attendance.'],
             ['Wrong file sent?', 'Open the SO in the <strong>Archive</strong>, choose <strong>Reopen</strong> and say what was wrong. It comes off the calendar until the correct signed copy is sent.', 'reopen'],
         ], 'self' => [
             ['Ask for a Special Order', 'Choose <strong>Request Special Order</strong>. Add everyone travelling with <strong>Add another person</strong>, then the purpose, dates and place.'],
             ['Change it', 'Until HR prepares the SO, use <strong>Edit request</strong> instead of filing a new one.'],
-            ['When it is signed', 'Open your request and choose <strong>Send signed copy</strong>: upload a file, or use <strong>Scan with phone</strong> to photograph every page. Everyone on the SO gets it by email, and the trip shows on the work calendar.'],
+            ['When it is signed', 'The Secretary scans and sends the signed copy. Everyone on the SO gets it by email, and the trip shows on the work calendar.'],
         ]],
         'special-order-request' => ['title' => 'Request for Special Order', 'self' => [
             ['Fill in the form', 'It looks like the paper form. Add each person travelling with <strong>Add another person</strong>.'],

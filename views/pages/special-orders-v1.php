@@ -119,7 +119,7 @@ $generateLink = function (array $o) use ($user) {
             } elseif ($stage === 'for_signature') {
                 echo '<a class="btn sm primary" href="' . h(page_url('special-order-print', ['id' => $o['id']])) . '" target="_blank" rel="noopener">Print for signature</a>';
                 $generateLink($o);
-                if (document_view_only(current_user() ?? []) !== '') return; // the employee who asked sends the signed copy
+                if (document_view_only(current_user() ?? []) !== '') return; // the Secretary sends the signed copy
                 $n = count($members);
                 echo '<details class="form-disclosure" data-form-dialog="form"><summary class="btn sm">Upload signed SO</summary>';
                 echo '<p>Upload the scanned SO signed by the CSS. It is stored here, emailed to ' . ($n === 1 ? 'the participant' : 'all ' . $n . ' participants') . ' and put on the calendar.</p>';

@@ -20,7 +20,7 @@ declare(strict_types=1);
                  Secretary and Temporary roles. Hands HR Head over with "Transfer".
    Admin         Employees doing HR work: everything HR does, but no role changes. Views Special Orders and COEs
                  without editing them (DOCUMENT_VIEW_ONLY_ROLES).
-   Secretary     Prepares COEs and Special Orders: generate, print, upload the signed copy, send.
+   Secretary     Prepares COEs and Special Orders: generate, print, scan and send the signed copy.
    Temporary     Like Secretary, with an end date (e.g. OJT trainees in HR). Stops by itself.
    Employee      Everyone else: only their own records.
 
@@ -42,7 +42,7 @@ const STAFF_ROLE_HINTS = [
     'office_head' => 'Comes with the Chief Statistical Specialist (CSS) position, which only one person can hold. Full HR access, approves HR Head transfers, and gives or removes every role below, including HR Head.',
     'hr_head' => 'Full HR access, and gives or removes the Admin, Secretary and Temporary roles. Views Special Orders and COEs but can’t edit them. Only one person at a time.',
     'admin' => 'Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Views Special Orders and COEs but can’t edit them, and can’t change roles.',
-    'secretary' => 'Prepares COEs and Special Orders: generate, print, upload the signed copy and send, and reopen a sent one. No approvals.',
+    'secretary' => 'Prepares COEs and Special Orders: generate, print, scan and send the signed copy, and reopen a sent one. No approvals.',
     'temporary' => 'Same as Secretary, except reopening a sent COE or Special Order, until the end date (e.g. OJT trainees). Switches off automatically.',
     '' => 'Only their own records.',
 ];
@@ -55,7 +55,7 @@ const DOCUMENT_ROLE_ACTIONS = ['specialorder.generate', 'specialorder.numbering'
 
 // Roles that open Special Orders and COEs without editing them. To let a role edit again, take it out of this list (to be confirmed with HR).
 const DOCUMENT_VIEW_ONLY_ROLES = ['hr_head', 'admin'];
-// What counts as editing. Verifying and declining a request stay allowed; the signed copy is sent by the employee who asked (signed_copy_refusal).
+// What counts as editing. Verifying and declining a request stay allowed; the signed copy is sent by the Secretary (signed_copy_refusal).
 const DOCUMENT_EDIT_ACTIONS = ['specialorder.generate', 'specialorder.update', 'specialorder.numbering', 'coe.update'];
 
 /* Why this person can't edit Special Orders and COEs in the HR workspace, or '' when they can. */
@@ -65,18 +65,15 @@ function document_view_only(array $user): string
     return 'Your role (' . STAFF_ROLE_LABELS[staff_level($user)] . ') can view Special Orders and COEs but not edit them. Ask the Secretary to make changes.';
 }
 
-/* The signed copy of a COE or Special Order is sent (scanned or uploaded) by the employee who requested it, from their own
-   workspace, once. The roles that prepare these documents can send it too; the view-only roles can't.
+/* The signed copy of a COE or Special Order is scanned (or uploaded) and sent by the Secretary, in the HR workspace. The
+   other roles that prepare these documents can stand in for them (Office Head, Temporary, Developer, Super Admin); the
+   view-only roles and the employee who requested it can't.
    Why this person can't send request $id's signed copy, or '' when they can. */
 const SIGNED_COPY_ACTIONS = ['specialorder.sign' => 'id', 'coe.send' => 'requestId']; // action => the field with the request
 function signed_copy_refusal(array $user, int $id): string
 {
-    $r = q("SELECT emp_id, so_group_id, coe_document_id, signed_at FROM employee_requests WHERE id = ? AND request_type IN ('coe', 'special_order')", [$id])->fetch();
-    if (!$r) return 'That request no longer exists.';
-    if (is_admin($user)) return document_view_only($user) === '' ? '' : 'The employee who requested it sends the signed copy, from their own workspace.';
-    // Someone added to a group Special Order has a row of their own (so_group_id), but didn't request it.
-    if ($r['so_group_id'] || (int) $r['emp_id'] !== (int) ($user['employeeId'] ?? 0)) return 'Only the employee who requested it can send the signed copy.';
-    return $r['signed_at'] || $r['coe_document_id'] ? 'The signed copy was already sent. If it’s the wrong file, ask the Secretary or the Office Head to reopen the request.' : '';
+    if (!is_admin($user) || document_view_only($user) !== '') return 'The Secretary scans and sends the signed copy. Give them the signed document.';
+    return q("SELECT 1 FROM employee_requests WHERE id = ? AND request_type IN ('coe', 'special_order')", [$id])->fetchColumn() ? '' : 'That request no longer exists.';
 }
 
 /* Reopening an archived COE or Special Order whose signed copy was a mistake (act_signed_copy_reopen): the Office Head

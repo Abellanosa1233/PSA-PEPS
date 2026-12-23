@@ -32,7 +32,7 @@ if ($selectedId === 0) {
 }
 $pageRows = paginate($requests, 'p', 10);
 $canVerify = is_coe_focal($state['user']);
-$viewOnly = document_view_only($state['user']); // HR Head and Admin / HR: no Edit request, and the employee sends the signed copy
+$viewOnly = document_view_only($state['user']); // HR Head and Admin / HR: no Edit request, and the Secretary sends the signed copy
 $selfId = (int) ($state['user']['selfEmployeeId'] ?? 0);
 $verifyError = ($formError['shared']['action'] ?? '') === 'coe.verify' ? $formError['shared'] : [];
 $editError = ($formError['shared']['action'] ?? '') === 'coe.update' ? $formError['shared'] : [];

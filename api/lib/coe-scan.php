@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /* "Scan with phone": the signed copy of a COE or a Special Order, photographed with a phone by the
-   employee who requested it, or the roles that prepare them (signed_copy_refusal). The desktop shows a QR code,
+   Secretary, or the other roles that prepare them (signed_copy_refusal). The desktop shows a QR code,
    the phone scans the pages (views/pages/coe-scan.php), and the PDF waits in coe_scans until it is sent from the desktop
    (act_coe_send, act_special_order_sign). It began with the COE, hence the names. */
 
