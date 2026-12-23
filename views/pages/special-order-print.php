@@ -27,11 +27,14 @@ if ($order && $isAdmin && isset($_GET['rev']) && is_numeric($_GET['rev'])) {
     $past = special_order_at_revision($state, $order, (int) $_GET['rev']);
     if ($past) { $state = $past['state']; $order = $past['order']; }
 }
-// A request HR hasn't prepared yet is shown as a DRAFT, like a certificate preview: the employee's
-// details on the office's template, with the number, date and signatory filled in when HR prepares it.
-$draft = $order && !$order['generatedAt'] && special_order_stage($order) === 'requested';
+// Shown as a DRAFT, which can't be printed for signing, until the Secretary has approved it. Before the employee fills in the SO,
+// it's their details on the office's template, without a number.
+$stage = $order ? special_order_stage($order) : '';
+$canPrint = is_admin($user) || $stage === 'signed'; // the Secretary prints it for the CSS
+$unfilled = $order && !$order['generatedAt'] && $stage === 'requested';
+$draft = $unfilled || (!$past && in_array($stage, ['for_review', 'returned'], true));
 $doc = $order && ($order['generatedAt'] || $draft) ? special_order_document($state, $order) : null;
-if ($draft) {
+if ($unfilled) {
     $doc['number'] = '(to be assigned)';
     $doc['meta']['refNo'] = '';
 }
@@ -70,11 +73,11 @@ if ($draft) {
         <a class="btn" href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a>
         <?php if ($doc): ?>
             <?php if ($past): ?><a class="btn" href="<?= h(page_url('special-order-print', ['id' => $doc['id']])) ?>">Current version</a><?php endif; ?>
-            <?php if ($isAdmin && document_view_only($user) === '' && !$doc['signed'] && !$past): ?><a class="btn<?= $draft ? ' primary' : '' ?>" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>"><?= $draft ? 'Prepare SO' : 'Edit' ?></a><?php endif; ?>
-            <?php if (!$draft): ?><button class="btn primary" type="button" onclick="window.print()">Print SO/RTA</button><?php endif; ?>
+            <?php if ($isAdmin && document_view_only($user) === '' && !$doc['signed'] && !$past): ?><a class="btn" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>"><?= $unfilled ? 'Prepare SO' : 'Edit' ?></a><?php endif; ?>
+            <?php if (!$draft && $canPrint): ?><button class="btn primary" type="button" onclick="window.print()">Print SO/RTA</button><?php endif; ?>
         <?php endif; ?>
     </div>
-    <?php if ($doc && !$draft): ?>
+    <?php if ($doc && !$draft && $canPrint): ?>
         <aside class="print-guide" aria-label="Print instructions">
             <strong class="print-guide-title">Print setup</strong>
             <span>3 pages: Special Order, Request for Travel Authority, and participant list.</span>
@@ -87,9 +90,9 @@ if ($draft) {
     <div class="empty"><strong><?= $order && special_order_stage($order) === 'declined' ? 'This Special Order request was declined.' : 'This Special Order was not found.' ?></strong><p><a href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a></p></div>
 <?php else: ?>
     <?php if ($draft): ?>
-        <p class="draft-note"><strong>Preview.</strong> This is how the Special Order will look. <?= $isAdmin
-            ? 'Choose <b>Prepare SO</b> to complete it: the SO number, date and signatory are set then, and it can be printed for signing.'
-            : 'HR hasn’t prepared it yet. The SO number, date and signatory are set when HR does, and then you can print it.' ?></p>
+        <p class="draft-note"><strong>Preview.</strong> <?= $unfilled
+            ? ($isAdmin ? 'The employee hasn’t filled in this SO yet.' : 'This is how your Special Order will look. Next, fill it in and send it to the Secretary.')
+            : ($isAdmin ? 'Check it, then open the request and choose <b>Approve for printing</b>. It can be printed for the CSS’s signature after that.' : 'The Secretary reviews it first, then prints it for the CSS’s signature.') ?></p>
     <?php endif; ?>
     <?php if ($past): ?>
         <p class="past-note"><strong>Revision <?= (int) $past['revision'] ?></strong>, saved <?= h(date('M j, Y g:i A', strtotime($past['savedAt']))) ?><?= $past['savedBy'] !== '' ? ' by ' . h($past['savedBy']) : '' ?>. This is an earlier version of the Special Order, kept for the record; the current one may differ.</p>

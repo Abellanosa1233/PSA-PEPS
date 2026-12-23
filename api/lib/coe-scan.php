@@ -37,12 +37,12 @@ function ensure_coe_scan_table(): void
 function coe_scan_lock_request(int $id): void
 {
     ensure_special_orders();
-    $r = q("SELECT request_type, status, so_group_id, generated_at, signed_at FROM employee_requests WHERE id=? AND request_type IN ('coe', 'special_order') FOR UPDATE", [$id])->fetch();
+    $r = q("SELECT request_type, status, so_group_id, generated_at, signed_at, so_reviewed_at FROM employee_requests WHERE id=? AND request_type IN ('coe', 'special_order') FOR UPDATE", [$id])->fetch();
     if (!$r) fail('That request no longer exists.', 404);
     if ($r['request_type'] !== 'special_order') return;
     if ($r['so_group_id'] !== null) fail('This person is a participant of another Special Order. Open that Special Order instead.', 409);
     if ($r['signed_at']) fail('The signed copy of this Special Order was already sent.', 409);
-    if (!$r['generated_at'] || $r['status'] === 'rejected') fail('This Special Order isn’t ready for its signed copy.', 409);
+    if (!$r['generated_at'] || !$r['so_reviewed_at'] || $r['status'] === 'rejected') fail('This Special Order isn’t ready for its signed copy.', 409);
 }
 
 function coe_scan_pair(int $id, int $userId, string $sessionHash): array

@@ -16,7 +16,8 @@ function so_document_assets(bool $edit = false): void
     }
 }
 
-function so_format_toolbar(): void
+/* $export: PDF, Word and Print, once the Secretary approved the SO for printing. */
+function so_format_toolbar(bool $export = true): void
 {
     if (!function_exists('icon')) require_once __DIR__ . '/icons.php';
     echo '<div class="so-format-toolbar" role="toolbar" aria-label="Text formatting">'
@@ -45,10 +46,10 @@ function so_format_toolbar(): void
         . '<button type="button" data-so-action="insertOrderedList" aria-label="Numbered list" title="Numbered list">1≡</button>'
         . '<button type="button" data-so-action="outdent" aria-label="Decrease indent" title="Decrease indent">⇤</button>'
         . '<button type="button" data-so-action="indent" aria-label="Increase indent" title="Increase indent">⇥</button></span>'
-        . '<span class="so-tool-group" role="group" aria-label="Export and print">'
+        . (!$export ? '' : '<span class="so-tool-group" role="group" aria-label="Export and print">'
         . '<button type="button" data-so-export-pdf aria-label="Download as PDF" title="Download the current document as a PDF">PDF</button>'
         . '<button type="button" data-so-export-docx aria-label="Download Word document" title="Download Word document">DOCX</button>'
-        . '<button type="button" data-so-print aria-label="Print preview" title="Print preview" class="so-tool-icon">' . icon('printer', 16) . '<span>Print</span></button></span>'
+        . '<button type="button" data-so-print aria-label="Print preview" title="Print preview" class="so-tool-icon">' . icon('printer', 16) . '<span>Print</span></button></span>')
         . '<input type="file" accept="image/png,image/jpeg,image/webp" data-so-image hidden>'
         . '</div>';
 }

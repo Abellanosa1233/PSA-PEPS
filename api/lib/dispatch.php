@@ -10,6 +10,7 @@ function action_handler(string $action): string
         // Special Orders: HR/secretary; employees only as allowed in authorize_action (edit their own SO)
         'specialorder.generate' => 'act_special_order_generate', 'specialorder.email' => 'act_special_order_email',
         'specialorder.update' => 'act_special_order_update', 'specialorder.numbering' => 'act_special_order_numbering',
+        'specialorder.review' => 'act_special_order_review', 'specialorder.return' => 'act_special_order_return', // the Secretary checks the SO the employee filled in
         'coe.request' => 'act_coe_request',
         'signedcopy.reopen' => 'act_signed_copy_reopen', // the Office Head and the Secretary (can_reopen_signed_copy)
         'coe.update' => 'act_coe_update',
@@ -106,30 +107,31 @@ function authorize_action(string $action, array &$in, array $user): void
             return;
 
         case 'specialorder.update':
-            // Employees may correct a Special Order they are on, like HR: until it's signed. "id" is the SO
+            // Employees may correct a Special Order they are on until the Secretary approves it for printing. "id" is the SO
             // itself (the lead request); for a group SO the change applies to every participant, as for HR.
             $leadId = (int) ($in['id'] ?? 0);
-            $request = q("SELECT emp_id, status, generated_at, signed_at FROM employee_requests WHERE id = ? AND request_type = 'special_order' AND so_group_id IS NULL", [$leadId])->fetch();
+            $request = q("SELECT emp_id, status, generated_at, signed_at, so_reviewed_at FROM employee_requests WHERE id = ? AND request_type = 'special_order' AND so_group_id IS NULL", [$leadId])->fetch();
             $onIt = $request && q('SELECT COUNT(*) FROM employee_requests WHERE (id = ? OR so_group_id = ?) AND emp_id = ?', [$leadId, $leadId, $me])->fetchColumn();
             if (!$onIt) fail('You can only edit your own Special Orders.', 403);
             if ($request['signed_at']) fail('This Special Order is already signed, so it can no longer be edited. Contact your HR administrator for changes.', 403);
             if ($request['status'] === 'rejected') fail('This request was declined, so it can no longer be edited.', 403);
+            if ($request['so_reviewed_at']) fail(SO_REVIEWED_REASON, 403);
             // Adding people to a prepared SO: the person who requested it, like on the request form.
             if (!empty($in['persons']) && $request['generated_at'] && (int) $request['emp_id'] !== $me) fail('Only the person who requested this Special Order can add people to it.', 403);
             return;
 
         case 'specialorder.generate':
-            // Employees on a Special Order may edit the SO/RTA document like HR ("Edit SO"), once HR has
-            // prepared it and until it's signed. HR keeps the SO number and the header logo for all SOs.
+            // The employee who asked fills in the SO/RTA document; from then on everyone on it may edit it, until the
+            // Secretary approves it for printing. The Secretary keeps the SO number and the header logo for all SOs.
             // Participants can be added and removed here (never the requester: act_special_order_generate
             // keeps them), with each one's accommodation and travel time.
             $leadId = (int) ($in['id'] ?? 0);
-            $so = q("SELECT so_number, status, generated_at, signed_at FROM employee_requests WHERE id = ? AND request_type = 'special_order' AND so_group_id IS NULL", [$leadId])->fetch();
+            $so = q("SELECT so_number, status, generated_at, signed_at, so_reviewed_at FROM employee_requests WHERE id = ? AND request_type = 'special_order' AND so_group_id IS NULL", [$leadId])->fetch();
             $people = $so ? q('SELECT emp_id, so_accommodation, so_travel_time FROM employee_requests WHERE id = ? OR so_group_id = ?', [$leadId, $leadId])->fetchAll() : [];
             if (!in_array($me, array_map('intval', array_column($people, 'emp_id')), true)) fail('You can only edit Special Orders you are on.', 403);
             if ($so['signed_at']) fail('This Special Order is already signed, so it can no longer be edited. Contact your HR administrator for changes.', 403);
             if ($so['status'] === 'rejected') fail('This request was declined, so it can no longer be edited.', 403);
-            if (!$so['generated_at']) fail('HR has not prepared this Special Order yet. You can still correct your request with Edit request.', 403);
+            if ($so['so_reviewed_at']) fail(SO_REVIEWED_REASON, 403);
             $in['soNumber'] = (string) $so['so_number'];
             unset($in['resetSoLogo']);
             return;

@@ -27,12 +27,16 @@ const SO_FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24];
    AND PERSONNEL" (listing more names would crowd the paper). There is no limit on how many persons an SO lists. */
 const SO_NAMED_PEOPLE = 3;
 
+const SO_REVIEWED_REASON = 'The Secretary already checked this Special Order for printing, so it can no longer be edited. If something is wrong, ask the Secretary to return it to you.';
+
 /* Special Orders (SO / RTA), from request to the employee's inbox:
      1. The employee requests an SO (My workspace → Special Orders).
-     2. The secretary (an HR administrator account) generates the SO/RTA document and prints
-        it for the CSS's signature.
-     3. The secretary uploads the signed copy: it is stored and emailed to the employee.
-     4. The activity and the employee's name are put on the calendar (Overview) for each day.
+     2. The employee fills in the SO/RTA document itself (special-order-edit) and sends it to the Secretary.
+     3. The Secretary reviews it: approves it for printing, or returns it with what to fix (act_special_order_review,
+        act_special_order_return). The approved SO is printed and signed by the CSS on paper.
+     4. The Secretary scans or uploads the signed copy: it is stored and emailed to everyone on it.
+     5. The activity and the employee's name are put on the calendar (Overview) for each day.
+   The Secretary can still prepare an SO for an employee who hasn't filled it in; that one needs no review.
    The work happens on employee_requests rows with request_type = 'special_order'. */
 
 /* Adds the SO columns to employee_requests (older databases, and fresh installs before the
@@ -67,11 +71,19 @@ function ensure_special_orders(): void
         'so_accommodation' => 'VARCHAR(10) NULL',  // LIVE-OUT / LIVE-IN, per participant
         'so_travel_time' => 'VARCHAR(10) NULL',    // INCLUSIVE / EXCLUSIVE, per participant
         'so_added_by_hr' => 'TINYINT(1) NOT NULL DEFAULT 0', // listed by the secretary, not requested by the employee
+        // The Secretary's review of the SO the employee filled in (on the SO's own row).
+        'so_submitted_at' => 'DATETIME NULL',      // last sent to the Secretary
+        'so_reviewed_at' => 'DATETIME NULL',       // approved for printing; the employee can't edit it from then on
+        'so_reviewed_name' => 'VARCHAR(120) NULL',
+        'so_returned_at' => 'DATETIME NULL',       // sent back and not fixed yet
+        'so_return_note' => 'VARCHAR(500) NULL',   // what to fix, kept after it's sent again
     ] as $name => $definition) {
         if (!isset($cols[$name])) $add[] = "ADD COLUMN $name $definition";
     }
     if (!isset($cols['so_group_id'])) $add[] = 'ADD INDEX idx_employee_request_so_group (so_group_id)';
     if ($add) q('ALTER TABLE employee_requests ' . implode(', ', $add));
+    // SOs prepared before there was a review were prepared by the Secretary: nothing left to review.
+    if (!isset($cols['so_reviewed_at'])) q("UPDATE employee_requests SET so_reviewed_at = generated_at WHERE request_type = 'special_order' AND generated_at IS NOT NULL");
     // Requests no longer hold an SO number (it's given when HR generates the SO): clear the ones older
     // requests were stamped with, which could repeat and block HR from saving.
     q("UPDATE employee_requests SET so_number = NULL WHERE request_type = 'special_order' AND generated_at IS NULL AND so_number IS NOT NULL");
@@ -105,7 +117,8 @@ function special_order_header_logo_source(): string
 function special_order_share_documents(array $requests): array
 {
     $byId = array_column($requests, null, 'id');
-    $shared = ['soNumber', 'soTitle', 'soOffice', 'soBody', 'soMeta', 'signatoryName', 'signatoryTitle', 'preparedBy', 'generatedAt', 'signedAt', 'hasSignedFile', 'calendarAdded'];
+    $shared = ['soNumber', 'soTitle', 'soOffice', 'soBody', 'soMeta', 'signatoryName', 'signatoryTitle', 'preparedBy', 'generatedAt', 'signedAt', 'hasSignedFile', 'calendarAdded',
+        'submittedAt', 'reviewedAt', 'reviewedBy', 'returnedAt', 'returnNote'];
     foreach ($requests as &$r) {
         $lead = $r['groupId'] !== null ? ($byId[$r['groupId']] ?? null) : null;
         if ($lead) {
@@ -353,23 +366,27 @@ function special_order_request_draft(array $in, string $purpose, string $destina
     return ['number' => $number, 'office' => $office, 'body' => $body, 'signatoryName' => $signatoryName, 'signatoryTitle' => $signatoryTitle, 'meta' => $meta];
 }
 
-/* Where an SO is in the four steps: requested → for_signature → signed (or declined). */
+/* Where an SO is: requested (the employee fills in the SO next) → for_review (the Secretary checks it) → for_signature →
+   signed, or returned to the employee, or declined. */
 function special_order_stage(array $request): string
 {
     if ($request['status'] === 'rejected') return 'declined';
     if (!empty($request['signedAt'])) return 'signed';
-    if (!empty($request['generatedAt'])) return 'for_signature';
-    return 'requested';
+    if (empty($request['generatedAt'])) return 'requested';
+    if (!empty($request['reviewedAt'])) return 'for_signature';
+    return !empty($request['returnedAt']) ? 'returned' : 'for_review';
 }
 
 function special_order_stage_badge(string $stage): void
 {
     [$label, $style] = [
-        'requested' => ['Requested', 'warn'],
+        'requested' => ['SO to fill in', 'warn'],
+        'for_review' => ['For Secretary’s review', 'warn'],
+        'returned' => ['Returned to fix', 'bad'],
         'for_signature' => ['For CSS signature', ''],
         'signed' => ['Signed', 'ok'],
         'declined' => ['Declined', 'bad'],
-    ][$stage] ?? ['Requested', 'warn'];
+    ][$stage] ?? ['SO to fill in', 'warn'];
     echo '<span class="badge ' . h($style) . '">' . h($label) . '</span>';
 }
 
@@ -827,7 +844,8 @@ function special_order_meta(?string $json): array
 function special_order_row(int $id): array
 {
     ensure_special_orders();
-    $row = q("SELECT id, emp_id, status, start_date, end_date, purpose, destination, details, generated_at, signed_at, calendar_added, so_number, so_group_id
+    $row = q("SELECT id, emp_id, status, start_date, end_date, purpose, destination, details, generated_at, signed_at, calendar_added, so_number, so_group_id,
+                     so_reviewed_at, so_returned_at
               FROM employee_requests WHERE id = ? AND request_type = 'special_order'", [$id])->fetch();
     if (!$row) fail('That Special Order request no longer exists.', 404);
     if ($row['so_group_id'] !== null && !q('SELECT COUNT(*) FROM employee_requests WHERE id = ?', [$row['so_group_id']])->fetchColumn()) {
@@ -862,8 +880,9 @@ function special_order_participants(int $leadId): array
               WHERE r.id = ? OR r.so_group_id = ? ORDER BY e.last_name, e.first_name", [$leadId, $leadId])->fetchAll();
 }
 
-/* Step 2: the secretary drafts the SO/RTA and picks its participants. Saving again edits the
-   draft (and the participants) until it is signed. */
+/* Step 2: the employee fills in the SO/RTA and picks its participants, which sends it to the Secretary for review; saving again
+   edits it until it's approved (authorize_action). The Secretary can edit it until it is signed, and an SO they prepare
+   themselves needs no review. */
 function act_special_order_generate(array $in, array $user, ?array $logoUpload = null): array
 {
     $row = special_order_row(int_in($in, 'id'));
@@ -963,19 +982,21 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
     }
 
     $leadId = (int) $row['id'];
+    $staff = is_admin($user);
+    $accepted = $staff && (!$row['generated_at'] || $row['so_reviewed_at']); // prepared by the Secretary, or already reviewed
+    $sent = !$staff && (!$row['generated_at'] || $row['so_returned_at']);     // the employee sends it (again) for review
     db()->beginTransaction();
-    // Generating the order means the secretary accepted the request, so a pending one counts as approved.
     [$acc, $tt] = $columns((int) $row['emp_id']);
     q("UPDATE employee_requests SET so_number=?, so_title='Special Order', so_office=?, so_body=?, signatory_name=?, signatory_title=?, so_meta=?,
-         so_accommodation=?, so_travel_time=?, generated_at=COALESCE(generated_at, NOW()), generated_by=?,
-         decision_role=IF(status='pending', 'hr_admin', decision_role), decided_by_user_id=IF(status='pending', ?, decided_by_user_id),
-         decided_at=IF(status='pending', NOW(), decided_at), status='approved' WHERE id=?",
-        [$number, $office, $body, $signatory, $signatoryTitle, json_encode($meta), $acc, $tt, $user['id'], $user['id'], $leadId]);
+         so_accommodation=?, so_travel_time=?, generated_at=COALESCE(generated_at, NOW()), generated_by=COALESCE(generated_by, ?) WHERE id=?",
+        [$number, $office, $body, $signatory, $signatoryTitle, json_encode($meta), $acc, $tt, $user['id'], $leadId]);
+    if ($accepted) special_order_accept($leadId, $user);
+    if ($sent) q('UPDATE employee_requests SET so_submitted_at=NOW(), so_returned_at=NULL WHERE id=?', [$leadId]);
     q('UPDATE employee_requests SET start_date=?, end_date=? WHERE id=? OR so_group_id=?', [$row['start_date'], $row['end_date'], $leadId, $leadId]);
     special_order_follow_details($leadId, $oldDetails, ['start' => $row['start_date'], 'end' => $row['end_date']] + $oldDetails);
     $members = [];
     foreach (q('SELECT id, emp_id, so_added_by_hr FROM employee_requests WHERE so_group_id = ?', [$leadId])->fetchAll() as $m) $members[(int) $m['emp_id']] = $m;
-    // Taken off the list: rows HR added are removed; an employee's own request goes back to "To generate".
+    // Taken off the list: rows HR added are removed; an employee's own request stands alone again.
     foreach ($members as $empId => $m) {
         if (in_array($empId, $chosen, true)) continue;
         if ((int) $m['so_added_by_hr']) q('DELETE FROM employee_requests WHERE id = ?', [$m['id']]);
@@ -1004,14 +1025,66 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
             request_actor_stamp('employee_requests', (int) db()->lastInsertId(), $user); // added to the SO by HR
         }
     }
-    set_setting('soDefaults', [
+    if ($staff) set_setting('soDefaults', [ // what the next SO starts with: the Secretary's, not each employee's
         'office' => $office, 'to' => $meta['to'], 'forLine' => $meta['forLine'], 'signatoryName' => $signatory, 'signatoryTitle' => $signatoryTitle,
         'signatoryDesignation' => $meta['signatoryDesignation'], 'initials' => $meta['initials'],
         'preparedName' => $meta['preparedName'], 'preparedTitle' => $meta['preparedTitle'], 'footer' => $meta['footer'], 'routing' => $meta['routing'],
     ]);
     special_order_record_revision($leadId, $user, 'generate');
     db()->commit();
-    return ['id' => $leadId, 'participants' => count($chosen)];
+    return ['id' => $leadId, 'participants' => count($chosen), 'sent' => $sent];
+}
+
+/* Marks an SO as reviewed (ready to print for the CSS) and its request as accepted. */
+function special_order_accept(int $leadId, array $user): void
+{
+    q("UPDATE employee_requests SET so_reviewed_at=COALESCE(so_reviewed_at, NOW()), so_reviewed_name=COALESCE(so_reviewed_name, ?), so_returned_at=NULL,
+         decision_role=IF(status='pending', 'hr_admin', decision_role), decided_by_user_id=IF(status='pending', ?, decided_by_user_id),
+         decided_at=IF(status='pending', NOW(), decided_at), status='approved' WHERE id=?",
+        [mb_substr(trim((string) ($user['name'] ?? '')), 0, 120), $user['id'], $leadId]);
+}
+
+/* Step 3: the Secretary (or a role that stands in: DOCUMENT_EDIT_ACTIONS, view-only roles can't) checked the SO: it can be
+   printed for the CSS. $in['revision'] is the version they looked at, so an edit made meanwhile isn't approved unseen. */
+function act_special_order_review(array $in, array $user): array
+{
+    $row = special_order_review_row($in);
+    if ($row['so_reviewed_at']) fail('This Special Order was already approved for printing.', 409);
+    $leadId = (int) $row['id'];
+    $latest = (int) q('SELECT COALESCE(MAX(revision), 0) FROM so_revisions WHERE lead_id = ?', [$leadId])->fetchColumn();
+    if (isset($in['revision']) && (int) $in['revision'] !== $latest) fail('This Special Order was changed after you opened it. Check the new version, then approve it.', 409);
+    db()->beginTransaction();
+    special_order_accept($leadId, $user);
+    q('UPDATE employee_requests SET decided_at=NOW() WHERE id=? OR so_group_id=?', [$leadId, $leadId]); // everyone on it is told now
+    special_order_record_revision($leadId, $user, 'review');
+    db()->commit();
+    return ['id' => $leadId];
+}
+
+/* Step 3, when something is wrong: back to the employee, with what to fix. Also after it was approved (e.g. the CSS found a
+   mistake on the printed copy), until the signed copy is sent. */
+function act_special_order_return(array $in, array $user): array
+{
+    $row = special_order_review_row($in);
+    $note = str_in($in, 'note', 500, true, 'What to fix');
+    if ($row['so_returned_at'] && !$row['so_reviewed_at']) fail('This Special Order was already returned to the employee.', 409);
+    $leadId = (int) $row['id'];
+    ensure_coe_scan_table();
+    db()->beginTransaction();
+    q('UPDATE employee_requests SET so_reviewed_at=NULL, so_reviewed_name=NULL, so_returned_at=NOW(), so_return_note=? WHERE id=?', [$note, $leadId]);
+    q('DELETE FROM coe_scans WHERE request_id=?', [$leadId]); // a scan of the version being replaced
+    special_order_record_revision($leadId, $user, 'return');
+    db()->commit();
+    return ['id' => $leadId];
+}
+
+function special_order_review_row(array $in): array
+{
+    $row = special_order_row(int_in($in, 'id'));
+    if ($row['status'] === 'rejected') fail('This request was declined.', 409);
+    if ($row['signed_at']) fail('This Special Order is already signed.', 409);
+    if (!$row['generated_at']) fail('The employee hasn’t filled in this Special Order yet.', 409);
+    return $row;
 }
 
 /* Parts of the RTA that depend on a choice: "With official vehicle" needs the vehicle (plate number) and
@@ -1060,7 +1133,7 @@ function special_order_check_type(array $employee): void
 /* HR or the employee corrects a request's activity, venue, dates or notes before the SO is signed (the
    "Edit request" button, as on COE requests). Participants added to the SO share these details, so
    their rows are updated too. From the request form (persons=1), the employee can also change who is
-   travelling, until the secretary prepares the SO; after that, who is on it is HR's to change. */
+   travelling, until the SO is filled in; after that, people are taken off in Edit SO. */
 function act_special_order_update(array $in, array $user = []): array
 {
     $row = special_order_row(int_in($in, 'id'));
@@ -1168,7 +1241,7 @@ function special_order_follow_details(int $leadId, array $old, array $new): void
 function act_special_order_sign(array $in, array $user, ?array $file): array
 {
     $row = special_order_row(int_in($in, 'id'));
-    if (!$row['generated_at']) fail('Generate the Special Order first, then upload the signed copy.');
+    if (!$row['generated_at'] || !$row['so_reviewed_at']) fail('Check this Special Order and approve it for printing first, then send the signed copy.');
     if ($row['status'] === 'rejected') fail('This request was declined.');
     $leadId = (int) $row['id'];
     ensure_coe_scan_table();
@@ -1406,13 +1479,14 @@ function ensure_so_revisions(): void
     $checked = true;
 }
 
-const SO_REVISION_ACTIONS = ['request' => 'Requested', 'generate' => 'Saved the SO', 'update' => 'Edited the request', 'add' => 'Added people', 'sign' => 'Uploaded the signed copy', 'reopen' => 'Reopened it'];
+const SO_REVISION_ACTIONS = ['request' => 'Requested', 'generate' => 'Saved the SO', 'update' => 'Edited the request', 'add' => 'Added people', 'sign' => 'Uploaded the signed copy', 'reopen' => 'Reopened it',
+    'review' => 'Approved for printing', 'return' => 'Returned to the employee'];
 
 /* The SO as it is now in the database: its own row, and every person on it with their accommodation and travel time. */
 function special_order_snapshot(int $leadId): array
 {
     $r = q('SELECT emp_id, so_number, so_office, so_body, so_meta, signatory_name, signatory_title, purpose, destination, start_date, end_date,
-                   details, generated_at, signed_at FROM employee_requests WHERE id = ?', [$leadId])->fetch();
+                   details, generated_at, signed_at, so_reviewed_at, so_returned_at FROM employee_requests WHERE id = ?', [$leadId])->fetch();
     if (!$r) return [];
     $people = [];
     foreach (q("SELECT r.id, r.emp_id, r.so_accommodation, r.so_travel_time, e.first_name, e.last_name FROM employee_requests r
@@ -1432,7 +1506,7 @@ function special_order_snapshot(int $leadId): array
         'empId' => (int) $r['emp_id'], 'number' => (string) $r['so_number'], 'office' => (string) $r['so_office'], 'body' => (string) $r['so_body'],
         'meta' => $meta, 'signatoryName' => (string) $r['signatory_name'], 'signatoryTitle' => (string) $r['signatory_title'],
         'purpose' => (string) $r['purpose'], 'destination' => (string) $r['destination'], 'start' => (string) $r['start_date'], 'end' => (string) $r['end_date'],
-        'details' => (string) $r['details'], 'generatedAt' => $r['generated_at'], 'signedAt' => $r['signed_at'], 'people' => $people,
+        'details' => (string) $r['details'], 'generatedAt' => $r['generated_at'], 'signedAt' => $r['signed_at'], 'reviewedAt' => $r['so_reviewed_at'], 'returnedAt' => $r['so_returned_at'], 'people' => $people,
     ];
 }
 
@@ -1487,6 +1561,11 @@ function special_order_revision_changes(array $old, array $new): array
             if (($p[$key] ?? '') !== ($before[$key] ?? '')) $what[] = $label . ' ' . (($before[$key] ?? '') ?: '(blank)') . ' → ' . (($p[$key] ?? '') ?: '(blank)');
         }
         if ($what) $changes[] = $p['name'] . ': ' . implode(', ', $what);
+    }
+    if (array_key_exists('reviewedAt', $old)) { // not in versions from before the review
+        if (empty($old['reviewedAt']) && !empty($new['reviewedAt'])) $changes[] = 'Checked and approved for printing';
+        if (empty($old['returnedAt']) && !empty($new['returnedAt'])) $changes[] = 'Returned to the employee to fix';
+        if (!empty($old['returnedAt']) && empty($new['returnedAt']) && empty($new['reviewedAt'])) $changes[] = 'Sent to the Secretary again';
     }
     if (empty($old['signedAt']) && !empty($new['signedAt'])) $changes[] = 'Signed copy uploaded';
     if (!empty($old['signedAt']) && empty($new['signedAt'])) $changes[] = 'Reopened to replace the signed copy';

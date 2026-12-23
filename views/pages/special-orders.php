@@ -1,9 +1,9 @@
 <?php
 /* Special Orders, laid out like COE requests, for HR and employees alike: "Open requests" and an
    "Archive" (signed or declined SOs); clicking a request opens its details.
-   - HR: Edit request, Prepare SO (the SO/RTA document editor), Print, Send signed copy, Decline.
-   - Employees: their own requests, a short request form (as for a COE), Edit request until it’s
-     signed (like HR), Cancel, Preview SO (the SO on paper; a DRAFT until HR prepares it) and View signed SO.
+   - Employees: their own requests: the request form, then the SO/RTA itself (Fill in the SO), which goes to the Secretary.
+     They can edit both, or cancel, until the Secretary approves it for printing.
+   - The Secretary: review (Edit SO, Return to employee, Approve for printing), Print, Send signed copy.
    All features of the original page are kept: stage filters, SO No., group participants, email status.
    The previous version of this page is kept in special-orders-v1.php: open special-orders?view=classic. */
 if (($_GET['view'] ?? '') === 'classic') {
@@ -33,8 +33,8 @@ $orders = array_values(array_filter($allOrders, function ($r) use ($isAdmin, $me
     if ($isAdmin ? $r['groupId'] !== null : $r['empId'] !== $me) return false;
     return in_array(special_order_stage($r), ['signed', 'declined'], true) === $archive;
 }));
-// The original stage filters, inside each tab: Open = To generate / For CSS signature; Archive = Signed / Declined.
-$stages = $archive ? ['' => 'All', 'signed' => 'Signed', 'declined' => 'Declined'] : ['' => 'All open', 'requested' => 'To generate', 'for_signature' => 'For CSS signature'];
+// The original stage filters, inside each tab: Open = SO to fill in / For review / Returned / For CSS signature; Archive = Signed / Declined.
+$stages = $archive ? ['' => 'All', 'signed' => 'Signed', 'declined' => 'Declined'] : ['' => 'All open', 'requested' => 'SO to fill in', 'for_review' => 'For review', 'returned' => 'Returned', 'for_signature' => 'For CSS signature'];
 $counts = ['' => count($orders)];
 foreach ($orders as $o) { $s = special_order_stage($o); $counts[$s] = ($counts[$s] ?? 0) + 1; }
 $stage = is_string($_GET['stage'] ?? null) && array_key_exists($_GET['stage'], $stages) ? $_GET['stage'] : '';
@@ -71,7 +71,8 @@ $editFields = function (array $o) {
 };
 $steps = [
     ['Request'],
-    ['Generate SO/RTA'],
+    ['Fill in the SO'],
+    ['Secretary’s review'],
     ['Signed & emailed'],
     ['On the calendar'],
 ];
@@ -79,8 +80,8 @@ $steps = [
 <div class="employee-dashboard<?= $isAdmin ? ' so-admin' : '' ?>" id="so-requests-dashboard" data-scan-dashboard>
     <div class="page-head">
         <div><h1>Special Orders</h1><p><?= $isAdmin
-            ? ($viewOnly !== '' ? 'View employee requests, their SO/RTA and the signed copies the employees send.' : 'View employee requests, correct details, prepare the SO/RTA and send the signed copy.')
-            : 'Request a Special Order, correct it until it’s signed, then send the signed copy.' ?></p></div>
+            ? ($viewOnly !== '' ? 'View employee requests, their SO/RTA and the signed copies.' : 'Review the SOs employees fill in, print them for the CSS’s signature and send the signed copy.')
+            : 'Request a Special Order and fill it in. The Secretary reviews it, has it signed and sends you the signed copy.' ?></p></div>
         <?php if ($isAdmin && $viewOnly === ''):
             // SO numbering (act_special_order_numbering): continue after SOs already issued outside the system.
             $thisYear = (int) date('Y');
@@ -127,7 +128,7 @@ $steps = [
     <?php
     card($archive ? 'Archived Special Orders' : ($isAdmin ? 'Special Order requests' : 'My Special Order requests'));
     $headers = $isAdmin ? ['Employee', 'SO No.', 'Activity', 'Dates', $archive ? 'Signed' : 'Submitted', 'Filed by', 'Current stage'] : ['Activity', 'SO No.', 'Venue', 'Dates', $archive ? 'Signed' : 'Submitted', 'Filed by', 'Current stage'];
-    web_table($headers, array_map(function ($o, $index) use ($groups, $nameOf, $fmt, $archive, $isAdmin) {
+    web_table($headers, array_map(function ($o, $index) use ($groups, $nameOf, $fmt, $archive, $isAdmin, $viewOnly) {
         $members = $groups[$o['docId']] ?? [$o];
         $label = $isAdmin ? (count($members) > 1 ? $nameOf($o['empId']) . ' +' . (count($members) - 1) : $nameOf($o['empId'])) : $o['purpose'];
         $open = function () use ($label, $index, $members, $nameOf, $isAdmin) {
@@ -136,7 +137,7 @@ $steps = [
             if ($isAdmin && count($members) > 1) echo '<span class="sub">' . h(count($members) . ' participants: ' . implode(', ', array_slice(array_map(function ($m) use ($nameOf) { return $nameOf($m['empId']); }, $members), 0, 4)) . (count($members) > 4 ? ' +' . (count($members) - 4) . ' more' : '')) . '</span>';
         };
         $when = $archive ? $fmt($o['signedAt'] ?: $o['decidedAt']) : $fmt($o['createdAt']);
-        $status = function () use ($o, $members, $isAdmin) {
+        $status = function () use ($o, $members, $isAdmin, $viewOnly) {
             $stage = special_order_stage($o);
             special_order_stage_badge($stage);
             if ($stage === 'signed') {
@@ -146,14 +147,16 @@ $steps = [
                 else echo '<span class="sub">' . ($o['emailedAt'] ? 'Emailed ' . h(substr($o['emailedAt'], 0, 16)) : 'Not emailed yet') . '</span>';
                 echo '<span class="sub">' . (!empty($o['calendarAdded']) ? 'Added to calendar' : 'Calendar update pending') . '</span>';
             } elseif ($stage === 'for_signature') {
-                echo '<span class="sub">SO/RTA prepared; awaiting CSS signature</span>';
+                echo '<span class="sub">' . ($isAdmin && $viewOnly === '' ? 'Reviewed; print it for the CSS to sign' : 'Reviewed; waiting for the CSS’s signature') . '</span>';
+            } elseif ($stage === 'for_review') {
+                echo '<span class="sub">' . ($o['submittedAt'] ? 'Sent ' . h((new DateTimeImmutable($o['submittedAt']))->format('M j, g:i A')) : 'Waiting for the Secretary') . '</span>';
+            } elseif ($stage === 'returned') {
+                echo '<span class="sub">' . h(mb_strimwidth($o['returnNote'], 0, 80, '…')) . '</span>';
             } elseif ($stage === 'requested') {
                 if ($o['status'] === 'approved') {
                     echo '<span class="sub">Accepted by ' . h($o['decisionRole'] === 'hr_admin' ? 'HR' : 'supervisor') . ($o['decidedBy'] ? ' · ' . h($o['decidedBy']) : '') . '</span>';
-                    echo '<span class="sub">Ready for SO/RTA preparation</span>';
-                } else {
-                    echo '<span class="sub">Awaiting request review</span>';
                 }
+                echo '<span class="sub">' . ($isAdmin ? 'The employee fills in the SO next' : 'Next: fill in the SO') . '</span>';
             }
         };
         $number = special_order_plain_text((string) $o['soNumber']) ?: '—'; // the editor stores it as formatted text
@@ -174,6 +177,7 @@ $steps = [
         $calendarAdded = !empty($o['calendarAdded']);
         $stepComplete = [
             $stage !== 'declined',
+            in_array($stage, ['for_review', 'for_signature', 'signed'], true),
             in_array($stage, ['for_signature', 'signed'], true),
             $stage === 'signed' && $emailComplete,
             $calendarAdded,
@@ -186,15 +190,19 @@ $steps = [
         }
         $stepDescriptions = [
             $stage === 'declined' ? 'Request declined.' : 'Submitted ' . $fmt($o['createdAt']) . '.',
-            $stage === 'declined' ? 'Not started.' : ($stepComplete[1] ? 'SO/RTA generated ' . $fmt($o['generatedAt']) . '.' : ($o['status'] === 'pending' ? 'Awaiting request approval.' : 'Ready for SO/RTA preparation.')),
+            $stage === 'declined' ? 'Not started.' : ($stage === 'returned' ? 'Returned ' . $fmt($o['returnedAt']) . ' to fix.' : ($stepComplete[1] ? 'Filled in ' . $fmt($o['submittedAt'] ?: $o['generatedAt']) . '.' : 'The employee fills in the SO/RTA.')),
+            $stage === 'declined' ? 'Not started.' : ($stepComplete[2] ? 'Approved ' . $fmt($o['reviewedAt']) . ($o['reviewedBy'] !== '' ? ' by ' . $o['reviewedBy'] : '') . '.' : ($stage === 'for_review' ? 'The Secretary checks it.' : 'Starts once the SO is filled in.')),
             $stage === 'declined' ? 'Not started.' : ($stage === 'signed'
                 ? ($emailComplete ? 'Signed copy emailed to all participants.' : 'Signed; email pending for ' . (count($members) - $emailed) . ' participant(s).')
-                : ($stepComplete[1] ? 'Awaiting CSS signature.' : 'Starts after the SO/RTA is prepared.')),
+                : ($stepComplete[2] ? 'For the Secretary to print and the CSS to sign.' : 'Starts after the review.')),
             $stage === 'declined' ? 'Not started.' : ($calendarAdded ? 'Added to the calendar.' : ($stage === 'signed' && $emailComplete ? 'Calendar update pending.' : 'Added after the signed copy is uploaded.')),
         ];
         $errors = array_values(array_filter(array_column($members, 'emailError')));
-        // HR and the employees on it can correct a Special Order until it's signed (a group SO's details are shared by everyone on it).
-        $editable = !in_array($stage, ['signed', 'declined'], true);
+        // The Secretary can correct a Special Order until it's signed, the employees on it until the Secretary approves it (a group
+        // SO's details are shared by everyone on it).
+        $editable = !in_array($stage, $isAdmin ? ['signed', 'declined'] : ['for_signature', 'signed', 'declined'], true);
+        $isLead = $o['docId'] === $o['id'];
+        $canReview = $isAdmin && $viewOnly === '' && in_array($stage, ['for_review', 'returned'], true);
         $canSend = $stage === 'for_signature' && $isAdmin && $viewOnly === ''; // the Secretary, or a role that stands in (signed_copy_refusal)
         ?>
         <dialog class="modal sign-out-dialog wide" id="so-details-<?= $index ?>" aria-labelledby="so-details-title-<?= $index ?>">
@@ -211,9 +219,9 @@ $steps = [
                     <span><strong>Dates</strong><span><?= h(special_order_dates($o['start'], $o['end'])) ?></span></span>
                     <span><strong>Submitted</strong><span><?= h($fmt($o['createdAt'])) ?></span></span>
                     <span><strong>Filed by</strong><span><?= h($o['filedBy'] ?? 'Not recorded') ?></span></span>
-                    <?php if (in_array($stage, ['for_signature', 'signed'], true) && ($o['preparedBy'] ?? $o['decidedBy'])): ?>
-                        <?php // Preparing the SO isn't its approval: that's the CSS's signature on the printed copy. ?>
-                        <span><strong>Prepared by</strong><span><?= h((string) ($o['preparedBy'] ?? $o['decidedBy'])) ?></span></span>
+                    <?php if (!in_array($stage, ['requested', 'declined'], true) && ($o['preparedBy'] ?? $o['decidedBy'])): ?>
+                        <?php // Filling in or reviewing the SO isn't its approval: that's the CSS's signature on the printed copy. ?>
+                        <span><strong>Filled in by</strong><span><?= h((string) ($o['preparedBy'] ?? $o['decidedBy'])) ?></span></span>
                     <?php elseif ($o['decisionRole'] && $stage !== 'declined'): ?>
                         <span><strong>Accepted by</strong><span><?= h(($o['decisionRole'] === 'hr_admin' ? 'HR' : 'Supervisor') . ($o['decidedBy'] ? ' · ' . $o['decidedBy'] : '')) ?></span></span>
                     <?php elseif ($stage === 'declined'): ?>
@@ -255,7 +263,16 @@ $steps = [
                         ? ($emailed === count($members) ? 'Signed copy emailed to ' . (count($members) === 1 ? 'the participant' : 'all ' . count($members) . ' participants') . '.' : 'Emailed to ' . $emailed . ' of ' . count($members) . ($errors ? ' · ' . h($errors[0]) : ''))
                         : ($o['emailedAt'] ? 'The signed copy was emailed to you.' : 'The signed copy is ready to view.') ?></span>
                 <?php elseif (!$isAdmin && $stage === 'for_signature'): ?>
-                    <span class="muted">HR has prepared your Special Order for the CSS’s signature. You can still edit it (Edit SO) or correct the details until it’s signed. Once it’s signed, the Secretary sends the signed copy and you get it by email.</span>
+                    <span class="muted">The Secretary checked your Special Order and prints it for the CSS to sign. Once it’s signed, the Secretary sends the signed copy and you get it by email. If something needs changing, ask the Secretary to return it to you.</span>
+                <?php elseif (!$isAdmin && $stage === 'for_review'): ?>
+                    <span class="muted">Sent to the Secretary for review. You can still correct it until it’s approved for printing.</span>
+                <?php elseif (!$isAdmin && $stage === 'requested' && $isLead): ?>
+                    <span class="muted">Next, choose Fill in the SO: check the document and send it to the Secretary.</span>
+                <?php elseif ($isAdmin && $stage === 'requested'): ?>
+                    <span class="muted">The employee hasn’t filled in the SO yet.<?= $viewOnly === '' ? ' You can also prepare it for them (Prepare SO).' : '' ?></span>
+                <?php endif; ?>
+                <?php if ($o['returnNote'] !== '' && in_array($stage, ['returned', 'for_review'], true)): ?>
+                    <p class="signed-copy-reopened"><strong><?= $stage === 'returned' ? 'Returned on ' . h($fmt($o['returnedAt'])) . ', to fix' : 'Returned earlier, to fix' ?>:</strong> <?= h($o['returnNote']) ?></p>
                 <?php endif; ?>
 
                 <?php if ($isAdmin && !empty($revisions[$o['docId']])): $revs = $revisions[$o['docId']]; ?>
@@ -285,8 +302,8 @@ $steps = [
                     </div>
                 <?php endif; ?>
 
-                <?php if (!$isAdmin && in_array($stage, ['requested', 'for_signature'], true) && $o['docId'] === $o['id'] && $o['empId'] === $me): ?>
-                    <?php // The requester edits the whole request form (persons included); once the SO is prepared, people can only be added. ?>
+                <?php if (!$isAdmin && in_array($stage, ['requested', 'for_review', 'returned'], true) && $o['docId'] === $o['id'] && $o['empId'] === $me): ?>
+                    <?php // The requester edits the whole request form (persons included); once the SO is filled in, people can only be added there. ?>
                     <a class="btn" href="<?= h(page_url('special-order-request', ['id' => $o['id']])) ?>">Edit request</a>
                 <?php elseif ($editable && $viewOnly === ''): ?>
                     <details class="form-disclosure" data-so-edit>
@@ -306,7 +323,7 @@ $steps = [
                 <div class="so-request-doc-actions">
                     <?php if ($stage !== 'declined'): ?>
                         <a class="btn" href="<?= h(page_url('special-order-print', ['id' => $o['id'], 'form' => 'request'])) ?>" target="_blank" rel="noopener" title="The request on the office's paper form, to view or print">Request form</a>
-                        <a class="btn<?= !$isAdmin && $stage === 'requested' ? ' primary' : '' ?>" href="<?= h(page_url('special-order-print', ['id' => $o['id']])) ?>" target="_blank" rel="noopener" title="<?= h($isAdmin ? 'See the SO/RTA on paper' . ($stage === 'requested' ? ' (draft)' : ' and print it') : 'See your Special Order on paper' . ($stage === 'requested' ? ' (draft until HR prepares it)' : '')) ?>">Preview SO</a>
+                        <a class="btn<?= $isAdmin && $stage === 'for_signature' && $viewOnly === '' ? ' primary' : '' ?>" href="<?= h(page_url('special-order-print', ['id' => $o['id']])) ?>" target="_blank" rel="noopener" title="<?= h($isAdmin ? 'See the SO/RTA on paper' . ($stage === 'for_signature' ? ' and print it' : '') : 'See your Special Order on paper' . ($editable ? ' (draft until the Secretary approves it)' : '')) ?>"><?= $isAdmin && $stage === 'for_signature' && $viewOnly === '' ? 'Print SO' : 'Preview SO' ?></a>
                     <?php endif; ?>
                     <?php if ($stage === 'signed' && $o['hasSignedFile']): ?>
                         <a class="btn primary" href="<?= h(page_url('special-order-file', ['id' => $isAdmin ? $o['id'] : $o['docId']])) ?>" target="_blank" rel="noopener">View signed SO</a>
@@ -314,18 +331,27 @@ $steps = [
                 </div>
                 <div class="so-request-primary-actions">
                 <?php if ($isAdmin): ?>
-                    <?php if ($stage === 'requested' && $o['status'] === 'pending' && decision_allowed((int) $o['empId'])) action_button('employee.request.decide', 'Decline', ['id' => $o['id'], 'status' => 'rejected']); ?>
+                    <?php if (in_array($stage, ['requested', 'for_review', 'returned'], true) && $o['status'] === 'pending' && decision_allowed((int) $o['empId'])) action_button('employee.request.decide', 'Decline', ['id' => $o['id'], 'status' => 'rejected']); ?>
                     <?php if ($editable && $viewOnly === ''): ?>
-                        <a class="btn primary" href="<?= h(page_url('special-order-edit', ['id' => $o['id']])) ?>"><?= $stage === 'requested' ? 'Prepare SO' : 'Edit SO' ?></a>
+                        <a class="btn" href="<?= h(page_url('special-order-edit', ['id' => $o['id']])) ?>"><?= $stage === 'requested' ? 'Prepare SO' : 'Edit SO' ?></a>
                     <?php endif; ?>
+                    <?php if ($viewOnly === '' && in_array($stage, ['for_review', 'for_signature'], true)): ?>
+                        <details class="form-disclosure" data-form-dialog="confirm"><summary class="btn">Return to employee</summary>
+                            <p>The employee gets it back with your note, fixes it and sends it again.<?= $stage === 'for_signature' ? ' Any copy already printed can no longer be used.' : '' ?></p>
+                            <?php post_form('specialorder.return', ['id' => $o['id']]); ?>
+                            <label class="field full"><span>What needs fixing? The employee will see this.</span><textarea class="input" name="note" rows="3" maxlength="500" required placeholder="e.g. Add the driver’s name"></textarea></label>
+                            <?php end_form('Return to employee'); ?>
+                        </details>
+                    <?php endif; ?>
+                    <?php if ($canReview) action_button('specialorder.review', 'Approve for printing', ['id' => $o['id'], 'revision' => (int) ($revisions[$o['docId']][0]['revision'] ?? 0)]); ?>
                     <?php if ($stage === 'signed'): ?>
                         <?php action_button('specialorder.email', $emailed === count($members) ? 'Resend email' : 'Send email', ['id' => $o['id']]); ?>
                         <?php if (can_reopen_signed_copy($user)) signed_copy_reopen_form((int) $o['id'], false); ?>
                     <?php endif; ?>
                 <?php else: ?>
-                    <?php if ($stage === 'requested' && $o['status'] === 'pending') confirm_action('employee.request.cancel', 'Cancel request', 'Cancel this Special Order request?', ['id' => $o['id'], 'empId' => $o['empId']]); ?>
-                    <?php if ($stage === 'for_signature'): ?>
-                        <a class="btn primary" href="<?= h(page_url('special-order-edit', ['id' => $o['docId']])) ?>" title="Edit the Special Order document until it’s signed">Edit SO</a>
+                    <?php if ($isLead && in_array($stage, ['requested', 'for_review', 'returned'], true) && $o['status'] === 'pending') confirm_action('employee.request.cancel', 'Cancel request', 'Cancel this Special Order request?', ['id' => $o['id'], 'empId' => $o['empId']]); ?>
+                    <?php if ($editable && ($isLead || $stage !== 'requested')): ?>
+                        <a class="btn primary" href="<?= h(page_url('special-order-edit', ['id' => $o['docId']])) ?>"><?= ['requested' => 'Fill in the SO', 'returned' => 'Fix the SO'][$stage] ?? 'Edit SO' ?></a>
                     <?php endif; ?>
                 <?php endif; ?>
                 <?php if ($canSend): ?>

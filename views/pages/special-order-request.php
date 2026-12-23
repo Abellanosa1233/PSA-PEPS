@@ -1,10 +1,10 @@
 <?php
 /* Employee request: the office's paper form "Request for Special Order for Authority to Travel"
    (date of file, the persons travelling, purpose, date and place of travel, requested by and the
-   approving officer). The secretary drafts the full SO/RTA from it (special-order-edit); a printable
+   approving officer). Next the employee fills in the SO/RTA made from it (special-order-edit); a printable
    copy of the request is at special-order-print?id=…&form=request. Any number of persons can travel on one SO.
-   ?id=… opens the employee's own submitted request to edit it (specialorder.update). Before the secretary prepares the SO
-   everything can change; after, until the CSS signs it, the details can be corrected and more people added. */
+   ?id=… opens the employee's own submitted request to edit it (specialorder.update). Before the SO is filled in
+   everything can change; after, until the Secretary approves it for printing, the details can be corrected and more people added. */
 $me = (int) $user['employeeId'];
 $self = null;
 foreach ($state['employees'] as $e) if ($e['id'] === $me) $self = $e;
@@ -22,11 +22,11 @@ if ($editId) {
         if ($r['id'] === $editId && $r['type'] === 'special_order' && $r['empId'] === $me && $r['groupId'] === null) $editing = $r;
     }
     $editStage = $editing ? special_order_stage($editing) : '';
-    if (!$editing || !in_array($editStage, ['requested', 'for_signature'], true)): ?>
+    if (!$editing || !in_array($editStage, ['requested', 'for_review', 'returned'], true)): ?>
         <div class="page-head"><div><h1>Edit Special Order request</h1></div></div>
         <p class="card web-message"><?= !$editing ? 'This request was not found.'
             : ($editStage === 'declined' ? 'This request was declined, so it can no longer be edited.'
-            : 'This Special Order is already signed, so it can no longer be edited. Contact your HR administrator for changes.') ?>
+            : ($editStage === 'for_signature' ? h(SO_REVIEWED_REASON) : 'This Special Order is already signed, so it can no longer be edited. Contact your HR administrator for changes.')) ?>
             <a href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a></p>
         <?php return;
     endif;
@@ -37,11 +37,12 @@ if ($editId) {
             'p' => $editStage === 'requested' ? array_map('strval', (array) ($editing['soMeta']['proposedParticipants'] ?? [])) : []];
     }
 }
-// On a prepared SO the people already on it are fixed (HR changes them in Edit SO); more can be added.
+// On a prepared SO the people already on it are fixed (they're taken off in Edit SO); more can be added.
 // Read from the database: an employee's own state only holds their team (scope_state_to_employee),
 // but anyone in the office can travel with them. Only names and positions are used here.
 $onSo = [];
-if ($editing && $editStage === 'for_signature') {
+$filled = $editing && $editStage !== 'requested';
+if ($filled) {
     $onSo = array_map('intval', q("SELECT emp_id FROM employee_requests WHERE so_group_id = ? AND request_type = 'special_order' AND emp_id <> ?", [$editing['id'], $me])->fetchAll(PDO::FETCH_COLUMN));
 }
 $defaults = special_order_defaults();
@@ -62,10 +63,10 @@ $value = function (string $key, string $fallback = '') use ($draft): string { re
         <div>
             <h1><?= $editing ? 'Edit Special Order request' : 'Request Special Order' ?></h1>
             <p><?= $editing
-                ? ($editStage === 'for_signature'
-                    ? 'HR has prepared the SO from this request. Until the CSS signs it you can still correct the details and add people who will travel with you; they are added to the SO. To take someone off, ask HR.'
-                    : 'Change anything on your request and save it. It stays the same request: there is no need to submit a new one. You can edit it until the secretary prepares the SO.')
-                : 'Fill in the Request for Special Order for Authority to Travel. The secretary prepares the SO/RTA from it for the CSS’s signature; the signed copy is emailed to everyone on it.' ?></p>
+                ? ($filled
+                    ? 'Until the Secretary approves the SO for printing you can still correct the details and add people who will travel with you; they are added to the SO. To take someone off, use Edit SO.'
+                    : 'Change anything on your request. It stays the same request: there is no need to submit a new one. Next, you fill in the SO.')
+                : 'Step 1: fill in the Request for Special Order for Authority to Travel. Next, you check and complete the SO itself, then the Secretary reviews it.' ?></p>
         </div>
         <div class="actions"><a class="btn" href="<?= h(page_url('special-orders', ['clear' => 1])) ?>">Cancel</a></div>
     </div>
@@ -144,7 +145,7 @@ $value = function (string $key, string $fallback = '') use ($draft): string { re
 
             <div class="so-paper-actions">
                 <a class="btn" href="<?= h(page_url('special-orders', ['clear' => 1])) ?>">Cancel</a>
-                <button class="btn primary" type="submit"><?= $editing ? 'Save changes' : 'Submit request' ?></button>
+                <button class="btn primary" type="submit"><?= $filled ? 'Save changes' : 'Next: fill in the SO' ?></button>
             </div>
         </form>
     </section>

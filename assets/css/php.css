@@ -3516,8 +3516,8 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
 }
 #so-requests-dashboard .so-request-progress {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
   list-style: none;
   margin: 18px 0 4px;
   padding: 0;
@@ -3533,6 +3533,7 @@ html.sidebar-collapsed .web-app .sidebar .nav .count { display: block; position:
   border-radius: var(--radius);
   background: var(--surface);
 }
+@media (min-width: 901px) { #so-requests-dashboard .so-request-progress li { flex-direction: column; gap: 8px; } }
 #so-requests-dashboard .so-request-progress li.is-current {
   border-color: var(--primary);
   background: var(--surface-2);

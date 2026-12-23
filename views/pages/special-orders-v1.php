@@ -23,7 +23,7 @@ unset($members);
 $orders = array_values(array_filter($allOrders, function ($r) use ($isAdmin, $user) {
     return $isAdmin ? $r['groupId'] === null : $r['empId'] === (int) $user['employeeId'];
 }));
-$stages = ['requested' => 'To generate', 'for_signature' => 'For CSS signature', 'signed' => 'Signed', 'declined' => 'Declined', '' => 'All'];
+$stages = ['requested' => 'SO to fill in', 'for_review' => 'For review', 'returned' => 'Returned', 'for_signature' => 'For CSS signature', 'signed' => 'Signed', 'declined' => 'Declined', '' => 'All'];
 $counts = ['' => count($orders)];
 foreach ($orders as $o) {
     $s = special_order_stage($o);
@@ -108,12 +108,14 @@ $generateLink = function (array $o) use ($user) {
                 echo '<a class="btn sm" href="' . h(page_url('special-order-file', ['id' => $o['docId']])) . '" target="_blank" rel="noopener">View signed SO</a>';
             }
             if (!$isAdmin) {
-                // Once HR has prepared it, the employee can open and print the SO/RTA as it will be issued.
-                if ($stage === 'for_signature') echo '<a class="btn sm primary" href="' . h(page_url('special-order-print', ['id' => $o['id']])) . '" target="_blank" rel="noopener">View / print SO</a>';
+                // Once the Secretary approved it, the employee can open and print the SO/RTA as it will be issued.
+                if ($stage === 'for_signature') echo '<a class="btn sm primary" href="' . h(page_url('special-order-print', ['id' => $o['id']])) . '" target="_blank" rel="noopener">View SO</a>';
                 if ($o['status'] === 'pending' && $stage === 'requested') confirm_action('employee.request.cancel', 'Cancel', 'Cancel this Special Order request?', ['id' => $o['id'], 'empId' => $o['empId']]);
                 return;
             }
-            if ($stage === 'requested') {
+            if (in_array($stage, ['for_review', 'returned'], true)) {
+                echo '<a class="btn sm primary" href="' . h(page_url('special-orders', ['open' => $o['id']])) . '">Review</a>';
+            } elseif ($stage === 'requested') {
                 $generateLink($o);
                 if ($o['status'] === 'pending') confirm_action('employee.request.decide', 'Decline', 'Decline this Special Order request?', ['id' => $o['id'], 'status' => 'rejected']);
             } elseif ($stage === 'for_signature') {

@@ -108,28 +108,35 @@ function page_guides(): array
             ['Verify others’ requests', 'You’re a focal person: under <strong>Requests to verify</strong>, choose <strong>Check and verify</strong>, compare the details with the employee’s records, fix anything wrong, then <strong>Verify details</strong>.', 'focal'],
         ]],
         'special-orders' => ['title' => 'Special Orders', 'hr' => [
-            ['Prepare the SO', 'Open a request and choose <strong>Prepare SO</strong>. Complete the Special Order, the Request for Travel Authority and the list of participants. The SO number is given automatically.', 'doc-edit'],
-            ['View the SO', 'Open a request to see its details, and <strong>Preview SO</strong> to see it on paper. Your role can view it but not edit it: the Secretary prepares and corrects it.', 'doc-view'],
+            ['Review the SO', 'Employees fill in their own SO. Under <strong>For review</strong>, open one, check it with <strong>Preview SO</strong> and correct small things with <strong>Edit SO</strong>. Then choose <strong>Approve for printing</strong>.', 'doc-edit'],
+            ['Something wrong?', 'Choose <strong>Return to employee</strong> and say what to fix. They fix it and send it again.', 'doc-edit'],
+            ['View the SO', 'Open a request to see its details, and <strong>Preview SO</strong> to see it on paper. Your role can view it but not edit it: the employee fills it in and the Secretary reviews it.', 'doc-view'],
             ['Vehicle and expenses', 'With an official vehicle, add the plate number and driver. Under <strong>Others</strong>, say what the expense is.', 'doc-edit'],
-            ['Sign and send', 'Print it for the CSS to sign. Then choose <strong>Send signed copy</strong>: upload a file, or use <strong>Scan with phone</strong> to photograph the pages. Everyone on the SO gets it by email.', 'doc-edit'],
+            ['Print, sign and send', 'Once approved, print it for the CSS to sign on paper. Then choose <strong>Send signed copy</strong>: upload a file, or use <strong>Scan with phone</strong> to photograph the pages. Everyone on the SO gets it by email.', 'doc-edit'],
             ['The Secretary sends it', 'Once the CSS has signed it, give it to the Secretary, who scans and sends the signed copy. Everyone on the SO gets it by email.', 'doc-view'],
             ['On the calendar', 'Once signed, it shows on the work calendar and counts for attendance.'],
             ['Wrong file sent?', 'Open the SO in the <strong>Archive</strong>, choose <strong>Reopen</strong> and say what was wrong. It comes off the calendar until the correct signed copy is sent.', 'reopen'],
         ], 'self' => [
             ['Ask for a Special Order', 'Choose <strong>Request Special Order</strong>. Add everyone travelling with <strong>Add another person</strong>, then the purpose, dates and place.'],
-            ['Change it', 'Until HR prepares the SO, use <strong>Edit request</strong> instead of filing a new one.'],
+            ['Fill in the SO', 'Next, check the three pages, the participants and the vehicle and expense options, then choose <strong>Send to the Secretary</strong>.'],
+            ['The Secretary reviews it', 'Until it’s approved for printing you can still change it with <strong>Edit request</strong> or <strong>Edit SO</strong>. If it’s returned, read the note, fix it and send it again.'],
             ['When it is signed', 'The Secretary scans and sends the signed copy. Everyone on the SO gets it by email, and the trip shows on the work calendar.'],
         ]],
         'special-order-request' => ['title' => 'Request for Special Order', 'self' => [
             ['Fill in the form', 'It looks like the paper form. Add each person travelling with <strong>Add another person</strong>.'],
+            ['Next, the SO', 'Choose <strong>Next: fill in the SO</strong> to complete the Special Order itself and send it to the Secretary.'],
             ['Print it', '<strong>Request form</strong> prints it like the paper.'],
         ], 'hr' => [
-            ['The employee’s request', 'Check it, then go back and choose <strong>Prepare SO</strong> to make the Special Order.'],
+            ['The employee’s request', 'The employee fills in the SO from it. If they can’t, choose <strong>Prepare SO</strong> to do it for them.'],
         ]],
         'special-order-edit' => ['title' => 'Prepare the Special Order', 'hr' => [
             ['Three pages', 'The Special Order, the Request for Travel Authority and the list of official participants. Required parts are checked before saving.'],
             ['Still editable', 'You can change it until it is signed.', 'doc-edit'],
             ['View only', 'Your role can view it but not edit it. The Secretary makes changes.', 'doc-view'],
+        ], 'self' => [
+            ['Three pages', 'The Special Order, the Request for Travel Authority and the list of official participants. Click any text to change it. Parts marked in red are required.'],
+            ['Vehicle and expenses', 'With an official vehicle, add the plate number and driver. Under <strong>Others</strong>, say what the expense is.'],
+            ['Send it', 'Choose <strong>Send to the Secretary</strong>. The SO number is given automatically.'],
         ]],
         'recruitment' => ['title' => 'Recruitment', 'hr' => [
             ['Not ready yet', 'Recruitment is still being planned with HR. The page lists what it is expected to cover.'],

@@ -766,6 +766,11 @@ function act_employee_request_decide(array $in, array $user): array
     $updated = q('UPDATE employee_requests SET status=?, decision_role=?, decided_by_user_id=?, decided_by_employee_id=?, decided_at=NOW() WHERE id=? AND status="pending"',
         [$status, $reviewerRole, $reviewerId === null ? $user['id'] : null, $reviewerId, $id]);
     if (!$updated->rowCount()) fail('This request was already decided.', 409);
+    // Declining a Special Order declines it for everyone on it.
+    if ($request['request_type'] === 'special_order' && $status === 'rejected') {
+        q("UPDATE employee_requests SET status='rejected', decision_role=?, decided_by_user_id=?, decided_by_employee_id=?, decided_at=NOW() WHERE so_group_id=?",
+            [$reviewerRole, $reviewerId === null ? $user['id'] : null, $reviewerId, $id]);
+    }
     return [];
 }
 
@@ -774,6 +779,10 @@ function act_employee_request_cancel(array $in): array
     ensure_employee_requests_table();
     $id = int_in($in, 'id');
     $employeeId = int_in($in, 'empId');
+    ensure_special_orders();
+    $so = q('SELECT so_group_id, so_reviewed_at FROM employee_requests WHERE id=? AND emp_id=?', [$id, $employeeId])->fetch();
+    if ($so && $so['so_group_id']) fail('Someone else requested this Special Order. Ask them to take you off it.', 409);
+    if ($so && $so['so_reviewed_at']) fail('The Secretary already approved this Special Order for printing, so it can no longer be cancelled here. Ask the Secretary.', 409);
     $deleted = q("DELETE FROM employee_requests WHERE id=? AND emp_id=?
                   AND (status='pending' OR (request_type='coe' AND status='submitted'))
                   AND (request_type <> 'coe' OR coe_document_id IS NULL)", [$id, $employeeId]);
@@ -783,6 +792,9 @@ function act_employee_request_cancel(array $in): array
         }
         fail('This request can no longer be canceled.', 409);
     }
+    // The people on a cancelled Special Order: rows added for them go too, a request of their own stands alone again.
+    q('DELETE FROM employee_requests WHERE so_group_id=? AND so_added_by_hr=1', [$id]);
+    q("UPDATE employee_requests SET so_group_id=NULL, so_accommodation=NULL, so_travel_time=NULL, status='pending', decided_at=NULL WHERE so_group_id=?", [$id]);
     return [];
 }
 

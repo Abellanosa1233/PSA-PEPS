@@ -394,13 +394,20 @@ function employee_updates(array $state, int $me, bool $withCalendar = true): arr
             }
             continue;
         }
+        $isSo = $item['type'] === 'special_order';
+        if ($isSo && $item['empId'] === $me && $item['groupId'] === null && special_order_stage($item) === 'returned' && $item['returnedAt'] >= $since) {
+            $updates[] = ['title' => 'Your special order needs fixing', 'detail' => mb_strimwidth($item['returnNote'], 0, 60, '…') . ' · ' . date('M j', strtotime($item['returnedAt'])),
+                'ok' => true, 'class' => 'is-warn', 'icon' => 'file', 'when' => $item['returnedAt'], 'key' => 'so-returned:' . $item['id'] . ':' . $item['returnedAt'], 'href' => special_order_link($item)];
+        }
+        if ($isSo && $item['status'] === 'approved' && !empty($item['generatedAt']) && empty($item['reviewedAt'])) continue; // not checked by the Secretary yet
         if ($item['empId'] !== $me || !in_array($item['status'], ['approved', 'rejected'], true) || ($item['decidedAt'] ?? '') < $since) continue;
         $updates[] = [
-            'title' => 'Your ' . ($kinds[$item['type']] ?? strtolower($item['type'])) . ' was ' . ($item['status'] === 'approved' ? 'approved' : 'declined'),
+            'title' => 'Your ' . ($kinds[$item['type']] ?? strtolower($item['type'])) . ' was ' . ($item['status'] !== 'approved' ? 'declined'
+                : ($isSo && !empty($item['reviewedAt']) ? (!empty($item['signedAt']) ? 'signed' : 'checked') : 'approved')),
             'detail' => self_date_range($item['start'], $item['end'] ?: $item['start']) . ' · ' . date('M j', strtotime($item['decidedAt']))
                 . (($item['decisionNote'] ?? '') !== '' && $item['status'] === 'rejected' ? ' · ' . $item['decisionNote'] : ''), // a declined leave's reason
             'ok' => $item['status'] === 'approved', 'when' => $item['decidedAt'], 'key' => 'decided:' . $item['type'] . ':' . $item['id'] . ':' . $item['decidedAt'],
-            'href' => $item['type'] === 'special_order' ? special_order_link($item)
+            'href' => $isSo ? special_order_link($item)
                 : ($item['type'] === 'correction' ? (!empty($item['requestId']) ? page_url('contact-hr', ['id' => $item['requestId']]) : page_url('my-attendance')) : page_url('my-time-off')), // leave, travel orders and memos are listed there
         ];
     }

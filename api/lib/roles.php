@@ -20,7 +20,7 @@ declare(strict_types=1);
                  Secretary and Temporary roles. Hands HR Head over with "Transfer".
    Admin         Employees doing HR work: everything HR does, but no role changes. Views Special Orders and COEs
                  without editing them (DOCUMENT_VIEW_ONLY_ROLES).
-   Secretary     Prepares COEs and Special Orders: generate, print, scan and send the signed copy.
+   Secretary     Reviews the Special Orders employees fill in, prepares COEs: print, scan and send the signed copy.
    Temporary     Like Secretary, with an end date (e.g. OJT trainees in HR). Stops by itself.
    Employee      Everyone else: only their own records.
 
@@ -42,7 +42,7 @@ const STAFF_ROLE_HINTS = [
     'office_head' => 'Comes with the Chief Statistical Specialist (CSS) position, which only one person can hold. Full HR access, approves HR Head transfers, and gives or removes every role below, including HR Head.',
     'hr_head' => 'Full HR access, and gives or removes the Admin, Secretary and Temporary roles. Views Special Orders and COEs but can’t edit them. Only one person at a time.',
     'admin' => 'Full HR access: employees, attendance, time off, COE, Special Orders, reports and settings. Views Special Orders and COEs but can’t edit them, and can’t change roles.',
-    'secretary' => 'Prepares COEs and Special Orders: generate, print, scan and send the signed copy, and reopen a sent one. No approvals.',
+    'secretary' => 'Reviews the Special Orders employees fill in and prepares COEs: print, scan and send the signed copy, and reopen a sent one. No approvals of leave or requests.',
     'temporary' => 'Same as Secretary, except reopening a sent COE or Special Order, until the end date (e.g. OJT trainees). Switches off automatically.',
     '' => 'Only their own records.',
 ];
@@ -50,13 +50,13 @@ const STAFF_ROLE_HINTS = [
 const DOCUMENT_ROLE_PAGES = ['coe-requests', 'coe-certificate', 'special-orders', 'special-order-edit', 'special-order-print',
     'special-order-file', 'messages', 'message', 'message-file', 'messenger', 'messenger-file', 'help', 'work-calendar', 'preferences'];
 // What they can do there: document work only.
-const DOCUMENT_ROLE_ACTIONS = ['specialorder.generate', 'specialorder.numbering', 'specialorder.update', 'specialorder.email', 'specialorder.sign', 'signedcopy.reopen',
+const DOCUMENT_ROLE_ACTIONS = ['specialorder.generate', 'specialorder.numbering', 'specialorder.update', 'specialorder.email', 'specialorder.sign', 'specialorder.review', 'specialorder.return', 'signedcopy.reopen',
     'coe.update', 'coe.send', 'coe.verify', 'message.send', 'password.change', 'username.change', 'profile.photo', 'profile.photo.remove', 'workspace.switch'];
 
 // Roles that open Special Orders and COEs without editing them. To let a role edit again, take it out of this list (to be confirmed with HR).
 const DOCUMENT_VIEW_ONLY_ROLES = ['hr_head', 'admin'];
 // What counts as editing. Verifying and declining a request stay allowed; the signed copy is sent by the Secretary (signed_copy_refusal).
-const DOCUMENT_EDIT_ACTIONS = ['specialorder.generate', 'specialorder.update', 'specialorder.numbering', 'coe.update'];
+const DOCUMENT_EDIT_ACTIONS = ['specialorder.review', 'specialorder.return', 'specialorder.generate', 'specialorder.update', 'specialorder.numbering', 'coe.update'];
 
 /* Why this person can't edit Special Orders and COEs in the HR workspace, or '' when they can. */
 function document_view_only(array $user): string

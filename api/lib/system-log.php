@@ -122,7 +122,7 @@ function system_log_snapshot(string $action, array $in): array
                 $l = q('SELECT id, emp_id, leave_type, start_date, end_date, days, status FROM leave_requests WHERE id = ?', [$id])->fetch();
                 return ['leave' => $l ?: null];
             case 'employee.request.decide': case 'employee.request.cancel': case 'specialorder.generate': case 'specialorder.update':
-            case 'specialorder.sign': case 'specialorder.email': case 'signedcopy.reopen':
+            case 'specialorder.sign': case 'specialorder.email': case 'specialorder.review': case 'specialorder.return': case 'signedcopy.reopen':
                 return ['request' => $id ? system_log_request($id) : null];
             case 'coe.update': case 'coe.send':
                 return ['request' => system_log_request((int) ($in['requestId'] ?? 0))];
@@ -203,17 +203,18 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             return ['Special Orders', 'Requested a ' . $label . ($empId !== $self ? ' for ' . system_log_name(system_log_employee($empId)) : '')
                 . ' “' . mb_strimwidth((string) ($in['purpose'] ?? ''), 0, 90, '…') . '” (' . system_log_dates($in['start'] ?? null, $in['end'] ?? null) . ')', $empId];
         case 'employee.request.decide': case 'employee.request.cancel': case 'specialorder.generate': case 'specialorder.update':
-        case 'specialorder.sign': case 'specialorder.email':
+        case 'specialorder.sign': case 'specialorder.email': case 'specialorder.review': case 'specialorder.return':
             $r = $before['request'] ?? null;
             if ($r && in_array($action, ['specialorder.generate', 'specialorder.sign'], true)) $r = system_log_request((int) $r['id']) ?? $r; // SO number is set now
             $empId = $r ? (int) $r['emp_id'] : null;
             $what = $r ? system_log_request_text($r) : 'request #' . ($in['id'] ?? '?');
             $verb = [
                 'employee.request.decide' => $verdict($in['status'] ?? ''), 'employee.request.cancel' => 'Cancelled',
-                'specialorder.generate' => 'Generated', 'specialorder.update' => 'Edited', 'specialorder.sign' => 'Uploaded the signed copy of',
+                'specialorder.generate' => 'Saved', 'specialorder.review' => 'Approved for printing', 'specialorder.return' => 'Returned', 'specialorder.update' => 'Edited', 'specialorder.sign' => 'Uploaded the signed copy of',
                 'specialorder.email' => 'Emailed',
             ][$action];
-            return [$r && $r['request_type'] === 'coe' ? 'COE' : 'Special Orders', $verb . ' ' . $who($empId) . ' ' . $what, $empId];
+            return [$r && $r['request_type'] === 'coe' ? 'COE' : 'Special Orders', $verb . ' ' . $who($empId) . ' ' . $what
+                . ($action === 'specialorder.return' ? ': ' . mb_strimwidth(trim((string) ($in['note'] ?? '')), 0, 200, '…') : ''), $empId];
         case 'coe.request':
             $empId = (int) ($in['empId'] ?? 0) ?: $self;
             return ['COE', $empId === $self ? 'Requested a Certificate of Employment' : 'Requested a Certificate of Employment for ' . system_log_name(system_log_employee($empId)), $empId];

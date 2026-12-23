@@ -55,15 +55,17 @@ function notification_data(array $state, array $user, bool $withOther = true): a
         return $isAdmin ? $ownToo || $item['empId'] !== ($user['selfEmployeeId'] ?? null) : $item['empId'] !== $user['employeeId'];
     };
     $pendingLeaves = array_filter($state['leaves'] ?? [], $needsDecision);
-    $pendingEmployeeRequests = array_filter($state['employeeRequests'] ?? [], function ($item) use ($needsDecision) {
+    $pendingEmployeeRequests = array_filter($state['employeeRequests'] ?? [], function ($item) use ($needsDecision, $isAdmin) {
+        // HR: a Special Order the employee filled in waits for the Secretary's review instead (below).
+        if ($isAdmin && $item['type'] === 'special_order' && !empty($item['generatedAt'])) return false;
         return $item['type'] !== 'coe' && $needsDecision($item);
     });
     // Attendance corrections are decided by HR only.
     $pendingCorrections = $isAdmin && !$documentRole ? array_filter($state['corrections'] ?? [], function ($c) use ($user, $ownToo) { return $c['status'] === 'pending' && empty($c['requestId']) && ($ownToo || $c['empId'] !== ($user['selfEmployeeId'] ?? null)); }) : []; // sent as an HR request: handled in HR requests only
     $pendingCount = count($pendingLeaves) + count($pendingEmployeeRequests) + count($pendingCorrections);
-    // Special Orders the secretary still has to generate or get signed.
+    // Special Orders the Secretary still has to review or get signed.
     $openSpecialOrders = $isAdmin ? count(array_filter($state['employeeRequests'] ?? [], function ($r) {
-        return $r['type'] === 'special_order' && $r['groupId'] === null && in_array(special_order_stage($r), ['requested', 'for_signature'], true);
+        return $r['type'] === 'special_order' && $r['groupId'] === null && in_array(special_order_stage($r), ['for_review', 'for_signature'], true);
     })) : 0;
     // COE requests not sent yet: the ones listed on HR's Certificate of Employment page.
     $openCoeRequests = $isAdmin ? count(array_filter($state['employeeRequests'] ?? [], function ($r) { return $r['type'] === 'coe' && empty($r['coeDocumentId']); })) : 0;
@@ -81,6 +83,16 @@ function notification_data(array $state, array $user, bool $withOther = true): a
     usort($notifications, function ($a, $b) { return strcmp($b[1]['when'], $a[1]['when']); });
     // New calendar events reach everyone (calendar_event_updates); an employee also hears of their own requests.
     $myUpdates = $isAdmin ? calendar_event_updates(true, (int) $user['id']) : employee_updates($state, (int) $user['employeeId']);
+    // The Secretary, and the roles that stand in, hear of each Special Order sent for review.
+    if ($isAdmin && document_view_only($user) === '') {
+        foreach ($state['employeeRequests'] ?? [] as $r) {
+            if ($r['type'] !== 'special_order' || $r['groupId'] !== null || special_order_stage($r) !== 'for_review') continue;
+            $who = $employeesById[$r['empId']] ?? null;
+            $sentAt = (string) ($r['submittedAt'] ?: $r['generatedAt']);
+            $myUpdates[] = ['ok' => true, 'class' => 'is-warn', 'title' => ($who ? employee_name($who) : 'Former employee') . ' · SO ready to review', 'detail' => $r['purpose'] . ' · ' . date('M j', strtotime($sentAt)),
+                'href' => special_order_link($r), 'icon' => 'file', 'when' => $sentAt, 'key' => 'so-review:' . $r['id'] . ':' . $sentAt];
+        }
+    }
     // Contact HR: employees hear when HR replied; HR sees what's waiting for them.
     $hrWaiting = 0;
     $hrReplied = 0; // employee: requests HR replied to that they haven't opened

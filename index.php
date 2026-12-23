@@ -27,7 +27,7 @@ $pages = [
     'overview' => 'Overview', 'attendance' => 'Attendance',
     'time-off' => 'Time off', 'special-orders' => 'Special Orders', 'recruitment' => 'Recruitment',
     'special-order-print' => 'Special Order', // printable SO/RTA (HR, or an employee listed on it)
-    'special-order-edit' => 'Generate SO/RTA', // HR types on the SO/RTA itself
+    'special-order-edit' => 'Special Order (SO/RTA)', // the employee, then the Secretary, types on the SO/RTA itself
     'special-order-request' => 'Request Special Order', // employee fills in the blanks on the SO
     'special-order-file' => 'Signed Special Order', // the stored signed copy (HR, or the employee it was issued to)
     'reports' => 'Reports', 'supervisor' => 'Team',
@@ -451,6 +451,8 @@ try {
                 ? 'Signed COE saved' . ($result['emailError'] === null ? ' and emailed to the employee.' : '. Email failed. ' . $result['emailError'])
                 : 'Signed COE saved. You can open it here any time' . ($result['emailError'] === null ? ', and a copy was emailed to you.' : '.');
             elseif ($action === 'specialorder.update') $_SESSION['web_notice'] = 'Special Order request updated.';
+            elseif ($action === 'specialorder.review') $_SESSION['web_notice'] = 'Special Order approved. Print it for the CSS’s signature, then scan and send the signed copy.';
+            elseif ($action === 'specialorder.return') $_SESSION['web_notice'] = 'Special Order returned to the employee, with your note.';
             elseif ($action === 'role.set') $_SESSION['web_notice'] = $result['name'] . '’s system access is now: ' . $result['role'] . '.';
             elseif ($action === 'role.transfer') $_SESSION['web_notice'] = 'Transfer to ' . $result['name'] . ' sent. It takes effect once the Office Head approves it.';
             elseif ($action === 'role.stepdown') $_SESSION['web_notice'] = 'You stepped down as ' . $result['from'] . '. Your system access is now: ' . $result['role'] . '.';
@@ -468,7 +470,7 @@ try {
             elseif ($action === 'hrrequest.accept') $_SESSION['web_notice'] = 'You accepted this request. Only you can work on it now, until you pass it on.';
             elseif ($action === 'hrrequest.transfer') $_SESSION['web_notice'] = $result['self'] ? 'You took over this request.' : 'Request passed to ' . $result['to'] . '.';
             elseif ($action === 'specialorder.numbering') $_SESSION['web_notice'] = 'SO numbering saved. The next Special Order of ' . $result['year'] . ' will be No. ' . $result['next'] . '.';
-            elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = is_admin($user) ? 'Special Order generated with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . '. Print it for the CSS’s signature, then upload the signed copy.' : 'Special Order changes saved.';
+            elseif ($action === 'specialorder.generate') $_SESSION['web_notice'] = is_admin($user) ? 'Special Order with ' . $result['participants'] . ' participant' . ($result['participants'] === 1 ? '' : 's') . ' saved.' : ($result['sent'] ? 'Special Order sent to the Secretary for review.' : 'Special Order changes saved.');
             elseif ($action === 'employee.save' && !empty($result['onboarded'])) $_SESSION['web_notice'] = 'Employee added and sign-in details sent by email.';
             elseif ($action === 'dtr.edit') $_SESSION['web_notice'] = ($result['removed'] ? 'HR edit removed. ' : 'DTR updated. ') . 'The record for ' . date('M j, Y', strtotime($result['date'])) . ($result['removed'] ? ' is back to the recorded times.' : ' now shows the times you entered.');
             elseif (!empty($result['held'])) { $_SESSION['web_notice'] = 'Sent to HR. Your details change once HR confirms them with you.'; unset($_SESSION['pds_draft']); }
@@ -484,7 +486,14 @@ try {
             $query['date'] = $_POST['date'];
         }
         $destination = $action === 'login' ? 'overview' : ($action === 'employee.save' ? 'pds' : ($action === 'leave.create' && $page === 'request-leave' ? 'my-time-off' : $page));
-        if (in_array($action, ['employee.request.create', 'specialorder.update'], true) && $page === 'special-order-request') { $destination = 'special-orders'; $query = []; }
+        if (in_array($action, ['employee.request.create', 'specialorder.update'], true) && $page === 'special-order-request') {
+            // Next: the SO itself, until it has been filled in and sent to the Secretary.
+            $filled = q('SELECT generated_at IS NOT NULL FROM employee_requests WHERE id = ?', [(int) $result['id']])->fetchColumn();
+            $destination = $filled ? 'special-orders' : 'special-order-edit';
+            $query = $filled ? [] : ['id' => $result['id']];
+        }
+        if ($action === 'specialorder.generate' && !is_admin($user)) { $destination = 'special-orders'; $query = ['open' => $result['id']]; }
+        if (in_array($action, ['specialorder.review', 'specialorder.return'], true)) $query = ['open' => $result['id']];
         if ($action === 'message.send') { $destination = 'message'; $query = ['id' => $result['thread']]; } // open the conversation
         if (in_array($action, ['hrrequest.send', 'hrrequest.reply', 'hrrequest.close', 'hrrequest.reopen', 'hrrequest.accept', 'hrrequest.transfer'], true)) $query = ['id' => $result['id']]; // open the request
         if ($action === 'hrrequest.transfer' && empty($result['stillOpen'])) $query = []; // passed on: back to the list
@@ -679,14 +688,14 @@ if ($user && $state && $page === 'special-order-print') {
     exit;
 }
 if ($user && $state && $page === 'special-order-edit' && !is_admin($user)) {
-    // Edit SO for an employee: only an SO they are on, once HR has prepared it (signed ones open read-only).
+    // The SO for an employee: only one they are on (read-only once the Secretary approved it).
     // The editor gets that SO's full details (other participants' names and positions, as on the printed
     // list) in $soState; the rest of the page keeps the employee's own view.
     $requested = (int) ($_GET['id'] ?? 0);
     $lead = (int) q("SELECT COALESCE(so_group_id, id) FROM employee_requests WHERE id = ? AND request_type = 'special_order'", [$requested])->fetchColumn();
     $listed = $lead && q('SELECT COUNT(*) FROM employee_requests WHERE (id = ? OR so_group_id = ?) AND emp_id = ?', [$lead, $lead, (int) $user['employeeId']])->fetchColumn();
-    $prepared = $lead && q("SELECT generated_at IS NOT NULL AND status <> 'rejected' FROM employee_requests WHERE id = ?", [$lead])->fetchColumn();
-    if (!$listed || !$prepared) {
+    $open = $lead && q("SELECT status <> 'rejected' FROM employee_requests WHERE id = ?", [$lead])->fetchColumn();
+    if (!$listed || !$open) {
         header('Location: ' . page_url('special-orders'), true, 302);
         exit;
     }
