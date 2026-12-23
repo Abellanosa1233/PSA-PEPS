@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /* Email notifications: what the bell shows, by email too.
-   - The employee hears when their leave, Special Order, travel order, COE or attendance correction is decided or returned.
+   - The employee gets a confirmation when a request of theirs is submitted, and hears when their leave, Special Order, travel order, COE or attendance correction is decided or returned.
    - Whoever acts next hears of a new request: HR (leave, Contact HR), the Secretary (a Special Order sent for review),
      focal persons (COE), the direct supervisor (travel orders).
    Set in Settings › Email notifications (off until someone turns it on), and each person can turn off their own in
@@ -67,15 +67,21 @@ function email_role_holders(array $roles): array
     return email_people('u.staff_role IN (' . implode(',', array_fill(0, count($roles), '?')) . ") AND (u.staff_role <> 'temporary' OR u.staff_role_until >= CURDATE())", $roles);
 }
 
-/* Who reviews a Special Order: the Secretary; with none, Temporary access; with neither, the Office Head. */
-function email_so_reviewers(): array
+/* The first of these groups of roles that anyone holds, other than $except (the person asking).
+   Someone who turned emails off still holds the role: it isn't passed on to the next group. */
+function email_first_holders(array $groups, int $except): array
 {
-    foreach (['secretary', 'temporary', 'office_head'] as $role) {
-        // Someone who turned emails off still holds the role: it isn't passed on to the next one.
-        if (q("SELECT 1 FROM users u JOIN employees e ON e.id = u.employee_id WHERE e.status = 'Active' AND u.staff_role = ?
-               AND (u.staff_role <> 'temporary' OR u.staff_role_until >= CURDATE()) LIMIT 1", [$role])->fetchColumn()) return email_role_holders([$role]);
+    foreach ($groups as $roles) {
+        if (q("SELECT 1 FROM users u JOIN employees e ON e.id = u.employee_id WHERE e.status = 'Active' AND e.id <> ? AND u.staff_role IN (" . implode(',', array_fill(0, count($roles), '?')) . ")
+               AND (u.staff_role <> 'temporary' OR u.staff_role_until >= CURDATE()) LIMIT 1", array_merge([$except], $roles))->fetchColumn()) return email_role_holders($roles);
     }
     return [];
+}
+
+/* Who reviews a Special Order: the Secretary; with none, Temporary access, then the Office Head, then the Developer. */
+function email_so_reviewers(int $except): array
+{
+    return email_first_holders([['secretary'], ['temporary'], ['office_head'], ['developer']], $except);
 }
 
 /* After an action succeeded: queues the emails it calls for. */
@@ -93,6 +99,7 @@ function email_notify(string $action, array $in, array $user, $result): void
         foreach (email_notify_events($action, $in, $user, $result) as $event) email_queue($event, $settings);
     } catch (Throwable $e) {
         error_log('[email-notify] ' . $action . ': ' . $e->getMessage());
+        email_log_add('System', '', $action, 'Could not prepare this email. The server’s error log has the details.');
     }
 }
 
@@ -105,7 +112,11 @@ function email_notify_events(string $action, array $in, array $user, array $resu
     };
     $one = function ($empId) use ($others) { return $others(email_people('e.id = ?', [(int) $empId])); };
     $nameOf = function ($empId) { return (string) q("SELECT CONCAT(first_name, ' ', last_name) FROM employees WHERE id = ?", [(int) $empId])->fetchColumn(); };
-    $hr = function () { return email_role_holders(['office_head', 'hr_head', 'admin']); };
+    $hr = function ($empId) use ($others) { return $others(email_first_holders([['office_head', 'hr_head', 'admin'], ['developer']], (int) $empId), (int) $empId); };
+    // To whoever the request is for, also when they sent it themselves.
+    $receipt = function ($empId, string $what, string $text, string $page, array $query = []) {
+        return ['to' => email_people('e.id = ?', [(int) $empId]), 'subject' => 'We received your ' . $what, 'text' => $text, 'page' => $page, 'query' => $query];
+    };
     $id = (int) ($result['id'] ?? $in['id'] ?? $in['requestId'] ?? 0);
 
     if (strpos($action, 'leave.') === 0) {
@@ -113,9 +124,12 @@ function email_notify_events(string $action, array $in, array $user, array $resu
         if (!$l) return [];
         $dates = special_order_dates((string) $l['start_date'], (string) $l['end_date']);
         if ($action === 'leave.create') {
+            $type = mb_strtolower((string) $l['leave_type']);
+            if ($l['status'] === 'approved') return [['to' => $one($l['emp_id']), 'subject' => 'Your leave was approved', 'text' => 'HR filed and approved your ' . $type . ' for ' . $dates . '.', 'page' => 'my-time-off']];
             if ($l['status'] !== 'pending') return [];
-            // Not the type or the reason: those are personal, and are read in the system.
-            return [['to' => $others($hr(), (int) $l['emp_id']), 'subject' => 'Leave request from ' . $nameOf($l['emp_id']),
+            // To HR, not the type or the reason: those are personal, and are read in the system.
+            return [$receipt($l['emp_id'], 'leave request', 'Your request for ' . $type . ' for ' . $dates . ' was submitted. HR will review it, and you’ll get an email when it’s decided.', 'my-time-off'),
+                ['to' => $hr($l['emp_id']), 'subject' => 'Leave request from ' . $nameOf($l['emp_id']),
                 'text' => $nameOf($l['emp_id']) . ' requested leave for ' . $dates . '. It’s waiting for a decision.', 'page' => 'time-off', 'hr' => true]];
         }
         $done = $action === 'leave.cancel' ? 'cancelled' : ($l['status'] === 'approved' ? 'approved' : 'declined');
@@ -127,7 +141,8 @@ function email_notify_events(string $action, array $in, array $user, array $resu
         $requestId = (int) ($action === 'correction.create' ? $result['requestId'] ?? 0 : $id);
         $r = $requestId ? q('SELECT emp_id, subject FROM hr_requests WHERE id = ?', [$requestId])->fetch() : null;
         if (!$r) return [];
-        return [['to' => $others($hr()), 'subject' => 'New request to HR from ' . $nameOf($r['emp_id']),
+        return [$receipt($r['emp_id'], 'request to HR', 'HR received your request: “' . $r['subject'] . '”. You’ll get an email when they reply.', 'contact-hr', ['id' => $requestId]),
+            ['to' => $hr($r['emp_id']), 'subject' => 'New request to HR from ' . $nameOf($r['emp_id']),
             'text' => $nameOf($r['emp_id']) . ' sent HR a request: “' . $r['subject'] . '”. It’s waiting for someone in HR to accept it.', 'page' => 'hr-requests', 'query' => ['id' => $requestId], 'hr' => true]];
     }
 
@@ -152,14 +167,16 @@ function email_notify_events(string $action, array $in, array $user, array $resu
         case 'employee.request.create':
             if ($so) return []; // the Secretary hears once the employee sends it (specialorder.generate)
             $manager = (int) q('SELECT manager_id FROM employees WHERE id = ?', [$r['emp_id']])->fetchColumn();
-            return [['to' => $manager ? $others(email_people('e.id = ?', [$manager]), (int) $r['emp_id']) : $others($hr(), (int) $r['emp_id']),
+            return [$receipt($r['emp_id'], $what . ' request', 'Your ' . $what . ' request was submitted: ' . $about . '. You’ll get an email when it’s decided.', 'my-time-off'),
+                ['to' => $manager ? $others(email_people('e.id = ?', [$manager]), (int) $r['emp_id']) : $hr($r['emp_id']),
                 'subject' => 'New ' . $what . ' request from ' . $name, 'text' => $name . ' requested a ' . $what . ': ' . $about . '. It’s waiting for a decision.', 'page' => 'overview']];
         case 'employee.request.decide':
             $done = $r['status'] === 'approved' ? 'approved' : 'declined';
             return [['to' => $one($r['emp_id']), 'subject' => 'Your ' . $what . ' was ' . $done, 'text' => 'Your ' . $what . ' ' . $about . ' was ' . $done . '.'] + $open];
         case 'specialorder.generate':
             if (empty($result['sent'])) return [];
-            return [['to' => $others(email_so_reviewers(), (int) $r['emp_id']), 'subject' => 'Special Order to review from ' . $name,
+            return [$receipt($r['emp_id'], 'Special Order', 'Your Special Order ' . $about . ' was sent to the Secretary for review. You’ll get an email when it’s approved for printing or returned.', 'special-orders', ['open' => $r['id']]),
+                ['to' => $others(email_so_reviewers((int) $r['emp_id']), (int) $r['emp_id']), 'subject' => 'Special Order to review from ' . $name,
                 'text' => $name . ' filled in a Special Order: ' . $about . '. Please check it, then approve it for printing or return it with a note.', 'hr' => true] + $open];
         case 'specialorder.review':
             return [['to' => $one($r['emp_id']), 'subject' => 'Your Special Order was checked',
@@ -168,12 +185,18 @@ function email_notify_events(string $action, array $in, array $user, array $resu
             return [['to' => $one($r['emp_id']), 'subject' => 'Your Special Order needs fixing',
                 'text' => 'The Secretary returned your Special Order ' . $about . '. Fix it and send it again.' . email_note('What to fix', $r['so_return_note'])] + $open];
         case 'coe.request':
-            return [['to' => $others(email_people('u.id IS NOT NULL AND e.salary_grade >= ?', [COE_FOCAL_MIN_GRADE]), (int) $r['emp_id']), 'subject' => 'COE request to verify from ' . $name,
-                'text' => $name . ' requested a Certificate of Employment. A focal person (any one of you) checks the details and verifies it.', 'page' => 'my-coe']];
+            $receipts = [$receipt($r['emp_id'], 'COE request', 'Your request for a Certificate of Employment was submitted. A focal person checks the details first. You’ll get an email when it’s verified, and again with the signed copy.', 'my-coe')];
+            // Same test as coe_unverified_reason(): with nobody able to verify it, HR is told what to fix.
+            if (!q("SELECT 1 FROM employees e JOIN users u ON u.employee_id = e.id WHERE e.status = 'Active' AND e.salary_grade >= ? AND e.id <> ? LIMIT 1", [COE_FOCAL_MIN_GRADE, $r['emp_id']])->fetchColumn()) {
+                return array_merge($receipts, [['to' => $hr($r['emp_id']), 'subject' => 'COE request from ' . $name . ' can’t be verified yet',
+                    'text' => $name . ' requested a Certificate of Employment. ' . coe_unverified_reason((int) $r['emp_id']), 'page' => 'coe-requests', 'hr' => true]]);
+            }
+            return array_merge($receipts, [['to' => $others(email_people('u.id IS NOT NULL AND e.salary_grade >= ?', [COE_FOCAL_MIN_GRADE]), (int) $r['emp_id']), 'subject' => 'COE request to verify from ' . $name,
+                'text' => $name . ' requested a Certificate of Employment. A focal person (any one of you) checks the details and verifies it.', 'page' => 'my-coe', 'query' => ['tab' => 'verify']]]);
         case 'coe.verify':
             return [
                 ['to' => $one($r['emp_id']), 'subject' => 'Your COE request was verified', 'text' => 'Your request for a Certificate of Employment was verified. Next, it’s printed and signed. You’ll get the signed copy by email.', 'page' => 'my-coe'],
-                ['to' => $others(email_so_reviewers(), (int) $r['emp_id']), 'subject' => 'COE ready to print for ' . $name, 'text' => 'The Certificate of Employment request of ' . $name . ' was verified. It can now be printed for signature.', 'page' => 'coe-requests', 'hr' => true],
+                ['to' => $others(email_so_reviewers((int) $r['emp_id']), (int) $r['emp_id']), 'subject' => 'COE ready to print for ' . $name, 'text' => 'The Certificate of Employment request of ' . $name . ' was verified. It can now be printed for signature.', 'page' => 'coe-requests', 'hr' => true],
             ];
     }
     return [];
@@ -188,7 +211,10 @@ function email_note(string $label, $note): string
 /* Adds an event's emails to the ones sent after the page is answered. With a testing address, one email goes there instead. */
 function email_queue(array $event, array $settings): void
 {
-    if (!$event['to']) return;
+    if (!$event['to']) { // shown in Latest emails, so a missing role doesn't look like a broken sender
+        email_log_add('Nobody', '', $event['subject'], 'Nobody to email: no one has the role for this, or they turned their emails off or did it themselves.');
+        return;
+    }
     $link = '';
     if ($settings['siteUrl'] !== '') { // a set address, not the one the browser asked for: that one can be made up
         $link = "\n\nOpen it: " . $settings['siteUrl'] . '/' . page_url($event['page'], ($event['query'] ?? []) + ['workspace' => !empty($event['hr']) ? 'hr' : 'self']);
@@ -245,14 +271,19 @@ function email_send_now(array $m): ?string
         error_log('[email-notify] send: ' . $e->getMessage());
         $error = 'The email could not be sent.';
     }
+    email_log_add($m['recipient'], $m['email'], $m['subject'], $error);
+    return $error;
+}
+
+function email_log_add(string $recipient, string $sentTo, string $subject, ?string $error): void
+{
     try {
         q('INSERT INTO email_log (recipient, sent_to, subject, error) VALUES (?, ?, ?, ?)',
-            [mb_substr($m['recipient'], 0, 500), mb_substr($m['email'], 0, 160), mb_substr($m['subject'], 0, 200), $error === null ? null : mb_substr($error, 0, 255)]);
+            [mb_substr($recipient, 0, 500), mb_substr($sentTo, 0, 160), mb_substr($subject, 0, 200), $error === null ? null : mb_substr($error, 0, 255)]);
         if (random_int(1, 50) === 1) q('DELETE FROM email_log WHERE created_at < NOW() - INTERVAL 90 DAY');
     } catch (Throwable $e) {
         error_log('[email-notify] log: ' . $e->getMessage());
     }
-    return $error;
 }
 
 /* ---------- Settings › Email notifications (full HR access) and each person's own switch ---------- */
@@ -315,7 +346,7 @@ function email_settings_panel(array $user): void
     $missing = (int) q("SELECT COUNT(*) FROM employees WHERE status = 'Active' AND TRIM(COALESCE(email, '')) = '' AND TRIM(COALESCE(personal_email, '')) = ''")->fetchColumn();
     $total = (int) q("SELECT COUNT(*) FROM employees WHERE status = 'Active'")->fetchColumn();
     card('Email notifications', 'settings-email');
-    echo '<p class="settings-card-description">Emails the employee when a request of theirs is approved, declined or returned, and whoever acts next when a new request comes in. The bell keeps working either way.</p>';
+    echo '<p class="settings-card-description">Emails the employee when they submit a request and when it’s approved, declined or returned, and whoever acts next when a new request comes in. The bell keeps working either way.</p>';
     if (!email_sender_ready()) echo '<p class="signed-copy-reopened"><strong>No email sender yet.</strong> Add the Gmail address and app password in <code>api/config.php</code> on this server. Nothing can be sent until then.</p>';
     post_form('email.settings');
     echo '<fieldset class="settings-fields"><legend>Sending</legend><label class="check-line"><input type="checkbox" name="on" value="1"' . ($s['on'] ? ' checked' : '') . '> <span>Send email notifications</span></label>'
