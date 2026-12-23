@@ -670,6 +670,15 @@ if ($user && $state && $page === 'leave-form') {
     require __DIR__ . '/views/pages/leave-form.php';
     exit;
 }
+if ($user && $state && is_admin($user) && in_array($page, ['special-order-edit', 'special-order-print'], true)) {
+    // HR opens a Special Order once the employee has sent it (the lists don't show it before that).
+    foreach ($state['employeeRequests'] as $r) {
+        if ($r['id'] !== (int) ($_GET['id'] ?? 0) || !special_order_unsent($r)) continue;
+        $_SESSION['web_notice'] = SO_UNSENT_REASON;
+        header('Location: ' . page_url('special-orders'), true, 302);
+        exit;
+    }
+}
 if ($user && $state && $page === 'special-order-print') {
     // The SO/RTA is a standalone printable page. An employee may open only an SO they are listed on;
     // it shows the other participants' names and positions, as the printed list does, and nothing else.

@@ -131,7 +131,6 @@
 .so-editor[data-so-requester] > .so-editor-head > .actions { justify-content: flex-end; align-self: start; }
 .so-editor-copy { min-width: 0; }
 .so-editor-head .so-editor-help { max-width: 1000px; margin: 4px 0 0; color: var(--fg-2); font-size: 13px; line-height: 1.5; }
-.so-editor-copy .so-editor-suggestion { width: fit-content; max-width: 100%; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--info-bg); color: var(--fg-2); font-size: 12px; line-height: 1.45; }
 .so-editor-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; width: 100%; margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .so-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .so-editor-dates { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }

@@ -21,15 +21,16 @@ foreach ($groups as &$members) {
 unset($members);
 // HR sees one row per SO; an employee sees their own rows (with the shared SO document).
 $orders = array_values(array_filter($allOrders, function ($r) use ($isAdmin, $user) {
-    return $isAdmin ? $r['groupId'] === null : $r['empId'] === (int) $user['employeeId'];
+    return $isAdmin ? $r['groupId'] === null && !special_order_unsent($r) : $r['empId'] === (int) $user['employeeId'];
 }));
 $stages = ['requested' => 'SO to fill in', 'for_review' => 'For review', 'returned' => 'Returned', 'for_signature' => 'For CSS signature', 'signed' => 'Signed', 'declined' => 'Declined', '' => 'All'];
+if ($isAdmin) unset($stages['requested']); // HR sees a request once the employee sends it
 $counts = ['' => count($orders)];
 foreach ($orders as $o) {
     $s = special_order_stage($o);
     $counts[$s] = ($counts[$s] ?? 0) + 1;
 }
-$stage = (string) ($_GET['stage'] ?? ($isAdmin && !empty($counts['requested']) ? 'requested' : ''));
+$stage = (string) ($_GET['stage'] ?? ($isAdmin && !empty($counts['for_review']) ? 'for_review' : ''));
 if (!array_key_exists($stage, $stages)) $stage = '';
 $shown = array_values(array_filter($orders, function ($o) use ($stage) { return $stage === '' || special_order_stage($o) === $stage; }));
 $list = paginate($shown);
@@ -41,9 +42,8 @@ $steps = [
 ];
 // HR completes the SO/RTA on the document itself (views/pages/special-order-edit.php).
 $generateLink = function (array $o) use ($user) {
-    $editing = !empty($o['generatedAt']);
     if (document_view_only($user) !== '') return; // HR Head and Admin / HR only view
-    echo '<a class="btn sm' . ($editing ? '' : ' primary') . '" href="' . h(page_url('special-order-edit', ['id' => $o['id']])) . '">' . ($editing ? 'Edit SO/RTA' : 'Generate SO/RTA') . '</a>';
+    echo '<a class="btn sm" href="' . h(page_url('special-order-edit', ['id' => $o['id']])) . '">' . 'Edit SO/RTA</a>';
 };
 ?>
 <div class="page-head">
@@ -115,9 +115,6 @@ $generateLink = function (array $o) use ($user) {
             }
             if (in_array($stage, ['for_review', 'returned'], true)) {
                 echo '<a class="btn sm primary" href="' . h(page_url('special-orders', ['open' => $o['id']])) . '">Review</a>';
-            } elseif ($stage === 'requested') {
-                $generateLink($o);
-                if ($o['status'] === 'pending') confirm_action('employee.request.decide', 'Decline', 'Decline this Special Order request?', ['id' => $o['id'], 'status' => 'rejected']);
             } elseif ($stage === 'for_signature') {
                 echo '<a class="btn sm primary" href="' . h(page_url('special-order-print', ['id' => $o['id']])) . '" target="_blank" rel="noopener">Print for signature</a>';
                 $generateLink($o);

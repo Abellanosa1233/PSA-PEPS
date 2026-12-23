@@ -751,8 +751,10 @@ function act_employee_request_decide(array $in, array $user): array
     ensure_employee_requests_table();
     $id = int_in($in, 'id');
     $status = one_of((string) ($in['status'] ?? ''), ['approved', 'rejected'], 'Decision');
-    $request = q('SELECT emp_id, request_type, status FROM employee_requests WHERE id = ?', [$id])->fetch();
+    ensure_special_orders();
+    $request = q('SELECT emp_id, request_type, status, generated_at, so_group_id FROM employee_requests WHERE id = ?', [$id])->fetch();
     if (!$request) fail('That request no longer exists.', 404);
+    if ($request['request_type'] === 'special_order' && !$request['so_group_id'] && !$request['generated_at']) fail(SO_UNSENT_REASON, 409);
     if ($request['request_type'] === 'coe') {
         fail('Certificate of Employment requests do not require approval or decline.', 403);
     }

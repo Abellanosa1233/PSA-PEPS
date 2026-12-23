@@ -11,7 +11,7 @@ if (($_GET['view'] ?? '') === 'classic') {
     return;
 }
 $isAdmin = is_admin($user);
-$viewOnly = document_view_only($user); // HR Head and Admin / HR: no Edit, Prepare or SO numbering
+$viewOnly = document_view_only($user); // HR Head and Admin / HR: no Edit or SO numbering
 $me = $isAdmin ? 0 : (int) $user['employeeId'];
 $people = array_column($state['employees'], null, 'id');
 if (!$isAdmin) {
@@ -30,11 +30,12 @@ $archive = ($_GET['archive'] ?? '') === '1';
 $search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 // HR: one row per SO (participants are listed inside it). Employees: their own requests.
 $orders = array_values(array_filter($allOrders, function ($r) use ($isAdmin, $me, $archive) {
-    if ($isAdmin ? $r['groupId'] !== null : $r['empId'] !== $me) return false;
+    if ($isAdmin ? $r['groupId'] !== null || special_order_unsent($r) : $r['empId'] !== $me) return false; // HR sees a request once the employee sends it
     return in_array(special_order_stage($r), ['signed', 'declined'], true) === $archive;
 }));
 // The original stage filters, inside each tab: Open = SO to fill in / For review / Returned / For CSS signature; Archive = Signed / Declined.
 $stages = $archive ? ['' => 'All', 'signed' => 'Signed', 'declined' => 'Declined'] : ['' => 'All open', 'requested' => 'SO to fill in', 'for_review' => 'For review', 'returned' => 'Returned', 'for_signature' => 'For CSS signature'];
+if ($isAdmin) unset($stages['requested']);
 $counts = ['' => count($orders)];
 foreach ($orders as $o) { $s = special_order_stage($o); $counts[$s] = ($counts[$s] ?? 0) + 1; }
 $stage = is_string($_GET['stage'] ?? null) && array_key_exists($_GET['stage'], $stages) ? $_GET['stage'] : '';
@@ -156,7 +157,7 @@ $steps = [
                 if ($o['status'] === 'approved') {
                     echo '<span class="sub">Accepted by ' . h($o['decisionRole'] === 'hr_admin' ? 'HR' : 'supervisor') . ($o['decidedBy'] ? ' · ' . h($o['decidedBy']) : '') . '</span>';
                 }
-                echo '<span class="sub">' . ($isAdmin ? 'The employee fills in the SO next' : 'Next: fill in the SO') . '</span>';
+                echo '<span class="sub">' . 'Next: fill in the SO' . '</span>';
             }
         };
         $number = special_order_plain_text((string) $o['soNumber']) ?: '—'; // the editor stores it as formatted text
@@ -268,8 +269,6 @@ $steps = [
                     <span class="muted">Sent to the Secretary for review. You can still correct it until it’s approved for printing.</span>
                 <?php elseif (!$isAdmin && $stage === 'requested' && $isLead): ?>
                     <span class="muted">Next, choose Fill in the SO: check the document and send it to the Secretary.</span>
-                <?php elseif ($isAdmin && $stage === 'requested'): ?>
-                    <span class="muted">The employee hasn’t filled in the SO yet.<?= $viewOnly === '' ? ' You can also prepare it for them (Prepare SO).' : '' ?></span>
                 <?php endif; ?>
                 <?php if ($o['returnNote'] !== '' && in_array($stage, ['returned', 'for_review'], true)): ?>
                     <p class="signed-copy-reopened"><strong><?= $stage === 'returned' ? 'Returned on ' . h($fmt($o['returnedAt'])) . ', to fix' : 'Returned earlier, to fix' ?>:</strong> <?= h($o['returnNote']) ?></p>
@@ -331,9 +330,9 @@ $steps = [
                 </div>
                 <div class="so-request-primary-actions">
                 <?php if ($isAdmin): ?>
-                    <?php if (in_array($stage, ['requested', 'for_review', 'returned'], true) && $o['status'] === 'pending' && decision_allowed((int) $o['empId'])) action_button('employee.request.decide', 'Decline', ['id' => $o['id'], 'status' => 'rejected']); ?>
+                    <?php if (in_array($stage, ['for_review', 'returned'], true) && $o['status'] === 'pending' && decision_allowed((int) $o['empId'])) action_button('employee.request.decide', 'Decline', ['id' => $o['id'], 'status' => 'rejected']); ?>
                     <?php if ($editable && $viewOnly === ''): ?>
-                        <a class="btn" href="<?= h(page_url('special-order-edit', ['id' => $o['id']])) ?>"><?= $stage === 'requested' ? 'Prepare SO' : 'Edit SO' ?></a>
+                        <a class="btn" href="<?= h(page_url('special-order-edit', ['id' => $o['id']])) ?>">Edit SO</a>
                     <?php endif; ?>
                     <?php if ($viewOnly === '' && in_array($stage, ['for_review', 'for_signature'], true)): ?>
                         <details class="form-disclosure" data-form-dialog="confirm"><summary class="btn">Return to employee</summary>

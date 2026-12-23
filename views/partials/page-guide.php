@@ -127,9 +127,9 @@ function page_guides(): array
             ['Next, the SO', 'Choose <strong>Next: fill in the SO</strong> to complete the Special Order itself and send it to the Secretary.'],
             ['Print it', '<strong>Request form</strong> prints it like the paper.'],
         ], 'hr' => [
-            ['The employee’s request', 'The employee fills in the SO from it. If they can’t, choose <strong>Prepare SO</strong> to do it for them.'],
+            ['The employee’s request', 'The employee fills in the SO from it and sends it for review.'],
         ]],
-        'special-order-edit' => ['title' => 'Prepare the Special Order', 'hr' => [
+        'special-order-edit' => ['title' => 'The Special Order', 'hr' => [
             ['Three pages', 'The Special Order, the Request for Travel Authority and the list of official participants. Required parts are checked before saving.'],
             ['Still editable', 'You can change it until it is signed.', 'doc-edit'],
             ['View only', 'Your role can view it but not edit it. The Secretary makes changes.', 'doc-view'],

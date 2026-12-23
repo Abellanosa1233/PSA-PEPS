@@ -73,7 +73,7 @@ if ($unfilled) {
         <a class="btn" href="<?= h(page_url('special-orders')) ?>">Back to Special Orders</a>
         <?php if ($doc): ?>
             <?php if ($past): ?><a class="btn" href="<?= h(page_url('special-order-print', ['id' => $doc['id']])) ?>">Current version</a><?php endif; ?>
-            <?php if ($isAdmin && document_view_only($user) === '' && !$doc['signed'] && !$past): ?><a class="btn" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>"><?= $unfilled ? 'Prepare SO' : 'Edit' ?></a><?php endif; ?>
+            <?php if ($isAdmin && document_view_only($user) === '' && !$doc['signed'] && !$past): ?><a class="btn" href="<?= h(page_url('special-order-edit', ['id' => $doc['id']])) ?>">Edit</a><?php endif; ?>
             <?php if (!$draft && $canPrint): ?><button class="btn primary" type="button" onclick="window.print()">Print SO/RTA</button><?php endif; ?>
         <?php endif; ?>
     </div>
@@ -91,7 +91,7 @@ if ($unfilled) {
 <?php else: ?>
     <?php if ($draft): ?>
         <p class="draft-note"><strong>Preview.</strong> <?= $unfilled
-            ? ($isAdmin ? 'The employee hasn’t filled in this SO yet.' : 'This is how your Special Order will look. Next, fill it in and send it to the Secretary.')
+            ? 'This is how your Special Order will look. Next, fill it in and send it to the Secretary.'
             : ($isAdmin ? 'Check it, then open the request and choose <b>Approve for printing</b>. It can be printed for the CSS’s signature after that.' : 'The Secretary reviews it first, then prints it for the CSS’s signature.') ?></p>
     <?php endif; ?>
     <?php if ($past): ?>

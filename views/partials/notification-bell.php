@@ -56,8 +56,8 @@ function notification_data(array $state, array $user, bool $withOther = true): a
     };
     $pendingLeaves = array_filter($state['leaves'] ?? [], $needsDecision);
     $pendingEmployeeRequests = array_filter($state['employeeRequests'] ?? [], function ($item) use ($needsDecision, $isAdmin) {
-        // HR: a Special Order the employee filled in waits for the Secretary's review instead (below).
-        if ($isAdmin && $item['type'] === 'special_order' && !empty($item['generatedAt'])) return false;
+        // Special Orders: nobody hears of one before the employee sends it; then it waits for the Secretary's review (below).
+        if ($item['type'] === 'special_order' && ($isAdmin || special_order_unsent($item))) return false;
         return $item['type'] !== 'coe' && $needsDecision($item);
     });
     // Attendance corrections are decided by HR only.

@@ -20,17 +20,7 @@ if (!$order) {
     echo '</p>';
     return;
 }
-// A new SO the Secretary prepares also lists everyone else who requested the same activity on the same start date.
-$suggested = [];
-if ($isAdmin && empty($order['generatedAt'])) {
-    foreach ($soData['employeeRequests'] as $r) {
-        if ($r['type'] === 'special_order' && $r['groupId'] === null && $r['id'] !== $order['id'] && empty($r['generatedAt']) && $r['status'] !== 'rejected'
-            && $r['start'] === $order['start'] && mb_strtolower(trim($r['purpose'])) === mb_strtolower(trim($order['purpose']))) {
-            $suggested[] = $r;
-        }
-    }
-}
-$doc = special_order_document($soData, $order, $suggested);
+$doc = special_order_document($soData, $order);
 // Who can be added: active Regular, Co-Term and COSW employees (special_order_type_allowed), and anyone already on it.
 $onDoc = array_map('strval', array_column($doc['participants'], 'empId'));
 $active = array_values(array_filter($soData['employees'], function ($e) use ($onDoc) {
@@ -48,19 +38,15 @@ so_document_assets(!$signed);
     <?php hidden_inputs(['_action' => 'specialorder.generate', '_token' => $_SESSION['web_csrf'], 'id' => $doc['id'], 'toManual' => 0]); ?>
     <div class="page-head so-editor-head">
         <div class="so-editor-copy">
-            <h1><?= $doc['generated'] ? 'Special Order ' . h(special_order_plain_text((string) $doc['number'])) : ($isAdmin ? 'Prepare the Special Order' : 'Fill in your Special Order') ?></h1>
+            <h1><?= $doc['generated'] ? 'Special Order ' . h(special_order_plain_text((string) $doc['number'])) : 'Fill in your Special Order' ?></h1>
             <p class="so-editor-help"><?= $viewOnly !== '' ? h($viewOnly) : ($signed
                 ? ($locked ? h(SO_REVIEWED_REASON) : 'This Special Order is signed and can no longer be changed.')
                 : ($isAdmin
-                    ? ($stage === 'requested' ? 'The employee hasn’t filled in this SO yet. You can prepare it for them: check the three pages, the participants and the RTA options, then save.'
-                        : 'Check the three pages, the participants and the RTA options, and correct anything wrong. Then approve it for printing from the request.')
+                    ? 'Check the three pages, the participants and the RTA options, and correct anything wrong.' . ($stage === 'for_signature' ? '' : ' Then approve it for printing from the request.')
                     : ($sends ? 'Check the three pages below, the participants and the RTA options (vehicle, expenses). Then send it to the Secretary, who reviews it and has it signed.'
                         : 'The Secretary is reviewing this. You can still correct it until it’s approved for printing.'))) ?></p>
             <?php if ($order['returnNote'] !== '' && in_array($stage, ['returned', 'for_review'], true)): ?>
                 <p class="signed-copy-reopened"><strong><?= $stage === 'returned' ? 'To fix' : 'Returned earlier' ?>:</strong> <?= h($order['returnNote']) ?></p>
-            <?php endif; ?>
-            <?php if ($suggested): ?>
-                <p class="so-editor-suggestion" role="status"><?= count($suggested) ?> other employee<?= count($suggested) === 1 ? '' : 's' ?> requested the same activity and <?= count($suggested) === 1 ? 'is' : 'are' ?> already included in the participant list.</p>
             <?php endif; ?>
         </div>
     </div>
@@ -80,7 +66,7 @@ so_document_assets(!$signed);
                 <label class="so-logo-control"><span>Header logo (all SOs)</span><input type="file" name="soHeaderLogo" accept="image/png,image/jpeg"></label>
                 <label class="so-logo-reset"><input type="checkbox" name="resetSoLogo" value="1"> Restore default</label>
             </div><?php endif; ?>
-            <button class="btn primary so-editor-save" type="submit"><?= $sends ? 'Send to the Secretary' : ($doc['generated'] ? 'Save changes' : 'Save SO/RTA') ?></button>
+            <button class="btn primary so-editor-save" type="submit"><?= $sends ? 'Send to the Secretary' : 'Save changes' ?></button>
         <?php endif; ?>
     </div>
     <?php if (!$signed) so_format_toolbar($stage === 'for_signature'); ?>

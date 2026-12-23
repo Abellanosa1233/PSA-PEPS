@@ -139,7 +139,7 @@ function workspace_view(array $state, bool $supervisor): void
         }
         echo '</section>';
         $teamRequests = array_values(array_filter($state['employeeRequests'], function ($request) use ($team) {
-            return $request['type'] !== 'coe' && isset($team[$request['empId']]);
+            return $request['type'] !== 'coe' && isset($team[$request['empId']]) && !special_order_unsent($request); // sent ones only
         }));
         $teamRequestPage = paginate($teamRequests, 'requestPage');
         card('Special and travel order requests', 'supervisor-requests-card');

@@ -27,6 +27,7 @@ const SO_FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24];
    AND PERSONNEL" (listing more names would crowd the paper). There is no limit on how many persons an SO lists. */
 const SO_NAMED_PEOPLE = 3;
 
+const SO_UNSENT_REASON = 'The employee hasn’t sent this Special Order yet.';
 const SO_REVIEWED_REASON = 'The Secretary already checked this Special Order for printing, so it can no longer be edited. If something is wrong, ask the Secretary to return it to you.';
 
 /* Special Orders (SO / RTA), from request to the employee's inbox:
@@ -36,7 +37,7 @@ const SO_REVIEWED_REASON = 'The Secretary already checked this Special Order for
         act_special_order_return). The approved SO is printed and signed by the CSS on paper.
      4. The Secretary scans or uploads the signed copy: it is stored and emailed to everyone on it.
      5. The activity and the employee's name are put on the calendar (Overview) for each day.
-   The Secretary can still prepare an SO for an employee who hasn't filled it in; that one needs no review.
+   Until the employee sends it, a request is only theirs: HR and supervisors don't see it (special_order_unsent).
    The work happens on employee_requests rows with request_type = 'special_order'. */
 
 /* Adds the SO columns to employee_requests (older databases, and fresh installs before the
@@ -205,9 +206,8 @@ function special_order_fixed_footer(): string
 }
 
 /* Everything the SO document (print, HR editor) shows, from the SO's row and its participants.
-   A row not generated yet starts from the office's remembered values and a default order text.
-   $suggested: other requesters of the same activity to list as participants on a new SO. */
-function special_order_document(array $state, array $order, array $suggested = []): array
+   A row not generated yet starts from the office's remembered values and a default order text. */
+function special_order_document(array $state, array $order): array
 {
     $people = array_column($state['employees'], null, 'id');
     $generated = !empty($order['generatedAt']);
@@ -226,7 +226,6 @@ function special_order_document(array $state, array $order, array $suggested = [
             'travelTime' => $order['soMeta']['proposedTravelTime'][$proposedId] ?? 'INCLUSIVE',
         ];
     }
-    foreach ($suggested as $r) if (!isset($rows[$r['empId']]) && isset($people[$r['empId']])) $rows[$r['empId']] = $r;
     $participants = [];
     foreach ($rows as $empId => $r) {
         $e = $people[$empId];
@@ -375,6 +374,12 @@ function special_order_stage(array $request): string
     if (empty($request['generatedAt'])) return 'requested';
     if (!empty($request['reviewedAt'])) return 'for_signature';
     return !empty($request['returnedAt']) ? 'returned' : 'for_review';
+}
+
+/* A Special Order the employee requested but hasn't filled in and sent yet: only the employee sees it. */
+function special_order_unsent(array $request): bool
+{
+    return $request['type'] === 'special_order' && special_order_stage($request) === 'requested';
 }
 
 function special_order_stage_badge(string $stage): void
@@ -881,8 +886,7 @@ function special_order_participants(int $leadId): array
 }
 
 /* Step 2: the employee fills in the SO/RTA and picks its participants, which sends it to the Secretary for review; saving again
-   edits it until it's approved (authorize_action). The Secretary can edit it until it is signed, and an SO they prepare
-   themselves needs no review. */
+   edits it until it's approved (authorize_action). Once it's sent, the Secretary can edit it until it is signed. */
 function act_special_order_generate(array $in, array $user, ?array $logoUpload = null): array
 {
     $row = special_order_row(int_in($in, 'id'));
@@ -983,7 +987,8 @@ function act_special_order_generate(array $in, array $user, ?array $logoUpload =
 
     $leadId = (int) $row['id'];
     $staff = is_admin($user);
-    $accepted = $staff && (!$row['generated_at'] || $row['so_reviewed_at']); // prepared by the Secretary, or already reviewed
+    if ($staff && !$row['generated_at']) fail(SO_UNSENT_REASON, 409);
+    $accepted = $staff && $row['so_reviewed_at']; // already reviewed
     $sent = !$staff && (!$row['generated_at'] || $row['so_returned_at']);     // the employee sends it (again) for review
     db()->beginTransaction();
     [$acc, $tt] = $columns((int) $row['emp_id']);
@@ -1083,7 +1088,7 @@ function special_order_review_row(array $in): array
     $row = special_order_row(int_in($in, 'id'));
     if ($row['status'] === 'rejected') fail('This request was declined.', 409);
     if ($row['signed_at']) fail('This Special Order is already signed.', 409);
-    if (!$row['generated_at']) fail('The employee hasn’t filled in this Special Order yet.', 409);
+    if (!$row['generated_at']) fail(SO_UNSENT_REASON, 409);
     return $row;
 }
 
@@ -1137,6 +1142,7 @@ function special_order_check_type(array $employee): void
 function act_special_order_update(array $in, array $user = []): array
 {
     $row = special_order_row(int_in($in, 'id'));
+    if (is_admin($user) && !$row['generated_at']) fail(SO_UNSENT_REASON, 409);
     if ($row['signed_at']) fail('This Special Order is already signed, so its details can no longer be changed.');
     $purpose = str_in($in, 'purpose', 160, true, 'Activity');
     $destination = str_in($in, 'destination', 160, false, 'Venue');
