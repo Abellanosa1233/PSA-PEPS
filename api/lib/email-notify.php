@@ -112,7 +112,8 @@ function email_notify_events(string $action, array $in, array $user, array $resu
     };
     $one = function ($empId) use ($others) { return $others(email_people('e.id = ?', [(int) $empId])); };
     $nameOf = function ($empId) { return (string) q("SELECT CONCAT(first_name, ' ', last_name) FROM employees WHERE id = ?", [(int) $empId])->fetchColumn(); };
-    $hr = function ($empId) use ($others) { return $others(email_first_holders([['office_head', 'hr_head', 'admin'], ['developer']], (int) $empId), (int) $empId); };
+    // Everyone with full HR access (has_full_hr_access): the same people the bell tells. The Super Admin has no employee record, so no email.
+    $hr = function ($empId) use ($others) { return $others(email_role_holders(['office_head', 'hr_head', 'admin', 'developer']), (int) $empId); };
     // To whoever the request is for, also when they sent it themselves.
     $receipt = function ($empId, string $what, string $text, string $page, array $query = []) {
         return ['to' => email_people('e.id = ?', [(int) $empId]), 'subject' => 'We received your ' . $what, 'text' => $text, 'page' => $page, 'query' => $query];
@@ -241,6 +242,8 @@ function email_send_later(array $mail): void
             foreach ($queue as $m) email_send_now($m);
         });
     }
+    // Listed before it's sent, so one the server cuts off still shows in Latest emails.
+    $mail['logId'] = email_log_add($mail['recipient'], $mail['email'], $mail['subject'], 'Not finished: the server stopped before this was sent.');
     $queue[] = $mail;
 }
 
@@ -271,18 +274,28 @@ function email_send_now(array $m): ?string
         error_log('[email-notify] send: ' . $e->getMessage());
         $error = 'The email could not be sent.';
     }
-    email_log_add($m['recipient'], $m['email'], $m['subject'], $error);
+    if (!empty($m['logId'])) {
+        try {
+            q('UPDATE email_log SET error = ? WHERE id = ?', [$error === null ? null : mb_substr($error, 0, 255), $m['logId']]);
+        } catch (Throwable $e) {
+            error_log('[email-notify] log: ' . $e->getMessage());
+        }
+    } else email_log_add($m['recipient'], $m['email'], $m['subject'], $error);
     return $error;
 }
 
-function email_log_add(string $recipient, string $sentTo, string $subject, ?string $error): void
+/* Returns the row's id, or 0 when it couldn't be saved. */
+function email_log_add(string $recipient, string $sentTo, string $subject, ?string $error): int
 {
     try {
         q('INSERT INTO email_log (recipient, sent_to, subject, error) VALUES (?, ?, ?, ?)',
             [mb_substr($recipient, 0, 500), mb_substr($sentTo, 0, 160), mb_substr($subject, 0, 200), $error === null ? null : mb_substr($error, 0, 255)]);
+        $id = (int) db()->lastInsertId();
         if (random_int(1, 50) === 1) q('DELETE FROM email_log WHERE created_at < NOW() - INTERVAL 90 DAY');
+        return $id;
     } catch (Throwable $e) {
         error_log('[email-notify] log: ' . $e->getMessage());
+        return 0;
     }
 }
 
