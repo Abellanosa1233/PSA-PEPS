@@ -129,6 +129,7 @@ Office hours are one general shift: 8:00–12:00 and 1:00–5:00, with lunch fro
 | Overview | KPIs, weekly attendance chart, calendar with events, pending requests and who is out on official business today. Employees get their own: leave balances, today's attendance and clock in/out, schedule and announcements. |
 | Work calendar | Signed SOs, approved Travel Orders and leave, released COEs, company events and Philippine holidays, by month. HR can mark an event as a no-work day, which attendance and the DTR follow, or mark an event as done: it stays, crossed out, here and in today's schedule. |
 | Contact HR / HR requests | Employees send HR a request (topic, subject, message, attachment) and follow the replies. Attendance corrections arrive here too, and HR decides them inside the request. In **HR requests**, one HR member accepts a request; from then on only they can open and work on it, and they can pass it on to another HR member with a reason. The HR Head, Office Head and Super Admin can reassign any request or take it over. The employee always just sees "HR", and internal notes stay hidden from them. |
+| Email notifications | Emails the employee when their leave, SO, travel order, COE or attendance correction is approved, declined or returned, and whoever acts next when a request comes in. **Off until HR turns it on** in **Settings › Email notifications**, which also has a test email, a testing address that receives everything instead of the real people, and the latest emails with whether they were sent. Each person can turn off their own in **My profile › Account & privacy**. Needs a sender in `api/config.php` on that server. |
 | Mail | Internal mail between HR and employees with subjects, attachments, replies and an optional email alert. |
 | Chat | Instant messenger: one-to-one and group chats, pictures and files, emoji, GIFs, reactions, replies, edit/delete, "typing…" and "Seen". Chat stays inside the system; formal messages go through Mail. |
 | Recruitment | Being planned with HR: for now the page only describes what it will cover (openings, applications, screening and selection, hiring). |
@@ -179,7 +180,7 @@ Employee logins are created by HR in the **Add employee** / **Edit employee** fo
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` | Database connection. |
 | `APP_TIMEZONE` | `Asia/Manila`. |
 | `SETUP_KEY` | Required on a public server: a secret phrase asked for at first setup, so nobody else can create the administrator account. Leave empty only on a private computer. |
-| `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD` | Email sender through Gmail (takes precedence over Resend). Used for signed SOs and COEs, onboarding, Mail alerts and HR replies. |
+| `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD` | Email sender through Gmail (takes precedence over Resend). Used for signed SOs and COEs, onboarding, Mail alerts, HR replies and email notifications. |
 | `RESEND_API_KEY`, `EMPLOYEE_MAIL_FROM`, `EMPLOYEE_SIGN_IN_URL` | Email sender through Resend, and the sign-in link in onboarding emails. |
 | `GIPHY_API_KEY` | Optional GIF search in Chat. |
 | `COE_SCAN_LAN_ORIGIN` | Optional: the computer's network address for phones, when the one found by itself is wrong (see the COE module). |

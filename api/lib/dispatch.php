@@ -11,6 +11,7 @@ function action_handler(string $action): string
         'specialorder.generate' => 'act_special_order_generate', 'specialorder.email' => 'act_special_order_email',
         'specialorder.update' => 'act_special_order_update', 'specialorder.numbering' => 'act_special_order_numbering',
         'specialorder.review' => 'act_special_order_review', 'specialorder.return' => 'act_special_order_return', // the Secretary checks the SO the employee filled in
+        'email.settings' => 'act_email_settings', 'email.test' => 'act_email_test', 'profile.notify.save' => 'act_profile_notify_save', // api/lib/email-notify.php
         'coe.request' => 'act_coe_request',
         'signedcopy.reopen' => 'act_signed_copy_reopen', // the Office Head and the Secretary (can_reopen_signed_copy)
         'coe.update' => 'act_coe_update',
@@ -69,6 +70,7 @@ function authorize_action(string $action, array &$in, array $user): void
         case 'password.change':
         case 'username.change':
         case 'profile.email.save':
+        case 'profile.notify.save':     // their own email notifications on or off
         case 'profile.photo':
         case 'profile.photo.remove':
         case 'record.change.review':    // act_record_change_review allows only the employee's own record

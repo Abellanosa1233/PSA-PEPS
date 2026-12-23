@@ -187,7 +187,10 @@ function message_mail(string $to, string $subject, string $text, ?string $replyT
     ]);
     $sent = curl_exec($request);
     $status = (int) curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+    $errno = curl_errno($request);
     curl_close($request);
+    if (in_array($errno, [5, 6, 7, 28], true)) return 'This server couldn’t reach Gmail. Check its internet connection, or whether the host allows sending email.';
+    if ($errno === 67) return 'Gmail refused the sign-in. Check the Gmail address and app password in api/config.php.';
     return $sent === false || $status < 200 || $status >= 300 ? 'Gmail did not accept the email. Check the sender settings.' : null;
 }
 

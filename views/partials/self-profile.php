@@ -268,6 +268,11 @@ function self_account_card(array $me, array $user, bool $openPassword): void
                     </details>
                 </li>
                 <li>
+                    <?php $emails = email_notify_wanted((int) $user['id']); ?>
+                    <div><span>Email notifications</span><strong><?= $emails ? 'On' : 'Off' ?></strong><small>About your requests, and requests waiting for you. The bell shows them either way.</small></div>
+                    <?php post_form('profile.notify.save', ['on' => $emails ? '' : '1'], true); ?><button class="btn sm" type="submit">Turn <?= $emails ? 'off' : 'on' ?><span class="sr-only"> email notifications</span></button></form>
+                </li>
+                <li>
                     <div><span>Password</span><strong aria-label="Hidden">••••••••</strong><small>Only you know it. HR can’t see it.</small></div>
                     <?php account_password_dialog($openPassword, true); ?>
                 </li>

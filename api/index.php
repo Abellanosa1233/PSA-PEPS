@@ -22,6 +22,7 @@ require __DIR__ . '/lib/state.php';
 require __DIR__ . '/lib/actions.php';
 require __DIR__ . '/lib/special-orders.php';
 require __DIR__ . '/lib/messages.php';
+require __DIR__ . '/lib/email-notify.php';
 require __DIR__ . '/lib/hr-requests.php';
 require __DIR__ . '/lib/pds.php';
 require __DIR__ . '/lib/dispatch.php';
@@ -98,6 +99,7 @@ try {
     system_log_record($action, $in, $user, $result, $logBefore);
     record_change_record($action, $user, $changeBefore);
     bell_touch($action);
+    email_notify($action, $in, $user, $result);
     respond(['result' => $result, 'state' => build_state($user)]);
 } catch (ApiError $e) {
     if (db_in_tx()) db()->rollBack();

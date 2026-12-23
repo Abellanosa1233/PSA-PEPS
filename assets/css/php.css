@@ -5720,3 +5720,9 @@ dialog.settings-access-dialog { width: min(520px, calc(100% - 24px)); }
 /* An SO or COE reopened to replace its signed copy (signed_copy_reopened_note) */
 .signed-copy-reopened { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid #d97706; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
 .shared-form-dialog .field:has(> input[name="reason"][placeholder^="e.g. Page"]) { flex: 1 1 100%; grid-column: 1 / -1; width: 100%; max-width: none; }
+
+/* Settings › Email notifications */
+.settings-email .settings-fields { width: 100%; }
+.settings-email .check-line { margin-bottom: 14px; }
+.settings-email .settings-fields > p.muted { margin: 12px 0 0; }
+.settings-email h3 { margin: 24px 0 10px; font-size: 14px; }

@@ -17,6 +17,7 @@ require __DIR__ . '/api/lib/state.php';
 require __DIR__ . '/api/lib/actions.php';
 require __DIR__ . '/api/lib/special-orders.php';
 require __DIR__ . '/api/lib/messages.php';
+require __DIR__ . '/api/lib/email-notify.php';
 require __DIR__ . '/api/lib/hr-requests.php';
 require __DIR__ . '/api/lib/pds.php';
 require __DIR__ . '/api/lib/chat.php';
@@ -434,6 +435,7 @@ try {
             system_log_record($action, $input, $user, $result, $logBefore);
             record_change_record($action, $user, $changeBefore);
             bell_touch($action);
+            email_notify($action, $input, $user, $result); // sent after the page is answered
         }
         if ($action !== 'theme' && ($result['changed'] ?? true) !== false) {
             if ($action === 'logout') unset($_SESSION['web_notice']);
@@ -450,6 +452,9 @@ try {
             elseif ($action === 'coe.send') $_SESSION['web_notice'] = is_admin($user)
                 ? 'Signed COE saved' . ($result['emailError'] === null ? ' and emailed to the employee.' : '. Email failed. ' . $result['emailError'])
                 : 'Signed COE saved. You can open it here any time' . ($result['emailError'] === null ? ', and a copy was emailed to you.' : '.');
+            elseif ($action === 'email.settings') $_SESSION['web_notice'] = 'Email notifications are ' . ($result['on'] ? 'on.' : 'off.');
+            elseif ($action === 'email.test') $_SESSION['web_notice'] = 'Test email sent to ' . $result['to'] . '. Check the inbox, and the spam folder too.';
+            elseif ($action === 'profile.notify.save') $_SESSION['web_notice'] = !empty($input['on']) ? 'You’ll get email notifications.' : 'You’ll no longer get email notifications. They still show under the bell.';
             elseif ($action === 'specialorder.update') $_SESSION['web_notice'] = 'Special Order request updated.';
             elseif ($action === 'specialorder.review') $_SESSION['web_notice'] = 'Special Order approved. Print it for the CSS’s signature, then scan and send the signed copy.';
             elseif ($action === 'specialorder.return') $_SESSION['web_notice'] = 'Special Order returned to the employee, with your note.';
@@ -499,6 +504,7 @@ try {
         if ($action === 'hrrequest.transfer' && empty($result['stillOpen'])) $query = []; // passed on: back to the list
         if ($action === 'login') $query = [];
         if ($action === 'workspace.switch' || (in_array($action, ['role.office.handover', 'role.office.stepdown', 'role.stepdown'], true) && !is_admin(current_user() ?? []))) { $destination = 'overview'; $query = []; }
+        if (in_array($action, ['email.settings', 'email.test'], true)) $query = ['tab' => 'email'];
         if ($action === 'signedcopy.reopen') $query = $result['type'] === 'coe' ? ['id' => $result['id']] : ['open' => $result['id']]; // show it, now among the open ones
         if ($action === 'coe.send') $query = $page === 'coe-requests' ? ['archive' => '1'] : [];
         if (strpos($action, 'leave.import.') === 0) $query = $page === 'time-off' ? ['section' => 'balances'] : ['tab' => 'admin']; // back to the import: Time off › Leave balances or Settings › Admin tools

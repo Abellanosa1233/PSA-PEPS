@@ -36,6 +36,7 @@ function settings_view(array $state): void
     elseif ($canManageRoles) $tabs['access'] = 'Roles & access';
     elseif (staff_level($state['user']) !== '') $tabs['access'] = 'Your role'; // Admin, Secretary, Temporary: only Step down
     if ($fullAccess) $tabs['positions'] = 'Employees by position';
+    if ($fullAccess) $tabs['email'] = 'Email notifications';
     if ($fullAccess) $tabs['admin'] = 'Admin tools';
     $importing = isset($tabs['admin']) && !empty($_SESSION['leave_import']); // a workbook waiting for HR to check it
     $defaultTab = '';
@@ -181,6 +182,12 @@ function settings_view(array $state): void
             <section class="settings-tab-panel" id="settings-panel-positions" role="tabpanel" aria-labelledby="settings-tab-positions" data-settings-panel>
                 <div class="settings-access-grid is-single"><?php position_list_card($state); ?></div>
             </section>
+            <?php endif; ?>
+
+            <?php if (isset($tabs['email'])): ?>
+                <section class="settings-tab-panel" id="settings-panel-email" role="tabpanel" aria-labelledby="settings-tab-email" data-settings-panel>
+                    <?php email_settings_panel($state['user']); ?>
+                </section>
             <?php endif; ?>
 
             <?php if (isset($tabs['admin'])): ?>

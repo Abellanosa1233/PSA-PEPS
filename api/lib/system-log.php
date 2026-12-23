@@ -12,7 +12,7 @@ declare(strict_types=1);
      system_log_blocked()   when the action was refused for lack of permission
    Mail and chat messages are conversations, not records, and are not logged. */
 
-const SYSTEM_LOG_SKIP = ['theme', 'workspace.switch', 'workspace.view', 'leave.preview', 'message.send', 'install', 'setup', 'leave.import.preview', 'leave.import.cancel'];
+const SYSTEM_LOG_SKIP = ['theme', 'workspace.switch', 'workspace.view', 'leave.preview', 'message.send', 'install', 'setup', 'leave.import.preview', 'leave.import.cancel', 'email.test', 'profile.notify.save'];
 
 const SYSTEM_LOG_CATEGORIES = [
     'Leave', 'Special Orders', 'COE', 'Attendance', 'Employees', 'Accounts', 'Roles',
@@ -369,6 +369,7 @@ function system_log_describe(string $action, array $in, array $user, array $resu
             return ['Documents', 'Acknowledged the document “' . ($before['document']['title'] ?? '') . '”', $self ?: null];
         case 'specialorder.numbering': return ['Special Orders', 'Set the ' . ($result['year'] ?? '') . ' SO numbering to start at ' . ($result['year'] ?? '') . '-' . str_pad((string) ($result['start'] ?? 1), 4, '0', STR_PAD_LEFT)
             . ' (was ' . str_pad((string) ($result['was'] ?? 1), 4, '0', STR_PAD_LEFT) . ')', null];
+        case 'email.settings': return ['Settings', 'Turned email notifications ' . (!empty($in['on']) ? 'on' : 'off') . (trim((string) ($in['testTo'] ?? '')) !== '' ? ', all sent to a testing address' : ''), null];
         case 'settings.save': return ['Settings', 'Changed the office settings (names, leave allowances, signatories or office hours)', null];
         case 'vehicle.add': return ['Settings', 'Added the vehicle ' . ($in['plate'] ?? ''), null];
         case 'vehicle.delete': return ['Settings', 'Removed the vehicle ' . ($before['vehicle']['plate'] ?? ''), null];
